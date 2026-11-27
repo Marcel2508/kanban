@@ -8,8 +8,8 @@
 #                   git tag v1.2.3  → :<short-sha> and :v1.2.3
 #                   merge requests → build only (no push)
 #
-# build:image uses Docker-in-Docker (without TLS, so no runner volume setup is needed);
-# the runner needs `privileged = true` (standard for GitLab Docker runners that build images).
+# build:image uses the Docker daemon of the runner (mounted /var/run/docker.sock, or a
+# DOCKER_HOST provided by the runner configuration).
 
 stages:
   - test
@@ -58,17 +58,21 @@ test:frontend:
 build:image:
   stage: build
   image: docker:27
-  services:
-    - name: docker:27-dind
-      alias: docker
-      command: ["--tls=false"]
   variables:
-    # Plain TCP between job and dind service (private job network). TLS would need the
-    # runner to share /certs/client (config.toml: volumes = ["/certs/client"]).
-    DOCKER_TLS_CERTDIR: ""
-    DOCKER_HOST: tcp://docker:2375
     IMAGE: $CI_REGISTRY_IMAGE
   needs: [test:backend, test:frontend]
+  before_script:
+    # Use the Docker daemon the runner provides: preferably the host socket mounted into the job
+    # (config.toml: volumes = ["/var/run/docker.sock:/var/run/docker.sock"]), otherwise a DOCKER_HOST
+    # set by the runner (e.g. a dind service configured there).
+    - |
+      if [ -S /var/run/docker.sock ]; then
+        unset DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+        echo "Using Docker via /var/run/docker.sock"
+      else
+        echo "No Docker socket mounted, using DOCKER_HOST=${DOCKER_HOST:-<unset>}"
+      fi
+    - docker version --format 'Docker server {{.Server.Version}}' || { echo "No Docker daemon reachable. Mount /var/run/docker.sock into jobs or provide DOCKER_HOST."; exit 1; }
   script:
     - |
       docker build --pull \

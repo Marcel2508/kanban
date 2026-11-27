@@ -95,7 +95,7 @@ Alle Tools, Konfigurationen für andere Clients und die REST-Endpunkte stehen in
 | Git-Tag (z. B. `v1.2.0`) | `:<commit-sha>`, `:v1.2.0` |
 | Merge Request | wird gebaut, aber nicht gepusht |
 
-Der Image-Build nutzt Docker-in-Docker; der GitLab-Runner braucht dafür `privileged = true`.
+Der Image-Build nutzt den Docker-Daemon des Runners: entweder den in die Jobs gemounteten Socket (`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in der `config.toml`) oder ein vom Runner gesetztes `DOCKER_HOST`.
 
 Fertiges Image statt lokalem Build verwenden: in `docker-compose.yml` `build: .` durch
 `image: <registry>/marcel.aust/kanboard:latest` ersetzen, dann `docker compose pull && docker compose up -d`.
