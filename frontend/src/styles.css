@@ -181,6 +181,13 @@ kbd {
 .side-user > div { min-width: 0; }
 .side-user-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-user-mail { font-size: 12px; color: var(--muted); }
+/* AGPL §13 source link: deliberately quiet. */
+.source-link { font-size: 11.5px; color: var(--faint); }
+.source-link a { color: inherit; text-decoration: none; }
+.source-link a:hover { color: var(--text-2); text-decoration: underline; }
+.source-link-sidebar { padding: 6px 8px 0; }
+.source-link-dialog { display: block; margin-top: 14px; text-align: center; }
+.source-link-auth { align-self: end; }
 .main { flex: 1; min-width: 0; overflow: auto; position: relative; }
 
 .mobile-bar { display: none; }
@@ -633,7 +640,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
    Auth
    ========================================================================= */
 .auth-screen {
-  min-height: 100%; display: grid; place-items: center; padding: 32px 16px;
+  min-height: 100%; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 16px; padding: 32px 16px 16px;
   background:
     radial-gradient(900px 500px at 15% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
     radial-gradient(700px 400px at 100% 110%, color-mix(in srgb, var(--tone-done) 10%, transparent), transparent 70%),

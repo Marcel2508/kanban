@@ -1,94 +1,94 @@
-# Import aus Jira
+# Importing from Jira
 
-`kanban import jira` übernimmt **ein Jira-Projekt pro Lauf** über die REST-API: Jira Cloud (API v3) und Jira Server / Data Center (API v2).
-Gelesen wird nur, Jira bleibt unverändert. Allgemeine Optionen wie `--into`, `--dry-run`, `--create-users` und `--status-map` gelten für alle Quellen
-(siehe `kanban import --help`).
+`kanban import jira` imports **one Jira project per run** through the REST API: Jira Cloud (API v3) and Jira Server / Data Center (API v2).
+It only reads; Jira stays unchanged. Common options such as `--into`, `--dry-run`, `--create-users` and `--status-map` apply to all sources
+(see `kanban import --help` and [import.md](import.md)).
 
-## 1. Zugang anlegen
+## 1. Create credentials
 
-**Jira Cloud** (`https://firma.atlassian.net`)
-1. <https://id.atlassian.com/manage-profile/security/api-tokens> → *API-Token erstellen*.
-2. Beim Import die **E-Mail-Adresse des Kontos** (`--email`) und den Token angeben. Angemeldet wird per Basic-Auth mit E-Mail und Token.
+**Jira Cloud** (`https://company.atlassian.net`)
+1. <https://id.atlassian.com/manage-profile/security/api-tokens> → *Create API token*.
+2. Pass the **account's email address** (`--email`) and the token to the import. Authentication uses Basic auth with email and token.
 
-**Jira Server / Data Center** (ab 8.14)
-1. Profil → *Persönliche Zugriffstokens* → *Token erstellen*.
-2. Beim Import **kein** `--email` angeben; der Token wird als Bearer-Token geschickt.
+**Jira Server / Data Center** (8.14 or later)
+1. Profile → *Personal Access Tokens* → *Create token*.
+2. Do **not** pass `--email`; the token is sent as a bearer token.
 
-**Berechtigung:** Das Konto braucht im Projekt *Projekte durchsuchen* (*Browse projects*). Für Anhänge zusätzlich das Recht, Anhänge zu sehen.
-Admin-Rechte sind nicht nötig.
+**Permissions:** the account needs *Browse projects* in the project, plus permission to view attachments for attachments.
+Admin rights are not required.
 
-Den Token am besten **nicht** direkt auf die Kommandozeile schreiben (landet sonst in der Shell-History), sondern per Umgebungsvariable `JIRA_TOKEN`
-oder `--token-file`.
+Preferably **don't** put the token on the command line (it would end up in the shell history); use the environment variable `JIRA_TOKEN`
+or `--token-file` instead.
 
-## 2. Erst prüfen, dann importieren
+## 2. Check first, then import
 
 ```bash
-# Jira Cloud – im Docker-Container
+# Jira Cloud – inside the Docker container
 docker compose exec -e JIRA_TOKEN=… kanban kanban import jira \
-  --url https://firma.atlassian.net --email ich@firma.de --project ABC --dry-run
+  --url https://company.atlassian.net --email me@company.com --project ABC --dry-run
 
-# Jira Server / Data Center – mit Token-Datei, in ein bestehendes Projekt
+# Jira Server / Data Center – with a token file, into an existing project
 docker compose exec kanban kanban import jira \
-  --url https://jira.firma.de --token-file /data/jira.token --project OPS --into OPS --dry-run
+  --url https://jira.company.com --token-file /data/jira.token --project OPS --into OPS --dry-run
 ```
 
-`--dry-run` zeigt, was passieren würde: Status-Zuordnung, gefundene und fehlende Benutzer, Anzahl Tickets, Kommentare und Anhänge sowie Warnungen.
-Passt alles, denselben Befehl ohne `--dry-run` ausführen. Ein zweiter Lauf aktualisiert, statt zu duplizieren.
+`--dry-run` shows what would happen: status mapping, matched and missing users, number of issues, comments and attachments, and warnings.
+If everything looks right, run the same command without `--dry-run`. A second run updates instead of duplicating.
 
-### Jira-spezifische Optionen
+### Jira-specific options
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| `--url` | Adresse der Jira-Instanz (bei Server ggf. inkl. Kontextpfad, z. B. `https://firma.de/jira`) |
-| `--email` | Nur Cloud: E-Mail des Kontos zum API-Token |
-| `--token`, `--token-file`, `JIRA_TOKEN` | API-Token (Cloud) bzw. Personal Access Token (Server/DC) |
-| `--project` | Jira-Projektschlüssel, z. B. `ABC` (Pflicht) |
-| `--jql` | Zusätzlicher Filter, z. B. `--jql 'statusCategory != Done'` (wird mit dem Projekt UND-verknüpft) |
-| `--since` | Nur Tickets, die seit `JJJJ-MM-TT` geändert wurden – praktisch für einen Nachimport |
-| `--api` | `auto` (Standard: Cloud → v3, Server → v2), `2` oder `3` |
+| `--url` | Address of the Jira instance (for Server including the context path if any, e.g. `https://company.com/jira`) |
+| `--email` | Cloud only: email of the account that owns the API token |
+| `--token`, `--token-file`, `JIRA_TOKEN` | API token (Cloud) or personal access token (Server/DC) |
+| `--project` | Jira project key, e.g. `ABC` (required) |
+| `--jql` | Additional filter, e.g. `--jql 'statusCategory != Done'` (combined with the project using AND) |
+| `--since` | Only issues updated since `YYYY-MM-DD` – handy for a follow-up import |
+| `--api` | `auto` (default: Cloud → v3, Server → v2), `2` or `3` |
 
-## Was übernommen wird
+## What is imported
 
 | Jira | Kanban |
 |---|---|
-| Projekt (Schlüssel, Name, Beschreibung) | Projekt; Ticket-Nummern bleiben gleich (`ABC-123` → `ABC-123`) |
-| Status aller Vorgangstypen | Lanes – sortiert nach Kategorie (*Zu erledigen* → *In Arbeit* → *Fertig*), Fertig-Kategorie = Erledigt-Lane |
-| Zusammenfassung, Beschreibung | Titel, Beschreibung als Markdown (Cloud: Atlassian Document Format, Server: Wiki-Markup werden umgewandelt) |
-| Priorität | Highest/Blocker/Critical → Kritisch, High/Major → Hoch, Medium → Mittel, Low/Minor → Niedrig, Lowest/Trivial → Sehr niedrig |
-| Bearbeiter, Melder | Zuständig, Erstellt von (Zuordnung per E-Mail, sonst Benutzername) |
-| Unteraufgaben | Subtickets |
-| Epics / übergeordnete Tickets (keine Unteraufgaben) | Verknüpfung „verwandt mit“ zum Epic (Kanban kennt nur eine Subticket-Ebene) |
-| Sprints (aktiv, zukünftig, abgeschlossen) | Sprints mit Ziel und Datum; ein Ticket landet im aktiven bzw. nächsten Sprint |
-| Lösungsversionen (*Fix Versions*) | Versionen; bei mehreren Lösungsversionen zählt die erste |
-| Story Points | Schätzung in Story Points; ohne Story Points: ursprüngliche Schätzung in Stunden |
-| Rang (Backlog-Reihenfolge) | Reihenfolge in Backlog und Board |
-| Labels | Fußzeile in der Beschreibung (Kanban hat keine Labels) |
-| Kommentare | Kommentare mit Original-Autor und -Zeit |
-| Anhänge | Anhänge (werden heruntergeladen) |
-| Verknüpfungen *Blocks*, *Duplicate*, *Relates* (u. a.) | blockiert, Duplikat von, verwandt mit (nur zwischen importierten Tickets) |
-| Erstellt-/Geändert-Datum | bleiben erhalten |
+| Project (key, name, description) | Project; issue numbers stay the same (`ABC-123` → `ABC-123`) |
+| Statuses of all issue types | Lanes, ordered by category (*To Do* → *In Progress* → *Done*); the done category becomes a done lane |
+| Summary, description | Title, description as Markdown (Cloud: Atlassian Document Format, Server: wiki markup – both converted) |
+| Priority | Highest/Blocker/Critical → Critical, High/Major → High, Medium → Medium, Low/Minor → Low, Lowest/Trivial → Lowest |
+| Assignee, reporter | Assignee, reporter (matched by email, otherwise username) |
+| Sub-tasks | Subtasks |
+| Epics / parent issues (not sub-tasks) | “Relates to” link to the epic (Kanban has only one subtask level) |
+| Sprints (active, future, closed) | Sprints with goal and dates; an issue lands in its active or next sprint |
+| Fix versions | Versions; with several fix versions the first one counts |
+| Story points | Estimate in story points; without story points: original estimate in hours |
+| Rank (backlog order) | Order in backlog and board |
+| Labels | Footer line in the description (Kanban has no labels) |
+| Comments | Comments with original author and time |
+| Attachments | Attachments (downloaded) |
+| Links *Blocks*, *Duplicate*, *Relates* (and others) | blocks, duplicate of, relates to (only between imported issues) |
+| Created/updated date | preserved |
 
-**Nicht übernommen:** Workflows und Übergangsregeln, eigene Felder (außer Sprint, Story Points, Rang, Epic-Link), Arbeitsprotokolle (*Worklogs*),
-Beobachter, Komponenten, Abstimmungen, Änderungshistorie, Berechtigungsschemata, Dashboards und Filter.
+**Not imported:** workflows and transition rules, custom fields (except sprint, story points, rank, epic link), worklogs,
+watchers, components, votes, change history, permission schemes, dashboards and filters.
 
-## Bekannte Einschränkungen
+## Known limitations
 
-- **E-Mail-Adressen in Jira Cloud** sind je nach Datenschutz-Einstellung der Benutzer oft unsichtbar. Diese Benutzer lassen sich nur über den Namen
-  zuordnen; der Import warnt mit der Anzahl. Abhilfe: Benutzer vorher in Kanban mit passendem Namen anlegen oder `--create-users` nutzen und die
-  Konten später zusammenführen.
-- Unteraufgaben, deren übergeordnetes Ticket durch `--jql`/`--since` nicht mit importiert wird, werden als normale Tickets übernommen (Warnung).
-- Bilder in der Beschreibung erscheinen als Hinweis „📎 dateiname“; die Datei selbst liegt in den Anhängen des Tickets.
-- Formatierungen ohne Markdown-Entsprechung (Farben, Unterstreichung, Makros) gehen verloren; der Text bleibt erhalten.
-- Bei Ratenbegrenzung (HTTP 429/503) wartet der Import automatisch (`Retry-After`) und versucht es erneut.
-- Zugangsdaten werden nur an die angegebene Jira-Adresse geschickt; Weiterleitungen auf fremde Hosts werden abgelehnt
-  (Ausnahme Cloud-Anhänge über Atlassian-Mediendienste – dann ohne Zugangsdaten).
+- **Email addresses in Jira Cloud** are often hidden, depending on the users' privacy settings. Those users can only be matched by name;
+  the import warns with a count. Workaround: create the users in Kanban beforehand with matching names, or use `--create-users` and
+  merge the accounts later.
+- Sub-tasks whose parent issue is excluded by `--jql`/`--since` are imported as regular issues (with a warning).
+- Images in the description appear as a reference “📎 filename”; the file itself is in the issue's attachments.
+- Formatting without a Markdown equivalent (colors, underline, macros) is lost; the text is kept.
+- When rate-limited (HTTP 429/503), the import waits automatically (`Retry-After`) and retries.
+- Credentials are only sent to the given Jira address; redirects to other hosts are rejected
+  (exception: Cloud attachments served by Atlassian media services – then without credentials).
 
-## Fehlersuche
+## Troubleshooting
 
-| Meldung | Ursache |
+| Message | Cause |
 |---|---|
-| `returned 401 … authentication failed` | Falsche URL, E-Mail oder Token; bei Server/DC kein `--email` angeben |
-| `returned 403 … permission denied` | Konto darf das Projekt nicht durchsuchen |
-| `returned 404 … not found` | Projektschlüssel oder URL falsch (Kontextpfad bei Server?) |
-| `does not look like a Jira instance` | `--url` zeigt nicht auf Jira (z. B. auf Confluence oder eine Login-Seite) |
-| `REST API v3 is only available on Jira Cloud` | Bei Server/DC `--api 2` oder `auto` verwenden |
+| `returned 401 … authentication failed` | Wrong URL, email or token; for Server/DC don't pass `--email` |
+| `returned 403 … permission denied` | The account may not browse the project |
+| `returned 404 … not found` | Wrong project key or URL (context path on Server?) |
+| `does not look like a Jira instance` | `--url` doesn't point to Jira (e.g. to Confluence or a login page) |
+| `REST API v3 is only available on Jira Cloud` | Use `--api 2` or `auto` for Server/DC |

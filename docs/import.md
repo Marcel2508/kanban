@@ -1,146 +1,146 @@
-# Import & Export
+# Import & export
 
-Kanban übernimmt Projekte aus **Jira** und **OpenProject**, und über ein offenes **JSON-Format** aus jedem anderen Tool.
-Importiert wird **projektweise** mit dem Kommandozeilenbefehl `kanban import`, der im selben Binary steckt wie der Server.
+Kanban imports projects from **Jira** and **OpenProject**, and from any other tool via an open **JSON format**.
+Imports run **per project** with the command `kanban import`, which ships in the same binary as the server.
 
 ```text
-Quelle (Jira, OpenProject, JSON)  ──►  Zwischenformat  ──►  Kanban-Datenbank
+source (Jira, OpenProject, JSON)  ──►  intermediate format  ──►  Kanban database
 ```
 
-| Quelle | Anleitung |
+| Source | Guide |
 |---|---|
 | Jira Cloud / Server / Data Center | [import-jira.md](import-jira.md) |
 | OpenProject | [import-openproject.md](import-openproject.md) |
-| JSON (eigene Skripte, andere Kanban-Instanz) | unten |
+| JSON (your own scripts, another Kanban instance) | below |
 
-## Schnellstart (Docker)
+## Quick start (Docker)
 
 ```bash
-# 1. Probelauf: zeigt Zuordnungen und Zahlen, speichert nichts
-docker compose exec kanban kanban import jira --url https://firma.atlassian.net --email ich@firma.de --token … --project ABC --dry-run
+# 1. Dry run: shows mappings and counts, saves nothing
+docker compose exec kanban kanban import jira --url https://company.atlassian.net --email me@company.com --token … --project ABC --dry-run
 
 # 2. Import
-docker compose exec kanban kanban import jira --url https://firma.atlassian.net --email ich@firma.de --token … --project ABC
+docker compose exec kanban kanban import jira --url https://company.atlassian.net --email me@company.com --token … --project ABC
 ```
 
-Der Befehl läuft im laufenden Container und nutzt dieselbe Datenbank wie der Server. Der Server muss dafür nicht angehalten werden.
-Ist Kanban während des Imports im Browser geöffnet, die Seite danach neu laden.
+The command runs inside the running container and uses the same database as the server; there is no need to stop the server.
+If Kanban is open in a browser during the import, reload the page afterwards.
 
-Ohne Docker: `DATA_DIR=/pfad/zu/data ./kanban import …` (oder `--data-dir`).
+Without Docker: `DATA_DIR=/path/to/data ./kanban import …` (or `--data-dir`).
 
-Alle Befehle:
+All commands:
 
 ```bash
-kanban import --help                 # Quellen und gemeinsame Optionen
-kanban import jira --help            # quellenspezifische Optionen
-kanban export json --project WEB --out web.json --with-attachments web-dateien
+kanban import --help                 # sources and common options
+kanban import jira --help            # source-specific options
+kanban export json --project WEB --out web.json --with-attachments web-files
 kanban version
 ```
 
-## Gemeinsame Optionen
+## Common options
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| `--dry-run` | Alles lesen, zuordnen und prüfen, aber **nichts speichern** (Anhänge werden nicht heruntergeladen). Zeigt denselben Bericht wie ein echter Import. |
-| `--into KEY` | In ein **bestehendes Projekt** importieren. Ohne diese Option wird ein neues Projekt angelegt. |
-| `--key KEY` | Schlüssel für das neue Projekt (Standard: Schlüssel der Quelle, z. B. `ABC`). |
-| `--create-users` | Fehlende Benutzer anlegen (siehe unten). |
-| `--status-map 'A=Lane,B=Lane'` | Status der Quelle gezielt auf Lanes legen, z. B. `'In Review=Review,Blocked=In Arbeit'`. |
-| `--no-attachments` | Anhänge nicht übernehmen. |
-| `--as BENUTZER` | Wer importiert (erscheint im Verlauf). Standard: erster aktiver Admin. Für neue Projekte muss es ein Admin sein, für `--into` ein Admin oder Owner des Projekts. |
-| `--yes` | Ohne Rückfrage (für Skripte). Ohne Terminal wird nie gefragt. |
-| `--json` | Bericht maschinenlesbar ausgeben. |
-| `--data-dir DIR` | Datenverzeichnis (Standard: `$DATA_DIR` bzw. `./data`). |
+| `--dry-run` | Read, map and validate everything, but **save nothing** (attachments are not downloaded). Shows the same report as a real import. |
+| `--into KEY` | Import into an **existing project**. Without this option a new project is created. |
+| `--key KEY` | Key for the new project (default: the source key, e.g. `ABC`). |
+| `--create-users` | Create missing users (see below). |
+| `--status-map 'A=Lane,B=Lane'` | Map source statuses to specific lanes, e.g. `'In Review=Review,Blocked=In Progress'`. |
+| `--no-attachments` | Don't import attachments. |
+| `--as USER` | Who imports (shown in the history). Default: the first active admin. New projects require an admin; `--into` requires an admin or an owner of the project. |
+| `--yes` | No confirmation prompt (for scripts). Without a terminal there is never a prompt. |
+| `--json` | Print the report as JSON. |
+| `--data-dir DIR` | Data directory (default: `$DATA_DIR` or `./data`). |
 
-## Was übernommen wird
+## What is imported
 
-| Quelle | Kanban |
+| Source | Kanban |
 |---|---|
-| Projekt (Schlüssel, Name, Beschreibung) | Projekt. Sprints werden aktiviert, wenn die Quelle Sprints hat. |
-| Status in Workflow-Reihenfolge | Lanes in gleicher Reihenfolge; Erledigt-Status werden Erledigt-Lanes. Bei `--into` werden gleichnamige Lanes wiederverwendet, fehlende hinten angehängt. |
-| Tickets | Titel, Beschreibung (als Markdown), Status, Priorität, Zuständig, Ersteller, Schätzung, Version, Sprint, Reihenfolge, Erstell- und Änderungsdatum |
-| Ticket-Nummern | **bleiben erhalten**: `ABC-123` wird `ABC-123`. Ist eine Nummer im Zielprojekt schon belegt (oder der Schlüssel anders), wird neu nummeriert und **Verweise in Beschreibungen und Kommentaren werden angepasst**. Der Bericht listet alle geänderten Keys. |
-| Unteraufgaben | Subtickets (eine Ebene). Tiefere Hierarchien werden als „verwandt mit“ verknüpft. |
-| Kommentare | mit Autor und Datum |
-| Anhänge | heruntergeladen und gespeichert (Upload-Limit der Instanz gilt); eingebettete Bilder in Texten zeigen auf die neuen Anhänge |
-| Verknüpfungen | blockiert / Duplikat / verwandt |
-| Sprints, Versionen | mit Status und Daten. Nur ein Sprint kann aktiv sein: bei mehreren aktiven bleibt der zuletzt gestartete aktiv, die anderen gelten als abgeschlossen. |
-| Labels | Kanban hat (noch) keine Labels; sie werden als Zeile `Labels: a, b` an die Beschreibung angehängt. |
+| Project (key, name, description) | Project. Sprints are enabled if the source has sprints. |
+| Statuses in workflow order | Lanes in the same order; done statuses become done lanes. With `--into`, lanes with the same name are reused and missing ones are appended. |
+| Issues | Title, description (as Markdown), status, priority, assignee, reporter, estimate, version, sprint, order, created and updated date |
+| Issue numbers | **are preserved**: `ABC-123` stays `ABC-123`. If a number is already taken in the target project (or the key differs), the issue is renumbered and **references in descriptions and comments are rewritten**. The report lists all changed keys. |
+| Subtasks | Subtasks (one level). Deeper hierarchies become “relates to” links. |
+| Comments | with author and date |
+| Attachments | downloaded and stored (the instance's upload limit applies); images embedded in text point to the new attachments |
+| Links | blocks / duplicate / relates |
+| Sprints, versions | with state and dates. Only one sprint can be active: if several are active, the most recently started stays active and the others are treated as closed. |
+| Labels | Kanban has no labels (yet); they are appended to the description as a line `Labels: a, b`. |
 
-Jedes importierte Ticket bekommt im Verlauf den Eintrag „importiert aus …“ mit dem ursprünglichen Key.
+Every imported issue gets an “imported from …” entry with its original key in the history.
 
-## Benutzer-Zuordnung
+## User mapping
 
-1. Personen aus der Quelle werden über ihre **E-Mail-Adresse** mit Kanban-Benutzern verbunden (Groß-/Kleinschreibung egal), sonst über den Benutzernamen.
-2. Mit `--create-users` werden fehlende Personen **angelegt**, sofern die Quelle eine E-Mail-Adresse liefert.
-   Sie haben kein Passwort: Sie melden sich per SSO an (die Konten werden über die E-Mail verknüpft), oder ein Admin setzt ein Passwort.
-3. Nicht zugeordnete Personen:
-   - Zuständig bleibt leer.
-   - Als Ersteller wird der importierende Admin eingetragen.
-   - Kommentare beginnen mit **„Name (importiert):“**, damit der Autor sichtbar bleibt.
+1. People from the source are matched to Kanban users by **email address** (case-insensitive), otherwise by username.
+2. With `--create-users`, missing people are **created**, as long as the source provides an email address.
+   They have no password: they sign in via SSO (accounts are linked by email), or an admin sets a password.
+3. Unmapped people:
+   - The assignee stays empty.
+   - The importing admin becomes the reporter.
+   - Comments start with **“Name (imported):”** so the author stays visible.
 
-Alle zugeordneten Personen werden Mitglied des Projekts (Rolle „Mitglied“). Bestehende Rollen werden nie verändert.
+All mapped people become members of the project (role “member”). Existing roles are never changed.
 
-Tipp: erst `--dry-run` laufen lassen. Der Bericht zeigt pro Person „zugeordnet“, „neu angelegt“ oder „nicht zugeordnet“.
-So lassen sich vorher Konten anlegen oder E-Mail-Adressen angleichen.
+Tip: run `--dry-run` first. The report shows “matched”, “created” or “unmapped” for every person,
+so you can create accounts or align email addresses beforehand.
 
-## Erneut importieren
+## Importing again
 
-Ein Import lässt sich **beliebig oft wiederholen**. Kanban merkt sich, welches Objekt der Quelle zu welchem lokalen Objekt gehört (Tabelle `import_map`).
+An import can be **repeated any number of times**. Kanban remembers which source object belongs to which local object (table `import_map`).
 
-| Objekt | Verhalten beim zweiten Lauf |
+| Object | Behavior on the second run |
 |---|---|
-| Tickets | werden **aktualisiert**: Titel, Beschreibung, Status, Zuständig, Priorität, Schätzung, Sprint, Version, übergeordnetes Ticket |
-| Kommentare, Anhänge, Verknüpfungen | nur **neue** werden ergänzt; nichts wird verdoppelt |
-| Projekt | ein neu angelegtes Projekt wird automatisch wiederverwendet |
+| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, parent |
+| Comments, attachments, links | only **new** ones are added; nothing is duplicated |
+| Project | a project created by an earlier run is reused automatically |
 
-Damit eignet sich der Import auch für eine Übergangszeit, in der beide Systeme parallel laufen. Aber Achtung: Änderungen an diesen Feldern in Kanban werden dabei mit dem Stand der Quelle überschrieben.
+This makes the import suitable for a transition period in which both systems run in parallel. Note: changes to these fields in Kanban are overwritten with the source's state.
 
-## Bericht
+## Report
 
 ```text
-Import aus jira (https://firma.atlassian.net) → ABC (neues Projekt)
+Import from jira (https://company.atlassian.net) → ABC (new project)
 
-                      neu  aktualisiert  übersprungen
-Lanes                   5             0             0
-Benutzer                2             0             1
-Sprints                 4             0             0
-Versionen               3             0             0
-Tickets               212             0             0
-Kommentare            530             0             0
-Anhänge                87             0             2
-Verknüpfungen          41             0             3
+                  created   updated   skipped
+Lanes                   5         0         0
+Users                   2         0         1
+Sprints                 4         0         0
+Versions                3         0         0
+Issues                212         0         0
+Comments              530         0         0
+Attachments            87         0         2
+Links                  41         0         3
 
-Benutzer:
-  Anna Schneider <anna@firma.de>         zugeordnet → anna
-  Ben Hoffmann <ben@firma.de>            neu angelegt → ben
-  Externer Dienstleister                 nicht zugeordnet
+Users:
+  Anna Schneider <anna@company.com>      matched → anna
+  Ben Hoffmann <ben@company.com>         created → ben
+  External contractor                    unmapped
 
-Status → Lane:
+Status → lane:
   To Do                        → To Do
   In Review                    → Review
   Done                         → Done
 
-Hinweise (3):
-  - ABC-17: Anhang "video.mov" übersprungen: größer als 25 MB (Upload-Limit)
+Warnings (3):
+  - ABC-17: attachment "video.mov" skipped: larger than 25 MB (upload limit)
   …
 ```
 
-## JSON-Format (für Skripte und Umzüge)
+## JSON format (for scripts and migrations)
 
-`kanban export json` schreibt ein Projekt in genau dem Format, das `kanban import json` liest. Damit kann man:
+`kanban export json` writes a project in exactly the format `kanban import json` reads. Use it to:
 
-- **ein Projekt zwischen Kanban-Instanzen umziehen** (inklusive Anhänge mit `--with-attachments`),
-- **ein Backup einzelner Projekte** anlegen,
-- **aus jedem anderen Tool importieren**: ein kleines Skript (Trello, GitHub Issues, CSV …) erzeugt diese JSON-Datei.
+- **move a project between Kanban instances** (including attachments with `--with-attachments`),
+- **back up individual projects**,
+- **import from any other tool**: a small script (Trello, GitHub Issues, CSV …) produces this JSON file.
 
 ```bash
-kanban export json --project WEB --out web.json --with-attachments web-dateien
+kanban export json --project WEB --out web.json --with-attachments web-files
 kanban import json --file web.json --create-users
 ```
 
-Alle Verweise innerhalb der Datei laufen über `external_id` (frei wählbare Strings, eindeutig pro Art).
-Pflicht sind nur `issues[].external_id` und `issues[].title`; alles andere ist optional.
+All references inside the file use `external_id` (free-form strings, unique per kind).
+Only `issues[].external_id` and `issues[].title` are required; everything else is optional.
 
 ```json
 {
@@ -148,7 +148,7 @@ Pflicht sind nur `issues[].external_id` und `issues[].title`; alles andere ist o
   "source_url": "https://trello.com/b/abc123",
   "project": { "external_id": "board-1", "key": "WEB", "name": "Website", "use_sprints": false, "estimation": "points" },
   "users": [
-    { "external_id": "u1", "name": "Anna Schneider", "email": "anna@firma.de", "username": "anna", "active": true }
+    { "external_id": "u1", "name": "Anna Schneider", "email": "anna@company.com", "username": "anna", "active": true }
   ],
   "statuses": [
     { "external_id": "todo", "name": "To Do", "is_done": false, "position": 0 },
@@ -161,41 +161,41 @@ Pflicht sind nur `issues[].external_id` und `issues[].title`; alles andere ist o
   "issues": [
     {
       "external_id": "card-17", "key": "WEB-17", "number": 17,
-      "title": "Startseite überarbeiten",
-      "description": "Markdown erlaubt. Bild: ![Entwurf](attachment:att-1)",
+      "title": "Redesign the home page",
+      "description": "Markdown allowed. Image: ![Draft](attachment:att-1)",
       "status_id": "todo", "priority": "high", "type": "Story",
       "assignee_id": "u1", "reporter_id": "u1",
       "parent_id": "", "sprint_id": "s1", "version_id": "v1",
       "estimate": 5, "labels": ["ui"], "rank": 1,
       "created_at": "2026-10-01T09:00:00Z", "updated_at": "2026-10-05T12:00:00Z",
-      "comments": [ { "external_id": "c1", "author_id": "u1", "author_name": "Anna", "body": "Sieht gut aus", "created_at": "2026-10-02T10:00:00Z" } ],
-      "attachments": [ { "external_id": "att-1", "filename": "entwurf.png", "path": "dateien/entwurf.png" } ]
+      "comments": [ { "external_id": "c1", "author_id": "u1", "author_name": "Anna", "body": "Looks good", "created_at": "2026-10-02T10:00:00Z" } ],
+      "attachments": [ { "external_id": "att-1", "filename": "draft.png", "path": "files/draft.png" } ]
     }
   ],
   "links": [ { "type": "blocks", "source_id": "card-17", "target_id": "card-18" } ]
 }
 ```
 
-| Feld | Werte |
+| Field | Values |
 |---|---|
-| `priority` | `highest`, `high`, `medium`, `low`, `lowest` (sonst `medium`) |
+| `priority` | `highest`, `high`, `medium`, `low`, `lowest` (otherwise `medium`) |
 | `sprints[].state` | `planned`, `active`, `closed` |
-| `links[].type` | `blocks` (Quelle blockiert Ziel), `duplicates`, `relates` |
+| `links[].type` | `blocks` (source blocks target), `duplicates`, `relates` |
 | `project.estimation` | `points`, `hours`, `none` |
-| Zeitangaben | RFC 3339 (`2026-10-01T09:00:00Z`); Datumsfelder `YYYY-MM-DD` |
-| `attachments[].path` | relativ zur JSON-Datei (oder absolut) |
-| `attachment:<external_id>` | in Beschreibungen/Kommentaren als Link-Ziel; wird beim Import auf den gespeicherten Anhang umgeschrieben |
-| `parent_id` | eine Ebene; tiefere Ebenen werden zu „verwandt mit“-Verknüpfungen |
+| Timestamps | RFC 3339 (`2026-10-01T09:00:00Z`); date fields `YYYY-MM-DD` |
+| `attachments[].path` | relative to the JSON file (or absolute) |
+| `attachment:<external_id>` | usable as a link target in descriptions/comments; rewritten to the stored attachment on import |
+| `parent_id` | one level; deeper levels become “relates to” links |
 
-Wichtig für wiederholte Importe: `source`, `source_url` und die `external_id`s müssen bei jedem Lauf gleich bleiben.
+Important for repeated imports: `source`, `source_url` and the `external_id`s must stay the same on every run.
 
-## Fehlerbehebung
+## Troubleshooting
 
-| Meldung | Lösung |
+| Problem | Solution |
 |---|---|
-| `Projekt KEY existiert bereits` | mit `--into KEY` in dieses Projekt importieren oder mit `--key NEU` einen anderen Schlüssel wählen |
-| `kein aktiver Admin vorhanden` | zuerst die Ersteinrichtung im Browser abschließen |
-| `nur Admins dürfen neue Projekte anlegen` | `--as` mit einem Admin, oder als Owner mit `--into` importieren |
-| Anhang „größer als … MB“ übersprungen | Upload-Limit unter *Administration → Allgemein* erhöhen und den Import wiederholen (nur fehlende Anhänge werden geladen) |
-| Personen „nicht zugeordnet“ | E-Mail-Adressen in Kanban angleichen oder `--create-users` verwenden, dann erneut importieren |
-| `database is locked` | sehr seltener Konflikt mit dem laufenden Server; den Befehl einfach wiederholen |
+| The project key already exists | import into that project with `--into KEY`, or choose another key with `--key NEW` |
+| No active admin found | finish the initial setup in the browser first |
+| Only admins may create new projects | use `--as` with an admin, or import as an owner with `--into` |
+| Attachment skipped as “larger than … MB” | raise the upload limit under *Administration → General* and repeat the import (only missing attachments are downloaded) |
+| People shown as “unmapped” | align the email addresses in Kanban or use `--create-users`, then import again |
+| `database is locked` | a very rare conflict with the running server; simply repeat the command |

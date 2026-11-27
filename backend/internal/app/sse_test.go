@@ -1,0 +1,93 @@
+package app
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"kanban/internal/realtime"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func subscriberCount(h *realtime.Hub, pid int64) int { return h.SubscriberCount(pid) }
+
+func TestProjectEventsStream(t *testing.T) {
+	f := newFixture(t)
+
+	// Non-members cannot subscribe.
+	if code, _ := f.outsider.do("GET", "/api/projects/WEB/events", nil); code != 404 {
+		t.Fatalf("outsider events: %d", code)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", f.srv.URL+"/api/projects/WEB/events", nil)
+	res, err := f.viewer.hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("events: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+
+	events := make(chan realtime.Event, 16)
+	go func() {
+		sc := bufio.NewScanner(res.Body)
+		for sc.Scan() {
+			line := sc.Text()
+			if data, ok := strings.CutPrefix(line, "data: "); ok {
+				var e realtime.Event
+				if json.Unmarshal([]byte(data), &e) == nil {
+					events <- e
+				}
+			}
+		}
+		close(events)
+	}()
+
+	// Wait until the handler has subscribed.
+	deadline := time.Now().Add(2 * time.Second)
+	for subscriberCount(f.app.hub, f.pid) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("stream never subscribed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	expect := func(typ, key string) {
+		t.Helper()
+		select {
+		case e, ok := <-events:
+			if !ok {
+				t.Fatal("stream closed")
+			}
+			if e.Type != typ || (key != "" && e.IssueKey != key) {
+				t.Fatalf("event = %+v, want %s %s", e, typ, key)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no %s event", typ)
+		}
+	}
+
+	is := f.createIssue(f.member, map[string]any{"title": "live"})
+	expect("issue", is.Key)
+	f.member.must("POST", "/api/issues/"+is.Key+"/move", map[string]any{"lane_id": f.lanes[1].ID}, 200, nil)
+	expect("issue", is.Key)
+	f.owner.must("POST", "/api/projects/WEB/lanes", map[string]any{"name": "QA"}, 201, nil)
+	expect("project", "")
+	f.member.must("DELETE", "/api/issues/"+is.Key, nil, 200, nil)
+	expect("issue_deleted", is.Key)
+
+	// Disconnecting unsubscribes.
+	cancel()
+	deadline = time.Now().Add(2 * time.Second)
+	for subscriberCount(f.app.hub, f.pid) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("subscriber not removed after disconnect")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
-import { del, post, type IssueDetail, type ProjectData } from '../../api'
-import { useIssues } from '../../hooks'
-import { errorText, useT, type TKey } from '../../i18n'
+import type { IssueDetail, ProjectData } from '../../api'
+import { useInvalidate, useIssues, useRun } from '../../hooks'
+import { useT, type TKey } from '../../i18n'
+import { laneTone } from '../../lib/lanes'
 import { Picker } from '../../components/Picker'
-import { IconChevronDown, IconPlus, IconX, laneTone, StatusDot, toast } from '../../components/ui'
-import { LINK_KINDS, type LinkKind } from './api'
+import { IconChevronDown, IconPlus, IconX, StatusDot } from '../../components/ui'
+import { createLink, deleteLink, LINK_KINDS, type LinkKind } from './api'
 import { IconLock } from './BlockedBadge'
 import { computeBlocked, linksOf, useProjectLinks } from './hooks'
 import './links.css'
@@ -14,7 +14,8 @@ import './links.css'
 /** Links section in the issue panel (blocks / blocked by / duplicates / relates). */
 export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetail; data: ProjectData; canEdit: boolean }) {
   const t = useT()
-  const qc = useQueryClient()
+  const run = useRun()
+  const invalidate = useInvalidate()
   const projectKey = issue.project_key
   const links = useProjectLinks(projectKey)
   const issues = useIssues(projectKey)
@@ -30,29 +31,20 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
 
   if (!links.data || (entries.length === 0 && !canEdit)) return null
 
-  const refresh = (otherKey?: string) => {
-    qc.invalidateQueries({ queryKey: ['issues', projectKey] })
-    qc.invalidateQueries({ queryKey: ['issue', issue.key] })
-    if (otherKey) qc.invalidateQueries({ queryKey: ['issue', otherKey] })
+  // Both ends show the link (and the activity entry), so refresh both issues.
+  const refresh = (otherKey: string) => {
+    invalidate.issueChanged(projectKey, issue.key)
+    invalidate.issue(otherKey)
   }
 
   const create = async (otherKey: string) => {
-    try {
-      await post(`/issues/${issue.key}/links`, { target_key: otherKey, type: kind })
-      setAdding(false)
-      refresh(otherKey)
-    } catch (e) {
-      toast(errorText(t, e), 'err')
-    }
+    if (!(await run(() => createLink(issue.key, otherKey, kind))).ok) return
+    setAdding(false)
+    refresh(otherKey)
   }
 
   const remove = async (id: number, otherKey: string) => {
-    try {
-      await del(`/links/${id}`)
-      refresh(otherKey)
-    } catch (e) {
-      toast(errorText(t, e), 'err')
-    }
+    if ((await run(() => deleteLink(id))).ok) refresh(otherKey)
   }
 
   const kindLabel = (k: LinkKind) => t(`links.kind.${k}` as TKey)

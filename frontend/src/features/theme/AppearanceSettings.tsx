@@ -4,7 +4,8 @@ import { errorText, useT, type TKey } from '../../i18n'
 import { confirmDialog } from '../../components/Dialog'
 import { SaveBar, SettingsRow, SettingsSection, useSettingsForm } from '../../components/Settings'
 import { ListSkeleton, toast } from '../../components/ui'
-import { applyAccent, deleteLogo, saveTheme, THEME_KEY, uploadLogo, useTheme, type Theme } from './api'
+import { qk } from '../../api'
+import { applyAccent, deleteLogo, saveTheme, uploadLogo, useTheme, type Theme } from './api'
 import { darkTokens, DEFAULT_ACCENT, isHex, lightTokens, type AccentTokens } from './color'
 import { DefaultMark } from './Brand'
 import './theme.css'
@@ -42,8 +43,8 @@ export default function AppearanceSettings() {
   if (!data) return <ListSkeleton />
 
   const stored = (th: Theme) => {
-    qc.setQueryData(THEME_KEY, th)
-    qc.invalidateQueries({ queryKey: ['me'] })
+    qc.setQueryData(qk.theme, th)
+    qc.invalidateQueries({ queryKey: qk.me })
   }
 
   const save = async () => {

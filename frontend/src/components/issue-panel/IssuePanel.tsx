@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import type { IssueDetail, ProjectData } from '../../api'
+import IssueRefs from '../../features/gitlab/IssueRefs'
+import IssueLinks from '../../features/links/IssueLinks'
+import { useIssue, useMeData, useProject, useWindowEvent } from '../../hooks'
+import { errorText, useT } from '../../i18n'
+import { escapeLeavesField, overlayOpen } from '../../lib/keyboard'
+import { IconEye, IconLink, IconTrash, IconX } from '../ui'
+import { PanelLoading } from './PanelLoading'
+import { ActivityList } from './ActivityList'
+import { Attachments } from './Attachments'
+import { Comments } from './Comments'
+import { DescriptionEditor } from './DescriptionEditor'
+import { PropertyList, QuickProperties } from './PanelProperties'
+import { Subtasks } from './Subtasks'
+import { TitleEditor } from './TitleEditor'
+import { useIssueActions } from './useIssueActions'
+
+/**
+ * Issue side panel (opened via ?issue=KEY). Lazy-loaded: it pulls in the Markdown
+ * renderer and editor. Escape closes it unless a dialog/menu is open or the user is typing.
+ */
+export default function IssuePanel({ issueKey, onClose }: { issueKey: string; onClose: () => void }) {
+  const t = useT()
+  const issue = useIssue(issueKey)
+  const project = useProject(issue.data?.project_key)
+
+  useWindowEvent('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return
+    if (escapeLeavesField(e)) return
+    onClose()
+  })
+
+  return (
+    <aside className="panel" aria-label={issueKey}>
+      {issue.isError ? (
+        <div className="panel-pad">
+          <div className="panel-top" style={{ padding: 0, border: 0 }}><span /><button className="icon-btn" onClick={onClose}><IconX /></button></div>
+          <p>{errorText(t, issue.error)}</p>
+        </div>
+      ) : !issue.data || !project.data ? (
+        <PanelLoading onClose={onClose} />
+      ) : (
+        <PanelBody issue={issue.data} data={project.data} onClose={onClose} />
+      )}
+    </aside>
+  )
+}
+
+function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: ProjectData; onClose: () => void }) {
+  const t = useT()
+  const me = useMeData()
+  const canEdit = issue.role !== 'viewer'
+  const [tab, setTab] = useState<'comments' | 'activity'>('comments')
+  const actions = useIssueActions(issue, onClose)
+  const watching = issue.watcher_ids.includes(me.user.id)
+  const refresh = () => actions.refresh()
+
+  return (
+    <div className="panel-inner">
+      <div className="panel-top">
+        <div className="panel-crumbs">
+          <Link to={`/p/${issue.project_key}/board`}>{issue.project_key}</Link>
+          {issue.parent_key && <><span>/</span><Link to={`?issue=${issue.parent_key}`}>{issue.parent_key}</Link></>}
+          <span>/</span>
+          <span className="issue-key strong">{issue.key}</span>
+        </div>
+        <div className="panel-actions">
+          <button className={`icon-btn ${watching ? 'on' : ''}`} title={watching ? t('issue.unwatch') : t('issue.watch')} aria-pressed={watching} onClick={() => actions.toggleWatch(watching)}><IconEye /></button>
+          <button className="icon-btn" title={t('app.copyLink')} onClick={actions.copyLink}><IconLink /></button>
+          {canEdit && <button className="icon-btn danger" title={t('app.delete')} onClick={actions.remove}><IconTrash /></button>}
+          <button className="icon-btn" title={`${t('app.close')} (Esc)`} onClick={onClose}><IconX /></button>
+        </div>
+      </div>
+
+      <div className="panel-scroll">
+        <TitleEditor value={issue.title} canEdit={canEdit} onSave={(title) => actions.update({ title })} />
+        <QuickProperties issue={issue} data={data} canEdit={canEdit} update={actions.update} />
+        <PropertyList issue={issue} data={data} canEdit={canEdit} update={actions.update} />
+
+        <h3 className="panel-h">{t('issue.description')}</h3>
+        <DescriptionEditor value={issue.description} canEdit={canEdit} issueKey={issue.key} members={data.members} onSave={(description) => actions.update({ description })} />
+
+        <Subtasks issue={issue} data={data} canEdit={canEdit} onChange={refresh} />
+        <IssueLinks issue={issue} data={data} canEdit={canEdit} />
+        <Attachments issue={issue} canEdit={canEdit} onChange={refresh} />
+        <IssueRefs issue={issue} />
+
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'comments'} className={tab === 'comments' ? 'on' : ''} onClick={() => setTab('comments')}>
+            {t('issue.comments')} {issue.comments.length > 0 && <span className="count">{issue.comments.length}</span>}
+          </button>
+          <button role="tab" aria-selected={tab === 'activity'} className={tab === 'activity' ? 'on' : ''} onClick={() => setTab('activity')}>{t('issue.activity')}</button>
+        </div>
+        {tab === 'comments'
+          ? <Comments issue={issue} members={data.members} canEdit={canEdit} onChange={refresh} />
+          : <ActivityList activities={issue.activities} />}
+      </div>
+    </div>
+  )
+}

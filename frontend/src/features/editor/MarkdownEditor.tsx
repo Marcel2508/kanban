@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, type Attachment, type Member } from '../../api'
+import { qk, uploadAttachments, type Member } from '../../api'
+import { Markdown } from '../../components/markdown/Markdown'
+import { Avatar, toast } from '../../components/ui'
 import { useMeData } from '../../hooks'
 import { errorText, useT } from '../../i18n'
-import { Avatar, isMac, Markdown, toast } from '../../components/ui'
+import { isMac, modKeyLabel } from '../../lib/keyboard'
 import {
   attachmentMarkdown, continueList, indentLines, insertLink, insertText, replacePlaceholder, stripPlaceholders,
   toggleLinePrefix, uploadPlaceholder, wrap, type Edit, type LinePrefix,
@@ -36,6 +38,7 @@ interface Props {
   mono?: boolean
 }
 
+/** Unique token that ties an upload placeholder in the text to its file. */
 const newToken = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
 
 export default function MarkdownEditor({
@@ -133,9 +136,7 @@ export default function MarkdownEditor({
     }
     setUploading((n) => n + items.length)
     try {
-      const form = new FormData()
-      items.forEach((i) => form.append('file', i.file, i.name))
-      const created = await api<Attachment[]>(`/issues/${upload.issueKey}/attachments`, { method: 'POST', form })
+      const created = await uploadAttachments(upload.issueKey, items.map((i) => ({ file: i.file, name: i.name })))
       let next = latest.current
       items.forEach((i, idx) => {
         const a = created[idx]
@@ -143,7 +144,7 @@ export default function MarkdownEditor({
       })
       latest.current = next
       onChange(next)
-      qc.invalidateQueries({ queryKey: ['issue', upload.issueKey] })
+      qc.invalidateQueries({ queryKey: qk.issue(upload.issueKey) })
     } catch (err) {
       const next = stripPlaceholders(latest.current)
       latest.current = next
@@ -229,7 +230,7 @@ export default function MarkdownEditor({
   const deferredPending = !!upload && 'defer' in upload && value.includes('](uploading:')
   const uploadHint = deferredPending
     ? t('editor.uploadPending')
-    : upload ? t('editor.hint', { mod: isMac ? '⌘' : 'Ctrl' }) : t('editor.hintNoUpload')
+    : upload ? t('editor.hint', { mod: modKeyLabel }) : t('editor.hintNoUpload')
   const tb = (label: string, shortcut: string | null, onClick: () => void, icon: ReactNode) => (
     <button
       type="button"

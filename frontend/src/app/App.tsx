@@ -1,0 +1,92 @@
+import { lazy, Suspense, useEffect } from 'react'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import Layout from '../components/layout/Layout'
+import { Empty, ListSkeleton, Spinner, Toaster } from '../components/ui'
+import { useApplyTheme, useTheme } from '../features/theme/api'
+import { useIssue, useMe, useMeData, useSetupStatus } from '../hooks'
+import { browserLang, I18nProvider, useT } from '../i18n'
+import LoginPage from '../pages/auth/LoginPage'
+import SetupPage from '../pages/auth/SetupPage'
+import BacklogRoute from '../pages/backlog/BacklogPage'
+import BoardRoute from '../pages/board/BoardPage'
+
+// Rarely visited pages are split into their own chunks.
+const ProjectSettingsRoute = lazy(() => import('../pages/project-settings/ProjectSettingsPage'))
+const AdminPage = lazy(() => import('../pages/admin/AdminPage'))
+const ProfilePage = lazy(() => import('../pages/profile/ProfilePage'))
+
+/** Auth gate (setup → login → app), document language/title, theme and routes. */
+export default function App() {
+  const me = useMe()
+  const setup = useSetupStatus(me.data === null)
+
+  const theme = useTheme()
+  useApplyTheme(theme.data)
+  const appName = theme.data?.app_name ?? me.data?.app_name ?? setup.data?.app_name ?? 'Kanban'
+
+  const lang = me.data?.user.lang ?? browserLang()
+  useEffect(() => {
+    document.documentElement.lang = lang
+    // Signed in, the notification hook owns the title (adds the unread count).
+    if (!me.data) document.title = appName
+  }, [lang, appName, me.data])
+
+  let content
+  if (me.isLoading || (me.data === null && setup.isLoading)) {
+    content = <div className="center-screen"><Spinner /></div>
+  } else if (me.isError) {
+    content = <div className="center-screen"><Empty>Server nicht erreichbar / server unreachable</Empty></div>
+  } else if (me.data === null) {
+    content = setup.data?.needed ? <SetupPage appName={appName} tokenRequired={!!setup.data.token_required} /> : <LoginPage appName={appName} />
+  } else {
+    content = (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="p/:key/board" element={<BoardRoute />} />
+          <Route path="p/:key/backlog" element={<BacklogRoute />} />
+          <Route path="p/:key/settings" element={<Lazy><ProjectSettingsRoute /></Lazy>} />
+          <Route path="i/:issueKey" element={<IssueRedirect />} />
+          <Route path="admin" element={<Lazy><AdminPage /></Lazy>} />
+          <Route path="profile" element={<Lazy><ProfilePage /></Lazy>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    )
+  }
+
+  return (
+    <I18nProvider lang={lang}>
+      {content}
+      <Toaster />
+    </I18nProvider>
+  )
+}
+
+const Lazy = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<ListSkeleton />}>{children}</Suspense>
+
+/** Redirects to the user's default project (or the first visible one). */
+function Home() {
+  const t = useT()
+  const me = useMeData()
+  const def = me.projects.find((p) => p.id === me.user.default_project_id) ?? me.projects[0]
+  if (def) return <Navigate to={`/p/${def.key}/board`} replace />
+  return (
+    <div className="page">
+      <Empty>{me.user.is_admin ? t('nav.noProjectsAdmin') : t('nav.noProjects')}</Empty>
+    </div>
+  )
+}
+
+/** /i/WEB-12 → open the issue on its project's board. */
+function IssueRedirect() {
+  const { issueKey } = useParams()
+  const navigate = useNavigate()
+  const t = useT()
+  const issue = useIssue(issueKey)
+  useEffect(() => {
+    if (issue.data) navigate(`/p/${issue.data.project_key}/board?issue=${issue.data.key}`, { replace: true })
+  }, [issue.data, navigate])
+  if (issue.isError) return <div className="page"><Empty>{t('app.notFound')}</Empty></div>
+  return <div className="center-screen"><Spinner /></div>
+}

@@ -1,30 +1,30 @@
-# API & MCP für KI-Agenten
+# API & MCP for AI agents
 
-Kanban hat zwei Schnittstellen für Skripte und KI-Agenten:
+Kanban offers two interfaces for scripts and AI agents:
 
-1. **MCP-Server** unter `/mcp`. KI-Agenten wie Claude Code, Claude Desktop, Cursor oder VS Code nutzen ihn direkt als Tool-Quelle.
-2. **REST-API** unter `/api`. Das ist dieselbe API, die auch die Weboberfläche nutzt.
+1. **MCP server** at `/mcp`. AI agents such as Claude Code, Claude Desktop, Cursor or VS Code use it directly as a tool source.
+2. **REST API** at `/api`. This is the same API the web UI uses.
 
-Beide authentifizieren sich mit einem **persönlichen API-Token**. Ein Token handelt immer *als sein Besitzer*: Es sieht nur dessen Projekte und hat dessen Rolle. Ein Betrachter-Token kann also nichts ändern. Jede Änderung erscheint im Verlauf unter dem Namen des Besitzers, löst Live-Updates aus und verschickt die üblichen E-Mails.
+Both authenticate with a **personal API token**. A token always acts *as its owner*: it only sees the owner's projects and has the owner's role, so a viewer's token cannot change anything. Every change shows up in the history under the owner's name, triggers live updates and sends the usual notifications.
 
-## Token anlegen
+## Creating a token
 
-*Profil → API-Tokens & KI-Agenten → Token erstellen.* Der Token (`kb_…`) wird **nur einmal** angezeigt; gespeichert wird nur ein Hash. Tokens lassen sich dort jederzeit widerrufen und optional mit Ablaufdatum versehen. Tipp: Lege für einen Agenten einen eigenen Benutzer an (z. B. `claude-bot`). Dann sieht man im Verlauf sofort, was der Agent geändert hat.
+*Profile → API tokens & AI agents → Create token.* The token (`kb_…`) is shown **only once**; only a hash is stored. Tokens can be revoked there at any time and can optionally expire. Tip: create a dedicated user for an agent (e.g. `claude-bot`) so the history shows at a glance what the agent changed.
 
-Tokens können keine weiteren Tokens erzeugen. Das geht nur über die Weboberfläche.
+Tokens cannot create other tokens; that is only possible in the web UI.
 
-## MCP einrichten
+## Setting up MCP
 
-Transport: **Streamable HTTP**, Endpoint `https://<deine-domain>/mcp`, Header `Authorization: Bearer kb_…`.
+Transport: **Streamable HTTP**, endpoint `https://<your-domain>/mcp`, header `Authorization: Bearer kb_…`.
 
 **Claude Code**
 
 ```bash
 claude mcp add --transport http kanban https://kanban.example.com/mcp \
-  --header "Authorization: Bearer kb_DEIN_TOKEN"
+  --header "Authorization: Bearer kb_YOUR_TOKEN"
 ```
 
-**Claude Desktop / Cursor / andere Clients** (JSON-Konfiguration)
+**Claude Desktop / Cursor / other clients** (JSON configuration)
 
 ```json
 {
@@ -32,82 +32,118 @@ claude mcp add --transport http kanban https://kanban.example.com/mcp \
     "kanban": {
       "type": "http",
       "url": "https://kanban.example.com/mcp",
-      "headers": { "Authorization": "Bearer kb_DEIN_TOKEN" }
+      "headers": { "Authorization": "Bearer kb_YOUR_TOKEN" }
     }
   }
 }
 ```
 
-Clients, die nur stdio können, binden den Server über `npx mcp-remote https://kanban.example.com/mcp --header "Authorization: Bearer kb_…"` an.
+Clients that only support stdio can connect through `npx mcp-remote https://kanban.example.com/mcp --header "Authorization: Bearer kb_…"`.
 
 ### Tools
 
-| Tool | Zweck |
+| Tool | Purpose |
 |---|---|
-| `whoami` | Eigener Benutzer und zugängliche Projekte mit Rolle |
-| `list_projects` | Alle zugänglichen Projekte |
-| `get_project` | Status-Lanes (Reihenfolge, Erledigt-Flag, WIP), Mitglieder, Sprints, Versionen, Schätz-Einheit |
-| `list_issues` | Tickets eines Projekts in Rang-Reihenfolge, inkl. Summe der Schätzungen. Filter: `status`, `assignee` (`me`/`none`/Username), `sprint` (`active`/`backlog`/Name), `version` (Name/`none`), `priority`, `text`, `include_done`, `top_level`, `limit` |
-| `get_issue` | Ticket mit Beschreibung, Subtickets, Kommentaren, Anhängen, Verlauf |
-| `search_issues` | Volltextsuche über alle zugänglichen Projekte |
-| `create_issue` | Ticket oder Subticket (`parent_key`) anlegen |
-| `update_issue` | Felder ändern, inkl. `estimate` und `version`. `null` entfernt Zuständige, Sprint, Version, Schätzung oder Parent |
-| `rank_issue` | Reihenfolge ändern (`top`/`bottom`/`before`/`after`), optional Status |
-| `add_comment` | Kommentar in Markdown; `@username` benachrichtigt |
-| `delete_issue` | Ticket endgültig löschen (als destruktiv markiert) |
-| `create_sprint`, `start_sprint`, `complete_sprint` | Sprint-Lebenszyklus |
-| `create_version`, `update_version` | Versionen (Release-Ziele) anlegen, umbenennen, als veröffentlicht markieren |
+| `whoami` | Current user and accessible projects with role |
+| `list_projects` | All accessible projects |
+| `get_project` | Lanes (order, done flag, WIP limit), members, sprints, versions, estimation unit |
+| `list_issues` | Issues of a project in rank order, including the estimate sum. Filters: `status`, `assignee` (`me`/`none`/username), `sprint` (`active`/`backlog`/name), `version` (name/`none`), `priority`, `blocked`, `text`, `include_done`, `top_level`, `limit` |
+| `get_issue` | Issue with description, subtasks, links, comments, attachments and history |
+| `search_issues` | Full-text search across all accessible projects |
+| `create_issue` | Create an issue or a subtask (`parent_key`) |
+| `update_issue` | Change fields, including `estimate` and `version`. `null` clears assignee, sprint, version, estimate or parent |
+| `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
+| `add_comment` | Markdown comment; `@username` notifies the user |
+| `delete_issue` | Delete an issue permanently (marked as destructive) |
+| `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates` |
+| `create_sprint`, `start_sprint`, `complete_sprint` | Sprint lifecycle |
+| `create_version`, `update_version` | Create, rename or release versions (release targets) |
 
-Agenten verwenden **Namen statt IDs**: Status über den Lane-Namen (`"In Arbeit"`), Personen über den Benutzernamen oder `"me"`, Tickets über den Key (`WEB-42`). Bei ungültigen Werten nennt die Fehlermeldung die erlaubten Werte.
+Agents use **names instead of IDs**: the status by lane name (`"In Progress"`), people by username or `"me"`, issues by key (`WEB-42`). For invalid values the error message lists the allowed ones.
 
-Technisches: JSON-RPC 2.0. Unterstützte Protokollversionen: 2025-11-25, 2025-06-18, 2025-03-26 und 2024-11-05. Der Server antwortet mit `application/json` (kein Server-Push-Stream, `GET /mcp` liefert 405). Bei einem fremden `Origin`-Header antwortet er mit 403 (Schutz gegen DNS-Rebinding).
+Technical details: JSON-RPC 2.0. Supported protocol versions: 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. The server answers with `application/json` (no server push stream; `GET /mcp` returns 405). Requests with a foreign `Origin` header get 403 (DNS rebinding protection).
 
-## REST-API
+## REST API
 
-Alle Endpunkte liegen unter `/api` und nehmen JSON entgegen. Mit Token:
+All endpoints live under `/api` and accept JSON. With a token:
 
 ```bash
 TOKEN=kb_…
 curl -H "Authorization: Bearer $TOKEN" https://kanban.example.com/api/projects
 curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"title":"Neues Ticket","priority":"high"}' \
+     -d '{"title":"New issue","priority":"high"}' \
      https://kanban.example.com/api/projects/WEB/issues
 ```
 
-Fehler kommen als `{"error":"<code>","message":"…"}` mit passendem HTTP-Status zurück (400, 401, 403, 404, 409, 413, 429).
+Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP status (400, 401, 403, 404, 409, 413, 429).
 
-| Methode | Pfad | Beschreibung |
+### Account and projects
+
+| Method | Path | Description |
 |---|---|---|
-| GET | `/me` | Eigener Benutzer + Projekte |
+| GET | `/me` | Current user + projects |
 | PATCH | `/me` | `name`, `lang`, `notify_email`, `default_project_id` |
-| GET | `/projects` | Zugängliche Projekte |
-| POST | `/projects` | Projekt anlegen (Admin): `key`, `name`, `description`, `use_sprints` |
+| GET · POST · DELETE | `/me/tokens` · `/me/tokens/{id}` | List, create (`name`, `expires_in_days`) and revoke API tokens (browser session only) |
+| GET | `/projects` | Accessible projects |
+| POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |
 | GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions` |
 | PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`) |
-| GET | `/projects/{key}/issues` | Tickets (ohne geschlossene Sprints; `?include_closed=1` für alle) |
+| POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
+| PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
+| GET | `/projects/{key}/events` | Server-Sent Events for live updates |
+
+### Issues
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/projects/{key}/issues` | Issues (without closed sprints; `?include_closed=1` for all) |
 | POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `estimate`, `position` (`top`/`bottom`) |
-| GET | `/issues/{KEY-n}` | Detail inkl. `subtasks`, `comments`, `attachments`, `activities` |
-| PATCH | `/issues/{KEY-n}` | Beliebige Teilmenge der Felder; `null` entfernt Werte |
-| POST | `/issues/{KEY-n}/move` | Drag & Drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
-| DELETE | `/issues/{KEY-n}` | Löschen (inkl. Subtickets) |
-| POST | `/issues/{KEY-n}/comments` | `body` |
-| POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, Feld `file` (mehrfach möglich) |
-| GET | `/attachments/{id}` | Download (`?inline=1` für Bilder/PDF) |
-| POST/DELETE | `/issues/{KEY-n}/watch` | Beobachten an/aus |
-| GET | `/search?q=…&project=KEY` | Suche |
-| POST | `/projects/{key}/sprints` | `name`, `goal`, `start_date`, `end_date` |
-| POST | `/sprints/{id}/start` · `/sprints/{id}/complete` | Start (`start_date`, `end_date`) · Abschluss (`move_to`: Sprint-ID oder `null`) |
-| POST · PATCH · DELETE | `/projects/{key}/versions` · `/versions/{id}` | Versionen: `name`, `description`, `release_date`, `released` (Löschen nur Owner) |
-| POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Lanes verwalten (Owner); Löschen mit `?move_to=<laneId>` |
-| PUT · DELETE | `/projects/{key}/members/{userId}` | Mitglied/Rolle setzen (`role`: owner, member, viewer) · entfernen |
-| GET | `/projects/{key}/events` | Server-Sent Events für Live-Updates |
-| GET · PUT | `/admin/settings/general` | Admin: öffentliche Adresse (`app_url`), `max_upload_mb` |
-| GET · PUT | `/admin/settings/email` | Admin: SMTP (`host`, `port`, `security`, `user`, `from`, `password` nur schreibend, `password_remove`) |
-| GET · PUT | `/admin/settings/sso` | Admin: OIDC (`enabled`, `issuer`, `client_id`, `client_secret` nur schreibend, …) |
-| POST | `/admin/settings/sso/test` | Admin: OIDC-Discovery gegen `issuer` testen |
-| GET · PUT | `/admin/settings/security` | Admin: `trust_proxy` (Reverse Proxy) |
-| POST | `/admin/test-email` | Admin: Test-E-Mail mit den gespeicherten SMTP-Einstellungen |
+| GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `comments`, `attachments`, `activities` |
+| PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values |
+| POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
+| DELETE | `/issues/{KEY-n}` | Delete (including subtasks) |
+| POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
+| POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
+| GET · DELETE | `/attachments/{id}` | Download (`?inline=1` for images/PDF) · delete |
+| POST · DELETE | `/issues/{KEY-n}/watch` | Watch on/off |
+| GET | `/projects/{key}/links` | All issue links of a project |
+| POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |
+| GET | `/issues/{KEY-n}/refs` | GitLab merge requests and commits referencing the issue |
+| GET | `/search?q=…&project=KEY` | Search |
 
-Prioritäten: `highest`, `high`, `medium`, `low`, `lowest`. Schätzung (`estimate`): Zahl 0–9999 oder `null`, Einheit pro Projekt (Story Points oder Stunden).
+### Sprints and versions
 
-Ohne Token (Browser-Session per Cookie) verlangen schreibende Requests zusätzlich den Header `X-Requested-With` als CSRF-Schutz. Mit Bearer-Token entfällt das.
+| Method | Path | Description |
+|---|---|---|
+| POST · PATCH · DELETE | `/projects/{key}/sprints` · `/sprints/{id}` | `name`, `goal`, `start_date`, `end_date` |
+| POST | `/sprints/{id}/start` · `/sprints/{id}/complete` | Start (`start_date`, `end_date`) · complete (`move_to`: sprint ID or `null`) |
+| POST · PATCH · DELETE | `/projects/{key}/versions` · `/versions/{id}` | Versions: `name`, `description`, `release_date`, `released` (delete: owner only) |
+
+### Notifications and integrations
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/notifications` | In-app notifications (`?unread=1`, `?before=<id>`, `?limit=`) |
+| POST | `/notifications/read` | Mark as read: `{"ids":[…]}` or `{"all":true}` |
+| GET | `/me/events` | Per-user Server-Sent Events (new notifications) |
+| GET · PUT | `/projects/{key}/gitlab` | GitLab integration settings (read: members, write: owner) |
+| POST | `/projects/{key}/gitlab/secret` | Generate a new webhook secret (owner; returned once) |
+| POST | `/webhooks/gitlab/{key}` | GitLab webhook receiver (authenticated with `X-Gitlab-Token`) |
+
+### Administration
+
+| Method | Path | Description |
+|---|---|---|
+| GET · POST · PATCH | `/users` · `/users/{id}` | Manage users (admin; project owners may list users) |
+| GET · PUT | `/admin/settings/general` | Public address (`app_url`), `max_upload_mb` |
+| GET · PUT | `/admin/settings/email` | SMTP (`host`, `port`, `security`, `user`, `from`, write-only `password`, `password_remove`) |
+| GET · PUT | `/admin/settings/sso` | OIDC (`enabled`, `issuer`, `client_id`, write-only `client_secret`, …) |
+| POST | `/admin/settings/sso/test` | Run OIDC discovery against `issuer` |
+| GET · PUT | `/admin/settings/security` | `trust_proxy` (reverse proxy) |
+| POST | `/admin/test-email` | Send a test email with the saved SMTP settings |
+| GET | `/theme` · `/theme/logo` | Public: app name, accent color, logo |
+| PUT · POST · DELETE | `/admin/theme` · `/admin/theme/logo` | Set app name/accent color · upload/remove the logo |
+
+Priorities: `highest`, `high`, `medium`, `low`, `lowest`. Estimate (`estimate`): a number from 0 to 9999 or `null`; the unit is set per project (story points or hours).
+
+Without a token (browser session cookie), state-changing requests also require the `X-Requested-With` header as CSRF protection. Bearer-token requests don't need it.

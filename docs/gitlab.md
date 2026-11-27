@@ -1,66 +1,66 @@
-# GitLab-Integration
+# GitLab integration
 
-Optional pro Projekt. Merge Requests und Commits werden automatisch mit Tickets verknüpft. Auf Wunsch verschieben sich Tickets beim Öffnen oder Mergen eines MR in eine andere Lane.
+Optional, per project. Merge requests and commits are linked to issues automatically. If you want, issues move to another lane when a merge request is opened or merged.
 
-## Einrichten
+## Setup
 
-1. **Kanban:** *Projekteinstellungen → GitLab-Integration*.
-   - Integration aktivieren und speichern.
-   - Optional die Lanes für „MR geöffnet“ (z. B. *Review*) und „MR gemergt“ (z. B. *Erledigt*) wählen.
-   - „Secret erzeugen“ klicken. Das Secret wird **nur einmal** angezeigt.
+1. **Kanban:** *Project settings → Integrations → GitLab integration*.
+   - Enable the integration and save.
+   - Optionally choose the lanes for “MR opened → move issue to” (e.g. *Review*) and “MR merged → move issue to” (e.g. *Done*).
+   - Click “Generate secret”. The secret is shown **only once**.
 2. **GitLab:** *Settings → Webhooks → Add new webhook*.
-   - **URL:** die angezeigte Webhook-URL, `https://<kanban>/api/webhooks/gitlab/<KEY>`
-     (sie ergibt sich aus der öffentlichen Adresse unter *Administration → Allgemein*; dort muss die von GitLab aus erreichbare URL stehen)
-   - **Secret token:** das erzeugte Secret
-   - **Trigger:** *Push events* und *Merge request events*
-3. Mit *Test → Push events* prüfen, ob „Letztes Ereignis“ in den Einstellungen aktualisiert wird.
+   - **URL:** the webhook URL shown in Kanban, `https://<kanban>/api/webhooks/gitlab/<KEY>`
+     (derived from the public address under *Administration → General*, which must be reachable from GitLab)
+   - **Secret token:** the generated secret
+   - **Trigger:** *Push events* and *Merge request events*
+3. Use *Test → Push events* and check that “Last event” is updated in the settings.
 
-Nur Projekt-Owner und Admins können die Integration ändern. Mitglieder und Betrachter sehen die Einstellungen ohne Secret.
+Only project owners and admins can change the integration. Members and viewers see the settings without the secret.
 
-## Wie Tickets erkannt werden
+## How issues are detected
 
-Der Ticket-Key des Projekts (z. B. `WEB-12`, Groß-/Kleinschreibung egal) wird gesucht in:
+The project's issue key (e.g. `WEB-12`, case-insensitive) is searched in:
 
-| Ereignis | Durchsucht |
+| Event | Searched |
 |---|---|
-| Merge Request | Titel, Beschreibung, Source-Branch (z. B. `feature/web-12-login`) |
-| Push | jede Commit-Nachricht (höchstens 100 Commits pro Push) |
+| Merge request | title, description, source branch (e.g. `feature/web-12-login`) |
+| Push | every commit message (at most 100 commits per push) |
 
-Es werden nur Tickets **dieses** Projekts verknüpft. Keys anderer Projekte und `XWEB-12` werden ignoriert. Mehrere Keys in einem MR verknüpfen mehrere Tickets.
+Only issues of **this** project are linked. Keys of other projects and `XWEB-12` are ignored. Several keys in one merge request link several issues.
 
-## Automatische Lane-Wechsel
+## Automatic lane changes
 
-| MR-Aktion | Wirkung |
+| MR action | Effect |
 |---|---|
-| geöffnet / wieder geöffnet | Ticket → Lane „MR geöffnet“ (falls gesetzt) |
-| gemergt | Ticket → Lane „MR gemergt“ (falls gesetzt) |
-| aktualisiert, geschlossen | nur der Link wird aktualisiert, kein Lane-Wechsel |
+| opened / reopened | issue → “MR opened” lane (if set) |
+| merged | issue → “MR merged” lane (if set) |
+| updated, closed | only the reference is updated, no lane change |
 
-- Ein Wechsel erscheint im Ticket-Verlauf ohne Benutzer und löst Live-Update und Benachrichtigung aus (Absender „GitLab“).
-- Steht das Ticket schon in der Ziel-Lane, passiert nichts. Wiederholt zugestellte Webhooks sind damit unschädlich.
-- Pushes verschieben nie.
+- A change appears in the issue history without a user and triggers live updates and notifications (sender “GitLab”).
+- If the issue is already in the target lane, nothing happens, so redelivered webhooks are harmless.
+- Pushes never move issues.
 
-## Im Ticket
+## In the issue
 
-Das Ticket-Panel zeigt unter „GitLab“:
-- **Merge Requests** mit Status (offen, gemergt, geschlossen), `gruppe/projekt!iid`, Autor und Link
-- **Commits** mit Kurz-SHA, erster Zeile der Nachricht und Link
+The issue panel shows under “GitLab”:
+- **Merge requests** with state (open, merged, closed), `group/project!iid`, author and link
+- **Commits** with short SHA, first line of the message and link
 
-## Sicherheit
+## Security
 
-- Der Webhook ist nur mit gültigem `X-Gitlab-Token` erreichbar; Session-Cookies genügen nicht.
-- Unbekanntes Projekt, deaktivierte Integration und falsches Secret liefern dieselbe Antwort (401). So lässt sich nicht herausfinden, welche Projekte es gibt.
-- Fehlversuche werden pro IP begrenzt (429).
-- Gespeichert wird nur der SHA-256-Hash des Secrets. Neu erzeugen macht das alte Secret sofort ungültig.
-- Payloads über 1 MB werden abgelehnt (413).
-- Links aus GitLab werden nur übernommen, wenn sie mit `http(s)://` beginnen.
+- The webhook only accepts requests with a valid `X-Gitlab-Token`; session cookies are not enough.
+- Unknown project, disabled integration and wrong secret all get the same response (401), so nobody can find out which projects exist.
+- Failed attempts are rate-limited per IP (429).
+- Only the SHA-256 hash of the secret is stored. Regenerating it invalidates the old secret immediately.
+- Payloads over 1 MB are rejected (413).
+- Links from GitLab are only stored if they start with `http(s)://`.
 
 ## API
 
-| Methode | Pfad | Rechte |
+| Method | Path | Permission |
 |---|---|---|
-| GET | `/api/projects/{key}/gitlab` | Projektmitglied |
-| PUT | `/api/projects/{key}/gitlab` | Owner: `enabled`, `repo_url`, `open_lane_id`, `merged_lane_id`, `link_commits` (`null` = nicht verschieben) |
-| POST | `/api/projects/{key}/gitlab/secret` | Owner; liefert `secret` einmalig |
-| GET | `/api/issues/{KEY-n}/refs` | Leserecht auf das Ticket |
+| GET | `/api/projects/{key}/gitlab` | project member |
+| PUT | `/api/projects/{key}/gitlab` | owner: `enabled`, `repo_url`, `open_lane_id`, `merged_lane_id`, `link_commits` (`null` = don't move) |
+| POST | `/api/projects/{key}/gitlab/secret` | owner; returns `secret` once |
+| GET | `/api/issues/{KEY-n}/refs` | read access to the issue |
 | POST | `/api/webhooks/gitlab/{key}` | `X-Gitlab-Token` |

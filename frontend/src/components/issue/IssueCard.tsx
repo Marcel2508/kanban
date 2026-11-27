@@ -1,0 +1,46 @@
+import type { Estimation, Issue, Member, Version } from '../../api'
+import { BlockedBadge } from '../../features/links/BlockedBadge'
+import { memberName } from '../../lib/format'
+import { Avatar, IconClip, IconComment, IconSub, PriorityIcon } from '../ui'
+import { EstimateChip, VersionChip } from './IssueFields'
+import { SubtaskProgress } from './SubtaskProgress'
+
+export interface IssueCardProps {
+  issue: Issue
+  members: Member[]
+  versions?: Version[]
+  estimation?: Estimation
+  onOpen: () => void
+  dragging?: boolean
+  /** keys of unfinished issues blocking this one (shows a lock) */
+  blockedBy?: string[]
+}
+
+/** Board card. */
+export function IssueCard({ issue, members, versions = [], estimation = 'none', onOpen, dragging, blockedBy }: IssueCardProps) {
+  return (
+    <div
+      className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
+      onClick={onOpen}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
+    >
+      <div className="card-top">
+        <span className="issue-key">{issue.key}</span>
+        {issue.parent_key && <span className="parent-ref" title={issue.parent_key}><IconSub />{issue.parent_key}</span>}
+        <BlockedBadge blockedBy={blockedBy} />
+        <PriorityIcon p={issue.priority} />
+      </div>
+      <div className="card-title">{issue.title}</div>
+      <div className="card-foot">
+        <span className="meta">
+          <EstimateChip value={issue.estimate} mode={estimation} />
+          <VersionChip version={versions.find((v) => v.id === issue.version_id)} />
+          <SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} />
+          {issue.comment_count > 0 && <span className="meta-ico"><IconComment /> {issue.comment_count}</span>}
+          {issue.attachment_count > 0 && <span className="meta-ico"><IconClip /> {issue.attachment_count}</span>}
+        </span>
+        <Avatar id={issue.assignee_id} name={memberName(members, issue.assignee_id)} size={22} />
+      </div>
+    </div>
+  )
+}

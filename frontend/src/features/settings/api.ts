@@ -1,4 +1,4 @@
-import { get, post, put } from '../../api'
+import { get, post, put, qk } from '../../api'
 
 /** Where an effective value comes from: admin menu, legacy environment variable or built-in default. */
 export type Source = 'settings' | 'env' | 'default'
@@ -64,7 +64,7 @@ export interface SsoProbe {
 
 export type Section = 'general' | 'email' | 'sso' | 'security'
 
-export const settingsKey = (s: Section) => ['admin-settings', s] as const
+export const settingsKey = (s: Section) => qk.adminSettings(s)
 export const loadSettings = <T,>(s: Section) => get<T>(`/admin/settings/${s}`)
 export const saveSettings = <T,>(s: Section, body: unknown) => put<T>(`/admin/settings/${s}`, body)
 export const probeSso = (issuer: string) => post<SsoProbe>('/admin/settings/sso/test', { issuer })

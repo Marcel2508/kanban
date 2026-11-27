@@ -1,96 +1,96 @@
-# Import aus OpenProject
+# Importing from OpenProject
 
-`kanban import openproject` übernimmt **ein OpenProject-Projekt** über die API v3 nach Kanban: Arbeitspakete, Kommentare, Anhänge,
-Beziehungen, Versionen bzw. Sprints, Status, Prioritäten und Schätzungen. Für mehrere Projekte rufst du den Befehl einmal pro Projekt auf.
+`kanban import openproject` imports **one OpenProject project** into Kanban through API v3: work packages, comments, attachments,
+relations, versions or sprints, statuses, priorities and estimates. For several projects, run the command once per project.
+Common options are described in [import.md](import.md).
 
-## 1. API-Schlüssel anlegen
+## 1. Create an API key
 
-In OpenProject: **Avatar oben rechts → Mein Konto → Zugriffstokens → API → „+ API-Token“**. Den angezeigten Schlüssel kopieren.
+In OpenProject: **avatar (top right) → My account → Access tokens → API → “+ API token”**. Copy the key that is shown.
 
-Der Benutzer hinter dem Schlüssel braucht im Projekt mindestens:
-- **Arbeitspakete ansehen** (inkl. Kommentare und Anhänge)
-- **Mitglieder ansehen** und Zugriff auf die Benutzerprofile
+The user behind the key needs at least these permissions in the project:
+- **View work packages** (including comments and attachments)
+- **View members** and access to user profiles
 
-**E-Mail-Adressen** liefert die API nur einem **Administrator**. Mit einem Admin-Schlüssel werden Personen zuverlässig über ihre
-E-Mail-Adresse mit Kanban-Benutzern verknüpft. Ohne E-Mail erfolgt die Zuordnung über den Benutzernamen, sonst bleibt das Feld leer
-(der Import nennt dazu eine Warnung).
+The API only returns **email addresses** to an **administrator**. With an admin key, people are reliably matched to Kanban users by
+email address. Without an email, matching falls back to the username; otherwise the field stays empty (the import shows a warning).
 
-## 2. Erst testen, dann importieren
+## 2. Test first, then import
 
-Den Schlüssel am besten per Umgebungsvariable oder Datei übergeben. Kommandozeilen-Parameter sind für andere Benutzer im
-Prozessmonitor sichtbar.
+Preferably pass the key via an environment variable or a file. Command-line arguments are visible to other users in the
+process list.
 
 ```bash
-# Testlauf: zeigt Zuordnungen (Status → Lanes, Personen, Anzahl) und Warnungen, ändert nichts
+# Dry run: shows mappings (statuses → lanes, people, counts) and warnings, changes nothing
 docker compose exec -e OPENPROJECT_TOKEN=… kanban \
   kanban import openproject --url https://openproject.example.com --project website-relaunch --dry-run
 
-# Import (neues Projekt, Schlüssel wird aus dem Bezeichner vorgeschlagen, z. B. website-relaunch → WR)
+# Import (new project; the key is derived from the identifier, e.g. website-relaunch → WR)
 docker compose exec -e OPENPROJECT_TOKEN=… kanban \
   kanban import openproject --url https://openproject.example.com --project website-relaunch
 
-# In ein bestehendes Kanban-Projekt importieren
+# Import into an existing Kanban project
 docker compose exec -e OPENPROJECT_TOKEN=… kanban \
   kanban import openproject --url https://openproject.example.com --project website-relaunch --into WEB
 ```
 
-`--project` ist der **Bezeichner** aus der Projekt-URL (`…/projects/website-relaunch/…`) oder die numerische Projekt-ID.
-Allgemeine Optionen wie `--dry-run`, `--into`, `--create-users` und `--no-attachments` gelten für alle Importer.
-`kanban import --help` zeigt sie an.
+`--project` is the **identifier** from the project URL (`…/projects/website-relaunch/…`) or the numeric project ID.
+Common options such as `--dry-run`, `--into`, `--create-users` and `--no-attachments` apply to all importers;
+`kanban import --help` lists them.
 
-### Optionen für OpenProject
+### OpenProject options
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| `--url` | Basis-URL der OpenProject-Instanz, auch mit Unterpfad (`https://example.com/openproject`) |
-| `--project` | Projekt-Bezeichner oder ID (Pflicht) |
-| `--token-file` | Datei mit dem API-Schlüssel (Alternative zu `OPENPROJECT_TOKEN`) |
-| `--token` | API-Schlüssel direkt (nicht empfohlen, siehe oben) |
-| `--versions-as` | `auto` (Standard), `versions` oder `sprints`, siehe unten |
-| `--include-closed` | Auch Arbeitspakete in geschlossenen Status übernehmen (Standard `true`; `--include-closed=false` nur offene) |
-| `--since` | Nur Arbeitspakete, die seit diesem Datum geändert wurden (`YYYY-MM-DD`) |
+| `--url` | Base URL of the OpenProject instance, also with a sub-path (`https://example.com/openproject`) |
+| `--project` | Project identifier or ID (required) |
+| `--token-file` | File containing the API key (alternative to `OPENPROJECT_TOKEN`) |
+| `--token` | API key directly (not recommended, see above) |
+| `--versions-as` | `auto` (default), `versions` or `sprints`, see below |
+| `--include-closed` | Also import work packages in closed statuses (default `true`; `--include-closed=false` for open ones only) |
+| `--since` | Only work packages updated since this date (`YYYY-MM-DD`) |
 
-## Was wird übernommen?
+## What is imported?
 
 | OpenProject | Kanban |
 |---|---|
-| Projekt (Name, Beschreibung) | Projekt; Schlüssel aus dem Bezeichner |
-| Status (Reihenfolge, „geschlossen“) | Lanes in derselben Reihenfolge, geschlossene Status werden Erledigt-Lanes. Nur tatsächlich verwendete Status |
-| Arbeitspaket: Betreff, Beschreibung | Ticket mit Titel und Markdown-Beschreibung. Die Nummer bleibt erhalten (`#1234` → `WR-1234`), solange sie im Zielprojekt frei ist |
-| Typ (Task, Bug, Epic, Phase, Meilenstein …) | wird als Information übernommen; alle Typen werden normale Tickets |
-| Priorität | Sofort/Dringend → Kritisch, Hoch → Hoch, Normal → Mittel, Niedrig → Niedrig; unbekannte Prioritäten nach ihrer Reihenfolge |
-| Zugewiesen an (sonst Verantwortlich) | Zuständig |
-| Autor | Erstellt von |
-| Übergeordnetes Arbeitspaket | Subticket, eine Ebene. Tiefere Ebenen werden als „verwandt mit“ ihrem Eltern-Ticket verknüpft |
-| Story Points / Geschätzter Aufwand | Schätzung in Story Points, oder in Stunden, wenn das Projekt keine Story Points nutzt |
-| Version | Version oder Sprint, siehe unten |
-| Kommentare | Kommentare mit Autor und Zeitpunkt. Reine Feldänderungen im Verlauf werden nicht übernommen |
-| Anhänge | Anhänge (Datei, Typ, Autor) |
-| Beziehungen | blockiert / blockiert durch → „blockiert“; dupliziert → „Duplikat“; alle anderen (folgt, vorher, enthält, Teil von, benötigt, verwandt) → „verwandt mit“ |
-| @-Erwähnungen und `#123`-Verweise im Text | `@benutzername` bzw. `WR-123` |
-| Erstellt / Aktualisiert | Original-Zeitstempel |
+| Project (name, description) | Project; key derived from the identifier |
+| Statuses (order, “closed”) | Lanes in the same order; closed statuses become done lanes. Only statuses actually in use |
+| Work package: subject, description | Issue with title and Markdown description. The number is preserved (`#1234` → `WR-1234`) as long as it is free in the target project |
+| Type (Task, Bug, Epic, Phase, Milestone …) | kept as information; all types become regular issues |
+| Priority | Immediate/Urgent → Critical, High → High, Normal → Medium, Low → Low; unknown priorities by their position |
+| Assignee (otherwise accountable) | Assignee |
+| Author | Reporter |
+| Parent work package | Subtask, one level. Deeper levels are linked to their parent as “relates to” |
+| Story points / estimated work | Estimate in story points, or in hours if the project doesn't use story points |
+| Version | Version or sprint, see below |
+| Comments | Comments with author and time. Pure field changes in the activity log are not imported |
+| Attachments | Attachments (file, type, author) |
+| Relations | blocks / blocked by → “blocks”; duplicates → “duplicate”; all others (follows, precedes, includes, part of, requires, relates) → “relates to” |
+| @mentions and `#123` references in text | `@username` or `WR-123` |
+| Created / updated | original timestamps |
 
-**Nicht übernommen:** benutzerdefinierte Felder, Zeiterfassung (gebuchte Zeiten), Kosten und Budgets, Wiki, Foren, Besprechungen,
-Dokumente, Gantt-Abhängigkeiten mit Abständen, Beobachter und Arbeitspaket-Verläufe ohne Kommentar.
-Gruppen und Platzhalter-Benutzer als Zuständige werden leer gelassen (mit Warnung).
+**Not imported:** custom fields, time tracking (logged time), costs and budgets, wiki, forums, meetings,
+documents, Gantt dependencies with lags, watchers and work package activity without comments.
+Groups and placeholder users as assignees are left empty (with a warning).
 
-## Versionen oder Sprints?
+## Versions or sprints?
 
-OpenProject nutzt **Versionen** sowohl für Releases als auch, im Backlogs-Modul, als **Sprints**. Mit `--versions-as` steuerst du die Zuordnung:
+OpenProject uses **versions** both for releases and, in the Backlogs module, as **sprints**. `--versions-as` controls the mapping:
 
-- `auto` (Standard): Nutzt das Projekt Story Points, werden Versionen **mit Start- und Enddatum** zu Sprints, alle anderen zu Versionen.
-  Der Import weist in einer Warnung darauf hin. Ohne Story Points bleiben alle Versionen Versionen.
-- `versions`: Alle Versionen werden Kanban-Versionen. Geschlossene Versionen gelten als veröffentlicht, das Enddatum wird Releasedatum.
-- `sprints`: Alle Versionen werden Sprints.
+- `auto` (default): if the project uses story points, versions **with a start and end date** become sprints and all others versions.
+  The import mentions this in a warning. Without story points all versions stay versions.
+- `versions`: all versions become Kanban versions. Closed versions count as released; the end date becomes the release date.
+- `sprints`: all versions become sprints.
 
-Sprint-Status: geschlossene oder bereits beendete Versionen → abgeschlossen; laufende → **aktiv** (bei Überschneidungen der zuletzt
-gestartete, die übrigen werden geplant); zukünftige → geplant.
+Sprint state: closed or already finished versions → closed; running → **active** (if they overlap, the most recently
+started one; the others become planned); future → planned.
 
-## Hinweise
+## Notes
 
-- Bei vielen Arbeitspaketen dauert der Import etwas: Kommentare, Anhänge und Beziehungen werden pro Arbeitspaket abgefragt
-  (höchstens 4 Anfragen gleichzeitig). Bei Rate-Limits (HTTP 429/503) wartet der Import automatisch und versucht es erneut.
-- Anhänge, die OpenProject in einem externen Speicher (z. B. S3) ablegt, werden ohne API-Schlüssel direkt von dort geladen.
-  Der Schlüssel wird nie an einen anderen Server gesendet.
-- Fehlermeldungen: **401** = Schlüssel falsch oder abgelaufen; **403** = dem Benutzer fehlen Rechte im Projekt;
-  **404** = Projekt-Bezeichner falsch oder der Benutzer ist kein Mitglied.
+- With many work packages the import takes a while: comments, attachments and relations are requested per work package
+  (at most 4 requests in parallel). When rate-limited (HTTP 429/503), the import waits automatically and retries.
+- Attachments that OpenProject keeps in external storage (e.g. S3) are downloaded directly from there without the API key.
+  The key is never sent to another server.
+- Error messages: **401** = wrong or expired key; **403** = the user lacks permissions in the project;
+  **404** = wrong project identifier, or the user is not a member.

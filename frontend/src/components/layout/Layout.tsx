@@ -1,0 +1,90 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Outlet, useLocation, useSearchParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { logout } from '../../api'
+import NotificationBell from '../../features/notifications/NotificationBell'
+import { useNotificationStream } from '../../features/notifications/api'
+import { Brand } from '../../features/theme/Brand'
+import { useTheme } from '../../features/theme/api'
+import { useMeData } from '../../hooks'
+import { useT } from '../../i18n'
+import { projectBadge } from '../../lib/format'
+import { DialogHost } from '../Dialog'
+import { PanelLoading } from '../issue-panel/PanelLoading'
+import { IconMenu, IconSearch } from '../ui'
+import { SearchModal } from './SearchModal'
+import { ShortcutsModal } from './ShortcutsModal'
+import { Sidebar } from './Sidebar'
+import { useCurrentProject } from './useCurrentProject'
+import { useGlobalShortcuts } from './useGlobalShortcuts'
+
+// The panel brings the Markdown renderer/editor; load it on first use.
+const IssuePanel = lazy(() => import('../issue-panel/IssuePanel'))
+
+/** Signed-in app shell: sidebar (drawer on mobile), page outlet, issue panel (?issue=KEY), global dialogs. */
+export default function Layout() {
+  const t = useT()
+  const me = useMeData()
+  const qc = useQueryClient()
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
+  const theme = useTheme()
+  const { current, section } = useCurrentProject(me)
+
+  useNotificationStream(theme.data?.app_name ?? me.app_name)
+  useGlobalShortcuts({ projectKey: current?.key, onSearch: () => setSearchOpen(true), onHelp: () => setHelpOpen(true) })
+  useEffect(() => setNavOpen(false), [location.pathname])
+
+  const openIssue = params.get('issue')
+  const closeIssue = () => {
+    const next = new URLSearchParams(params)
+    next.delete('issue')
+    setParams(next, { replace: true })
+  }
+
+  const signOut = async () => {
+    await logout()
+    qc.clear()
+    window.location.href = '/'
+  }
+
+  return (
+    <div className="app">
+      <header className="mobile-bar">
+        <button className="icon-btn" aria-label={t('nav.menu')} onClick={() => setNavOpen(true)}><IconMenu /></button>
+        <div className="brand">
+          {current ? <><span className="project-badge project-badge-sm">{projectBadge(current.key)}</span><span>{current.name}</span></> : <Brand size={22} />}
+        </div>
+        <NotificationBell variant="mobile" />
+        <button className="icon-btn" aria-label={t('app.search')} onClick={() => setSearchOpen(true)}><IconSearch /></button>
+      </header>
+      {navOpen && <div className="drawer-backdrop" onClick={() => setNavOpen(false)} />}
+
+      <Sidebar
+        me={me}
+        current={current}
+        section={section}
+        open={navOpen}
+        onSearch={() => setSearchOpen(true)}
+        onHelp={() => setHelpOpen(true)}
+        onLogout={signOut}
+      />
+
+      <main className="main">
+        <Outlet />
+      </main>
+
+      {openIssue && (
+        <Suspense fallback={<aside className="panel" aria-label={openIssue}><PanelLoading onClose={closeIssue} /></aside>}>
+          <IssuePanel key={openIssue} issueKey={openIssue} onClose={closeIssue} />
+        </Suspense>
+      )}
+      {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
+      {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}
+      <DialogHost />
+    </div>
+  )
+}

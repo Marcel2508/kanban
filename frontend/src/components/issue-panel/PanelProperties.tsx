@@ -1,0 +1,115 @@
+import { useMemo, type ReactNode } from 'react'
+import type { IssueDetail, IssuePatch, Priority, ProjectData } from '../../api'
+import { useIssues, useMeData } from '../../hooks'
+import { formatDate, relativeTime, useLang, useT } from '../../i18n'
+import { memberName } from '../../lib/format'
+import { laneTone } from '../../lib/lanes'
+import { EstimatePicker, VersionPicker } from '../issue/IssueFields'
+import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '../issue/options'
+import { Picker } from '../Picker'
+import { Avatar, IconChevronDown, IconTarget, PriorityIcon, StatusDot } from '../ui'
+
+interface Props {
+  issue: IssueDetail
+  data: ProjectData
+  canEdit: boolean
+  update: (body: IssuePatch) => void
+}
+
+/** Status/priority/assignee pills directly under the title. */
+export function QuickProperties({ issue, data, canEdit, update }: Props) {
+  const t = useT()
+  const me = useMeData()
+  const lane = data.lanes.find((l) => l.id === issue.lane_id)
+  const assigneeName = memberName(data.members, issue.assignee_id)
+  const isMember = data.members.some((m) => m.user_id === me.user.id)
+  return (
+    <div className="panel-quick">
+      <Picker className="status-pill" ariaLabel={t('issue.status')} disabled={!canEdit} value={String(issue.lane_id)} options={statusOptions(data.lanes)} onChange={(v) => update({ lane_id: Number(v) })}>
+        {lane && <StatusDot tone={laneTone(lane, data.lanes)} />}<span className="label">{lane?.name}</span><span className="caret"><IconChevronDown /></span>
+      </Picker>
+      <Picker className="pill" ariaLabel={t('issue.priority')} disabled={!canEdit} value={issue.priority} options={priorityOptions(t)} onChange={(v) => update({ priority: v as Priority })}>
+        <PriorityIcon p={issue.priority} /><span className="label">{t(`prio.${issue.priority}`)}</span><span className="caret"><IconChevronDown /></span>
+      </Picker>
+      <Picker className="pill" ariaLabel={t('issue.assignee')} searchable disabled={!canEdit} value={issue.assignee_id ? String(issue.assignee_id) : ''} options={assigneeOptions(data.members, t, issue.assignee_id, me.user.id)} onChange={(v) => update({ assignee_id: v ? Number(v) : null })}>
+        <Avatar id={issue.assignee_id} name={assigneeName} size={18} /><span className="label">{assigneeName || t('issue.unassigned')}</span><span className="caret"><IconChevronDown /></span>
+      </Picker>
+      {canEdit && isMember && issue.assignee_id !== me.user.id && (
+        <button className="link-btn" onClick={() => update({ assignee_id: me.user.id })}>{t('issue.assignMe')}</button>
+      )}
+    </div>
+  )
+}
+
+/** Property list: estimate, version, sprint, parent, reporter, dates. */
+export function PropertyList({ issue, data, canEdit, update }: Props) {
+  const t = useT()
+  const lang = useLang()
+  const allIssues = useIssues(issue.project_key)
+  // Possible parents: other top-level issues, newest first.
+  const parentCandidates = useMemo(
+    () => (allIssues.data ?? []).filter((i) => i.parent_id === null && i.id !== issue.id).sort((a, b) => b.number - a.number),
+    [allIssues.data, issue.id],
+  )
+  const currentSprint = data.sprints.find((s) => s.id === issue.sprint_id)
+  const reporter = memberName(data.members, issue.reporter_id)
+
+  return (
+    <div className="props">
+      {data.project.estimation !== 'none' && (
+        <Prop label={t('est.label')}>
+          <EstimatePicker className="full" mode={data.project.estimation} disabled={!canEdit} value={issue.estimate} onChange={(v) => update({ estimate: v })} />
+        </Prop>
+      )}
+      <Prop label={t('version.label')}>
+        <VersionPicker className="full" projectKey={issue.project_key} versions={data.versions} disabled={!canEdit} canCreate={canEdit} value={issue.version_id} onChange={(v) => update({ version_id: v })} />
+      </Prop>
+      {data.project.use_sprints && (
+        <Prop label={t('issue.sprint')}>
+          {issue.parent_id ? (
+            // Subtasks always follow their parent's sprint.
+            <span className="static"><IconTarget />{currentSprint?.name ?? t('issue.noSprint')}</span>
+          ) : (
+            <Picker className="full" ariaLabel={t('issue.sprint')} disabled={!canEdit} value={issue.sprint_id ? String(issue.sprint_id) : ''} options={sprintOptions(data.sprints, t, issue.sprint_id)} onChange={(v) => update({ sprint_id: v ? Number(v) : null })}>
+              <IconTarget /><span className="label">{currentSprint?.name ?? t('issue.noSprint')}</span><span className="caret"><IconChevronDown /></span>
+            </Picker>
+          )}
+        </Prop>
+      )}
+      {issue.subtask_count === 0 && (
+        // Only one level of nesting: issues with subtasks cannot get a parent.
+        <Prop label={t('issue.parent')}>
+          <Picker
+            className="full"
+            ariaLabel={t('issue.parent')}
+            searchable
+            width={340}
+            disabled={!canEdit}
+            value={issue.parent_id ? String(issue.parent_id) : ''}
+            options={[{ value: '', label: t('issue.noParent') }, ...parentCandidates.map((p) => ({ value: String(p.id), label: p.title, hint: p.key, keywords: p.key }))]}
+            onChange={(v) => update({ parent_id: v ? Number(v) : null })}
+          >
+            <span className="label">{issue.parent_key ?? t('issue.noParent')}</span><span className="caret"><IconChevronDown /></span>
+          </Picker>
+        </Prop>
+      )}
+      <Prop label={t('issue.reporter')}>
+        <span className="static">
+          <Avatar id={issue.reporter_id} name={reporter || '?'} size={20} />
+          {reporter || t('app.none')}
+        </span>
+      </Prop>
+      <Prop label={t('issue.created')}><span className="static" title={formatDate(issue.created_at, lang, true)}>{formatDate(issue.created_at, lang)}</span></Prop>
+      <Prop label={t('issue.updated')}><span className="static" title={formatDate(issue.updated_at, lang, true)}>{relativeTime(issue.updated_at, lang)}</span></Prop>
+    </div>
+  )
+}
+
+function Prop({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="prop">
+      <div className="prop-label">{label}</div>
+      <div className="prop-value">{children}</div>
+    </div>
+  )
+}

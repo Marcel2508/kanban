@@ -1,3 +1,5 @@
+import { get, post, put, seg } from '../../api'
+
 export interface GitLabSettings {
   enabled: boolean
   repo_url: string
@@ -24,3 +26,12 @@ export interface IssueRef {
   created_at: string
   updated_at: string
 }
+
+/** Fields editable in the project settings. */
+export type GitLabSettingsUpdate = Pick<GitLabSettings, 'enabled' | 'repo_url' | 'open_lane_id' | 'merged_lane_id' | 'link_commits'>
+
+export const getGitLabSettings = (projectKey: string) => get<GitLabSettings>(`/projects/${seg(projectKey)}/gitlab`)
+export const saveGitLabSettings = (projectKey: string, body: GitLabSettingsUpdate) => put<GitLabSettings>(`/projects/${seg(projectKey)}/gitlab`, body)
+/** Generates a new webhook secret; the plaintext is only returned once. */
+export const rotateGitLabSecret = (projectKey: string) => post<{ secret: string; settings: GitLabSettings }>(`/projects/${seg(projectKey)}/gitlab/secret`)
+export const listIssueRefs = (issueKey: string) => get<IssueRef[]>(`/issues/${seg(issueKey)}/refs`)

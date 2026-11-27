@@ -44,7 +44,8 @@
   animation: mde-spin .7s linear infinite;
 }
 @keyframes mde-spin { to { transform: rotate(360deg); } }
-.mde-actions { gap: 6px; flex: none; margin-left: auto; }
+/* gap comes from .row-gap (this file may load before or after styles.css) */
+.mde-actions { flex: none; margin-left: auto; }
 
 .mde-drop::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;

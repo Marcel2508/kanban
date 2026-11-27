@@ -1,29 +1,29 @@
-# Editor: Bilder einfügen und Checklisten
+# Editor: pasting images and checklists
 
-Beschreibungen, Kommentare und der „Neues Ticket“-Dialog nutzen einen gemeinsamen Markdown-Editor.
+Descriptions, comments and the “New issue” dialog share one Markdown editor.
 
-**Toolbar und Tastenkürzel (im Textfeld)**
+**Toolbar and shortcuts (inside the text field)**
 
-| Aktion | Kürzel |
+| Action | Shortcut |
 |---|---|
-| Fett / Kursiv / Code | `⌘/Strg+B` / `⌘/Strg+I` / `⌘/Strg+E` |
-| Link | `⌘/Strg+K` |
-| Aufzählung, nummerierte Liste, Checkliste, Zitat | Toolbar |
-| Listen ein- und ausrücken | `Tab` / `Shift+Tab` (nur in Listenzeilen, sonst normaler Fokuswechsel) |
-| Speichern / Senden | `⌘/Strg+Enter` |
-| Bearbeiten abbrechen (Beschreibung) | `Esc` |
+| Bold / Italic / Code | `⌘/Ctrl+B` / `⌘/Ctrl+I` / `⌘/Ctrl+E` |
+| Link | `⌘/Ctrl+K` |
+| Bulleted list, numbered list, checklist, quote | Toolbar |
+| Indent / outdent list items | `Tab` / `Shift+Tab` (only on list lines, otherwise normal focus change) |
+| Save / send | `⌘/Ctrl+Enter` |
+| Cancel editing (description) | `Esc` |
 
-`Enter` in einer Liste oder Checkliste legt automatisch den nächsten Punkt an. `Enter` auf einem leeren Punkt beendet die Liste. Mit „Vorschau“ siehst du das Ergebnis vor dem Speichern. `@` schlägt Projektmitglieder vor.
+`Enter` in a list or checklist starts the next item automatically; `Enter` on an empty item ends the list. Use “Preview” to see the result before saving. `@` suggests project members.
 
-**Bilder und Dateien**
-- Screenshot mit `⌘/Strg+V` einfügen oder Dateien ins Textfeld ziehen. Sie werden als Anhang des Tickets hochgeladen und erscheinen direkt im Text (Bilder als Vorschau, andere Dateien als Link).
-- Es gilt das Upload-Limit (*Administration → Allgemein → Maximale Dateigröße*).
-- Im „Neues Ticket“-Dialog werden eingefügte Bilder hochgeladen, sobald das Ticket angelegt ist.
-- Ein Klick auf ein Bild öffnet es in voller Größe.
-- Externe Bilder (fremde Server) werden aus Sicherheitsgründen nur als Link angezeigt.
+**Images and files**
+- Paste a screenshot with `⌘/Ctrl+V` or drop files onto the text field. They are uploaded as attachments of the issue and appear right in the text (images as a preview, other files as a link).
+- The upload limit applies (*Administration → General → Maximum file size*).
+- In the “New issue” dialog, pasted images are uploaded as soon as the issue has been created.
+- Clicking an image opens it in full size.
+- External images (other servers) are shown only as a link, for security reasons.
 
-**Klickbare Checklisten**
-- `- [ ] Aufgabe` wird zu einer Checkbox. Abhaken speichert sofort, ohne den Bearbeiten-Modus.
-- In der Beschreibung darf jeder mit Bearbeitungsrecht abhaken. In Kommentaren nur der Autor des Kommentars.
-- Betrachter sehen die Checkboxen nur, ohne sie ändern zu können.
-- Checkboxen in Code-Blöcken bleiben Text.
+**Clickable checklists**
+- `- [ ] Task` becomes a checkbox. Ticking it saves immediately, without entering edit mode.
+- In the description, everyone who can edit the issue may tick boxes; in comments only the comment's author.
+- Viewers see the checkboxes but cannot change them.
+- Checkboxes inside code blocks stay plain text.

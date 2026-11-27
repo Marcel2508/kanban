@@ -1,18 +1,14 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { get, type Issue, type Lane } from '../../api'
-import type { IssueLink, LinkKind } from './api'
+import { qk, type Issue, type Lane } from '../../api'
+import { listLinks, type IssueLink, type LinkKind } from './api'
 
 /**
- * All links of a project. The query key lives under ['issues', key] so the
- * existing live-update invalidation of issues also refreshes links.
+ * All links of a project. The query key (qk.links) is nested under the project's issue list,
+ * so the existing live-update invalidation of issues also refreshes links.
  */
 export function useProjectLinks(projectKey: string | undefined) {
-  return useQuery({
-    queryKey: ['issues', projectKey, 'links'],
-    queryFn: () => get<IssueLink[]>(`/projects/${projectKey}/links`),
-    enabled: !!projectKey,
-  })
+  return useQuery({ queryKey: qk.links(projectKey), queryFn: () => listLinks(projectKey!), enabled: !!projectKey })
 }
 
 /**

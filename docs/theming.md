@@ -1,19 +1,19 @@
-# Erscheinungsbild (Theming)
+# Appearance (theming)
 
-Unter **Administration → Erscheinungsbild** passen Admins das Aussehen der Instanz an. Änderungen gelten sofort für alle Benutzer – auch auf der Anmelde- und Einrichtungsseite. Offene Tabs übernehmen sie spätestens, wenn das Fenster wieder in den Vordergrund kommt.
+Under **Administration → Appearance**, admins customize the look of the instance. Changes apply to all users immediately, including the sign-in and setup pages. Open tabs pick them up at the latest when the window comes back to the foreground.
 
-| Einstellung | Wirkung |
+| Setting | Effect |
 |---|---|
-| **Name der App** | Seitenleiste, mobiler Header, Browser-Tab, Anmeldeseite, Titel des MCP-Servers, Absendername und Betreff von E-Mails. Leer = Standard „Kanban“ (bzw. die alte Umgebungsvariable `APP_NAME`, falls gesetzt). |
-| **Akzentfarbe** | Buttons, Links, aktive Tabs, Badges, Fokusrahmen, Favicon. Zehn Vorschläge oder eine eigene Farbe (Hex). Aus der Farbe werden automatisch Varianten für Hell und Dunkel berechnet: Buttons erreichen mindestens 4,5:1 Kontrast zur Schrift (wenn nötig wird die Farbe leicht abgedunkelt oder die Schrift dunkel), farbiger Text mindestens 4,5:1 zum Hintergrund. Eine Live-Vorschau zeigt beide Modi. |
-| **Logo** | PNG, JPEG oder WebP, max. 1 MB und 2048 × 2048 px. Ersetzt das Standard-Icon in Seitenleiste, mobilem Header, Anmeldeseite und Favicon. Ein **breites Logo** (Seitenverhältnis über 2:1, z. B. ein Schriftzug) ersetzt zusätzlich den Namen; ein quadratisches erscheint neben dem Namen. |
+| **App name** | Sidebar, mobile header, browser tab, sign-in page, MCP server title, sender name and subject of emails. Empty = default “Kanban” (or the legacy environment variable `APP_NAME`, if set). |
+| **Accent color** | Buttons, links, active tabs, badges, focus rings, favicon. Ten presets or a custom color (hex). Variants for light and dark mode are derived automatically: buttons reach at least 4.5:1 contrast to their text (if needed the color is darkened slightly or the text turns dark), colored text at least 4.5:1 to the background. A live preview shows both modes. |
+| **Logo** | PNG, JPEG or WebP, max. 1 MB and 2048 × 2048 px. Replaces the default icon in the sidebar, mobile header, sign-in page and favicon. A **wide logo** (aspect ratio above 2:1, e.g. a wordmark) also replaces the name; a square one is shown next to the name. |
 
-**Auf Standard zurücksetzen** entfernt Name, Farbe und Logo wieder.
+**Reset to defaults** removes name, color and logo again.
 
-## Technik
+## Technical details
 
-- Gespeichert in der Tabelle `app_settings` (Schlüssel `theme.app_name`, `theme.accent`, `theme.logo_mime`, `theme.version`); das Logo liegt unter `DATA_DIR/branding/logo`.
-- `GET /api/theme` (öffentlich) liefert `{app_name, default_app_name, accent, logo_url, version}`; `GET /api/theme/logo?v=<version>` liefert das Logo (lange gecacht, die Version ändert sich bei jeder Anpassung).
-- Ändern nur für Admins: `PUT /api/admin/theme {app_name?, accent?}` (leere Werte = Standard), `POST /api/admin/theme/logo` (multipart, Feld `file`), `DELETE /api/admin/theme/logo`.
-- Sicherheit: Der Dateityp wird aus dem Inhalt erkannt, nicht aus Dateiname oder Header; SVG und HTML werden abgelehnt. Das Logo wird mit `nosniff` und einer Sandbox-CSP ausgeliefert. Die Farbe muss ein Hex-Wert `#rrggbb` sein.
-- Frontend: `src/features/theme/` – `color.ts` (Kontrast-Berechnung), `api.ts` (lädt das Theme, setzt CSS-Variablen und Favicon), `Brand.tsx` (Logo/Name), `AppearanceSettings.tsx` (Admin-Tab).
+- Stored in the `app_settings` table (keys `theme.app_name`, `theme.accent`, `theme.logo_mime`, `theme.version`); the logo lives at `DATA_DIR/branding/logo`.
+- `GET /api/theme` (public) returns `{app_name, default_app_name, accent, logo_url, version}`; `GET /api/theme/logo?v=<version>` serves the logo (cached long-term; the version changes with every update).
+- Changes are admin-only: `PUT /api/admin/theme {app_name?, accent?}` (empty values = default), `POST /api/admin/theme/logo` (multipart, field `file`), `DELETE /api/admin/theme/logo`.
+- Security: the file type is detected from the content, not from the file name or header; SVG and HTML are rejected. The logo is served with `nosniff` and a sandbox CSP. The color must be a hex value `#rrggbb`.
+- Frontend: `src/features/theme/` – `color.ts` (contrast calculation), `api.ts` (loads the theme, sets CSS variables and the favicon), `Brand.tsx` (logo/name), `AppearanceSettings.tsx` (admin tab).

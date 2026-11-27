@@ -1,4 +1,4 @@
-import { api, type Attachment } from '../../api'
+import { uploadAttachments } from '../../api'
 import { attachmentMarkdown, hasPlaceholder, replacePlaceholder, stripPlaceholders } from './markdown'
 
 /**
@@ -10,9 +10,7 @@ export async function flushDeferredUploads(issueKey: string, text: string, pendi
   const items = [...pending.entries()].filter(([token]) => hasPlaceholder(text, token))
   if (items.length === 0) return { text: stripPlaceholders(text), failed: false }
   try {
-    const form = new FormData()
-    items.forEach(([, file]) => form.append('file', file, file.name || 'image.png'))
-    const created = await api<Attachment[]>(`/issues/${issueKey}/attachments`, { method: 'POST', form })
+    const created = await uploadAttachments(issueKey, items.map(([, file]) => ({ file, name: file.name || 'image.png' })))
     let next = text
     items.forEach(([token], i) => {
       next = replacePlaceholder(next, token, created[i] ? attachmentMarkdown(created[i]) : '')

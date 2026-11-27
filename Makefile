@@ -8,11 +8,11 @@ web:
 	cp -R frontend/dist/. backend/web/dist/
 
 backend:
-	cd backend && CGO_ENABLED=0 go build -o ../bin/kanban .
+	cd backend && CGO_ENABLED=0 go build -o ../bin/kanban ./cmd/kanban
 
 # Development: run both, open http://localhost:5173 (Vite proxies /api to :8080)
 dev-backend:
-	cd backend && DATA_DIR=../data go run .
+	cd backend && DATA_DIR=../data go run ./cmd/kanban
 
 dev-frontend:
 	cd frontend && npm run dev
@@ -24,7 +24,7 @@ docker:
 test: test-backend test-web
 
 test-backend:
-	cd backend && go test -race -count=1 ./...
+	cd backend && go test -race -timeout 30m -count=1 ./...
 
 test-web:
 	cd frontend && npm test

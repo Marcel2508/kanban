@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { get, type IssueDetail } from '../../api'
+import { qk, type IssueDetail } from '../../api'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
-import type { GitLabSettings, IssueRef } from './api'
+import { getGitLabSettings, listIssueRefs, type IssueRef } from './api'
 import './gitlab.css'
 
 const IconMR = () => (
@@ -28,16 +28,9 @@ function RefTitle({ r }: { r: IssueRef }) {
 export default function IssueRefs({ issue }: { issue: IssueDetail }) {
   const t = useT()
   const lang = useLang()
-  const settings = useQuery({
-    queryKey: ['gitlab', issue.project_key],
-    queryFn: () => get<GitLabSettings>(`/projects/${issue.project_key}/gitlab`),
-    staleTime: 60_000,
-  })
-  // Nested under ['issue', key] so live updates for the issue refresh the refs too.
-  const refs = useQuery({
-    queryKey: ['issue', issue.key, 'refs'],
-    queryFn: () => get<IssueRef[]>(`/issues/${issue.key}/refs`),
-  })
+  const settings = useQuery({ queryKey: qk.gitlab(issue.project_key), queryFn: () => getGitLabSettings(issue.project_key), staleTime: 60_000 })
+  // qk.issueRefs is nested under qk.issue, so live updates for the issue refresh the refs too.
+  const refs = useQuery({ queryKey: qk.issueRefs(issue.key), queryFn: () => listIssueRefs(issue.key) })
   const list = refs.data ?? []
   if (!settings.data?.enabled && list.length === 0) return null
 

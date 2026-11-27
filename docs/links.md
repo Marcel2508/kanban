@@ -1,31 +1,31 @@
-# Ticket-Verknüpfungen
+# Issue links
 
-Tickets desselben Projekts lassen sich verknüpfen:
+Issues of the same project can be linked:
 
-| Art | Bedeutung aus Sicht des Tickets |
+| Type | Meaning from the issue's point of view |
 |---|---|
-| **Blockiert von** | Dieses Ticket kann erst weiter, wenn das andere erledigt ist |
-| **Blockiert** | Das andere Ticket wartet auf dieses |
-| **Duplikat von** | Dieses Ticket beschreibt dasselbe wie das andere |
-| **Hat Duplikat** | Das andere Ticket ist ein Duplikat von diesem |
-| **Verwandt mit** | Lose Beziehung, in beide Richtungen |
+| **Blocked by** | This issue can only continue once the other one is done |
+| **Blocks** | The other issue is waiting for this one |
+| **Duplicate of** | This issue describes the same thing as the other one |
+| **Has duplicate** | The other issue is a duplicate of this one |
+| **Relates to** | Loose relation, in both directions |
 
-**Bedienung:** Im Ticket-Panel unter *Verknüpfungen* → „+ Verknüpfung“, Art wählen, dann das Ticket per Key oder Titel suchen. Das × an einem Eintrag entfernt die Verknüpfung (Mitglieder und Owner; Betrachter sehen sie nur).
+**Usage:** in the issue panel under *Links* → “+ Link”, choose the type, then search the issue by key or title. The × on an entry removes the link (members and owners; viewers only see links).
 
-**Blockiert-Anzeige:** Ein Ticket gilt als blockiert, solange mindestens ein Ticket, das es blockiert, nicht in einer Erledigt-Lane liegt. Blockierte Tickets zeigen ein Schloss auf der Board-Karte und in der Backlog-Zeile (Tooltip „Blockiert von WR-3, WR-7“) sowie einen Hinweis im Panel. Hinzufügen und Entfernen erscheint im Verlauf beider Tickets.
+**Blocked indicator:** an issue counts as blocked as long as at least one issue blocking it is not in a done lane. Blocked issues show a lock on the board card and in the backlog row (tooltip “Blocked by WR-3, WR-7”) and a notice in the panel. Adding and removing links is recorded in the history of both issues.
 
 ## API
 
-| Methode | Pfad | Beschreibung |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/api/projects/{key}/links` | Alle Verknüpfungen des Projekts: `id`, `type` (`blocks`, `duplicates`, `relates`), `source_key`, `target_key`, `source_id`, `target_id`, `created_at` |
-| POST | `/api/issues/{KEY-n}/links` | `{target_key, type}`; `type`: `blocks`, `blocked_by`, `duplicates`, `duplicated_by`, `relates` (alternativ `direction: "incoming"`). Fehler: 400 (gleiches Ticket, anderes Projekt), 409 `link_exists` |
-| DELETE | `/api/links/{id}` | Verknüpfung entfernen |
+| GET | `/api/projects/{key}/links` | All links of the project: `id`, `type` (`blocks`, `duplicates`, `relates`), `source_key`, `target_key`, `source_id`, `target_id`, `created_at` |
+| POST | `/api/issues/{KEY-n}/links` | `{target_key, type}`; `type`: `blocks`, `blocked_by`, `duplicates`, `duplicated_by`, `relates` (alternatively `direction: "incoming"`). Errors: 400 (same issue, other project), 409 `link_exists` |
+| DELETE | `/api/links/{id}` | Remove a link |
 
-Gespeichert wird jede Verknüpfung einmal mit Richtung (`source` blockiert/dupliziert `target`); `blocked_by` und `duplicated_by` werden beim Anlegen umgedreht. Löscht man ein Ticket, verschwinden seine Verknüpfungen mit.
+Each link is stored once with a direction (`source` blocks/duplicates `target`); `blocked_by` and `duplicated_by` are reversed when created. Deleting an issue removes its links.
 
 ## MCP
 
-- `get_issue` liefert `links` (`type` aus Sicht des Tickets, `key`, `title`, `status`) und `issue.blocked_by`.
-- `list_issues` hat den Filter `blocked` (`true`/`false`) und gibt pro Ticket `blocked_by` zurück.
-- `link_issues {issue_key, type, other_key}` und `unlink_issues {issue_key, other_key, type?}`.
+- `get_issue` returns `links` (`type` from the issue's point of view, `key`, `title`, `status`) and `issue.blocked_by`.
+- `list_issues` has the filter `blocked` (`true`/`false`) and returns `blocked_by` per issue.
+- `link_issues {issue_key, type, other_key}` and `unlink_issues {issue_key, other_key, type?}`.

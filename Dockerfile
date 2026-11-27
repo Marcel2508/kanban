@@ -14,7 +14,7 @@ RUN go mod download
 COPY backend/ ./
 RUN rm -rf web/dist && mkdir -p web/dist
 COPY --from=web /src/frontend/dist/ ./web/dist/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/kanban .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/kanban ./cmd/kanban
 
 # ---- runtime ----
 FROM alpine:3

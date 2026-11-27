@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { get } from '../../api'
+import { qk } from '../../api'
 import { useT, type TKey } from '../../i18n'
-import { SSO_ERRORS, type OidcConfig, type SsoError } from './api'
+import { getOidcConfig, SSO_ERRORS, type SsoError } from './api'
 import './oidc.css'
 
 export function useOidcConfig() {
   return useQuery({
-    queryKey: ['oidc-config'],
-    queryFn: () => get<OidcConfig>('/auth/oidc/config'),
+    queryKey: qk.oidcConfig,
+    queryFn: getOidcConfig,
     staleTime: 5 * 60_000,
     retry: false,
   })

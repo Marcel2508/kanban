@@ -2,14 +2,21 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { errorText, formatDate, relativeTime, useLang, useT, type TKey } from '../../i18n'
-import { Avatar, IconInbox, toast } from '../../components/ui'
-import { markRead, notificationsKey, useNotifications, useUnreadCount, type NotificationItem } from './api'
+import { qk, type Lang } from '../../api'
+import { useRun } from '../../hooks'
+import { formatDate, relativeTime, useLang, useT, type TKey } from '../../i18n'
+import { startOfDay } from '../../lib/dates'
+import { Avatar, IconInbox } from '../../components/ui'
+import { markRead, useNotifications, useUnreadCount, type NotificationItem } from './api'
 import { markdownPreview } from './preview'
 import './notifications.css'
 
+/** Page size and maximum of the "load more" list. */
 const PAGE = 30
 const MAX = 100
+
+/** Kinds with their own sentence template; others use notif.kind.generic. */
+const KNOWN_KINDS = ['assigned', 'status', 'comment', 'mention', 'gitlab_mr']
 
 const IconBell = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -48,6 +55,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
   const t = useT()
   const lang = useLang()
   const qc = useQueryClient()
+  const run = useRun()
   const navigate = useNavigate()
   const location = useLocation()
   const [limit, setLimit] = useState(PAGE)
@@ -98,15 +106,10 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
 
   useEffect(() => { pop.current?.focus() }, [])
 
-  const refresh = () => qc.invalidateQueries({ queryKey: notificationsKey })
+  const refresh = () => qc.invalidateQueries({ queryKey: qk.notifications })
 
   const markAll = async () => {
-    try {
-      await markRead({ all: true })
-      refresh()
-    } catch (e) {
-      toast(errorText(t, e), 'err')
-    }
+    if ((await run(() => markRead({ all: true }))).ok) refresh()
   }
 
   const openItem = async (it: NotificationItem) => {
@@ -124,8 +127,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
 
   const items = list.data?.items ?? []
   const unread = list.data?.unread ?? 0
-  const startOfToday = new Date()
-  startOfToday.setHours(0, 0, 0, 0)
+  const startOfToday = startOfDay()
   const today = items.filter((i) => new Date(i.created_at) >= startOfToday)
   const earlier = items.filter((i) => new Date(i.created_at) < startOfToday)
 
@@ -163,7 +165,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
   )
 }
 
-function Group({ label, items, onOpen, lang }: { label: string; items: NotificationItem[]; onOpen: (i: NotificationItem) => void; lang: 'de' | 'en' }) {
+function Group({ label, items, onOpen, lang }: { label: string; items: NotificationItem[]; onOpen: (i: NotificationItem) => void; lang: Lang }) {
   return (
     <section className="notif-group">
       <div className="notif-group-label">{label}</div>
@@ -172,10 +174,10 @@ function Group({ label, items, onOpen, lang }: { label: string; items: Notificat
   )
 }
 
-function Row({ it, onOpen, lang }: { it: NotificationItem; onOpen: () => void; lang: 'de' | 'en' }) {
+function Row({ it, onOpen, lang }: { it: NotificationItem; onOpen: () => void; lang: Lang }) {
   const t = useT()
   const actor = it.actor_name || t('notif.someone')
-  const known = ['assigned', 'status', 'comment', 'mention', 'gitlab_mr'].includes(it.kind)
+  const known = KNOWN_KINDS.includes(it.kind)
   const template = t((known ? `notif.kind.${it.kind}` : 'notif.kind.generic') as TKey)
   const showQuote = it.detail && it.kind !== 'status'
   return (
@@ -201,7 +203,7 @@ function Row({ it, onOpen, lang }: { it: NotificationItem; onOpen: () => void; l
 }
 
 /** Replace {name} placeholders in a translated template with React nodes. */
-function fill(template: string, parts: Record<string, ReactNode>): ReactNode[] {
+export function fill(template: string, parts: Record<string, ReactNode>): ReactNode[] {
   return template.split(/(\{\w+\})/g).filter(Boolean).map((chunk, i) => {
     const m = /^\{(\w+)\}$/.exec(chunk)
     return m && m[1] in parts ? <span key={i}>{parts[m[1]]}</span> : <span key={i}>{chunk}</span>

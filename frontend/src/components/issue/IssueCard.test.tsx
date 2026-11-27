@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { issue, member, version } from '../../test/fixtures'
+import { renderWithProviders } from '../../test/render'
+import { IssueCard } from './IssueCard'
+
+describe('IssueCard', () => {
+  const members = [member({ user_id: 2, name: 'Ben Builder' })]
+
+  it('shows key, title, priority, assignee and meta chips', () => {
+    const { container } = renderWithProviders(
+      <IssueCard
+        issue={issue({ key: 'WEB-7', title: 'Fix login', priority: 'high', assignee_id: 2, estimate: 5, version_id: 9, subtask_count: 3, subtask_done: 1, comment_count: 2, attachment_count: 4, parent_key: 'WEB-1' })}
+        members={members}
+        versions={[version({ id: 9, name: '1.2' })]}
+        estimation="points"
+        onOpen={() => {}}
+      />,
+    )
+    const card = container.querySelector('.card')!
+    expect(card.className).toContain('prio-high')
+    expect(screen.getByText('WEB-7')).toBeTruthy()
+    expect(screen.getByText('Fix login').className).toBe('card-title')
+    expect(screen.getByTitle('High')).toBeTruthy()
+    expect(screen.getByTitle('Ben Builder').textContent).toBe('BB')
+    expect(screen.getByText('5 SP')).toBeTruthy()
+    expect(screen.getByTitle('1.2')).toBeTruthy()
+    expect(screen.getByTitle('1/3 subtasks')).toBeTruthy()
+    expect(card.querySelector('.parent-ref')?.textContent).toBe('WEB-1')
+    expect([...card.querySelectorAll('.meta-ico')].map((e) => e.textContent?.trim())).toEqual(['2', '4'])
+  })
+  it('hides empty meta and the estimate when estimation is off', () => {
+    const { container } = renderWithProviders(<IssueCard issue={issue({ estimate: 3 })} members={[]} onOpen={() => {}} />)
+    expect(container.querySelector('.est-chip')).toBeNull()
+    expect(container.querySelector('.meta-ico')).toBeNull()
+    expect(container.querySelector('.parent-ref')).toBeNull()
+  })
+  it('marks blocked cards and opens on click', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    const { container } = renderWithProviders(<IssueCard issue={issue({ title: 'Blocked one' })} members={[]} blockedBy={['WEB-2']} onOpen={onOpen} />)
+    expect(container.querySelector('.card')?.className).toContain('card-blocked')
+    await user.click(screen.getByText('Blocked one'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+})

@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { get, post } from '../../api'
+import { get, post, qk } from '../../api'
 
 export interface NotificationItem {
   id: number
-  kind: string // assigned | status | comment | mention | gitlab_mr | …
+  /** assigned | status | comment | mention | gitlab_mr | … (unknown kinds render generically) */
+  kind: string
   issue_key: string
   issue_title: string
   project_key: string
@@ -21,11 +22,9 @@ export interface NotificationList {
   has_more: boolean
 }
 
-export const notificationsKey = ['notifications'] as const
-
 export function useNotifications(limit: number, unreadOnly: boolean) {
   return useQuery({
-    queryKey: [...notificationsKey, limit, unreadOnly],
+    queryKey: qk.notificationList(limit, unreadOnly),
     queryFn: () => get<NotificationList>(`/notifications?limit=${limit}${unreadOnly ? '&unread=1' : ''}`),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
@@ -36,7 +35,7 @@ export function useNotifications(limit: number, unreadOnly: boolean) {
 /** Unread count only (small query shared by every bell instance). */
 export function useUnreadCount() {
   const q = useQuery({
-    queryKey: [...notificationsKey, 'count'],
+    queryKey: qk.unreadCount,
     queryFn: () => get<NotificationList>('/notifications?limit=1&unread=1'),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
@@ -58,7 +57,7 @@ export function useNotificationStream(appName: string) {
 
   useEffect(() => {
     const es = new EventSource('/api/me/events')
-    const refresh = () => qc.invalidateQueries({ queryKey: notificationsKey })
+    const refresh = () => qc.invalidateQueries({ queryKey: qk.notifications })
     es.onmessage = (msg) => {
       try {
         if ((JSON.parse(msg.data) as { type?: string }).type === 'notification') refresh()

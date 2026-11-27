@@ -1,51 +1,54 @@
 # Kanban
 
-**Schlankes, selbst gehostetes Projekt- und Ticket-Tool**, gedacht für Teams, denen Jira oder OpenProject zu schwer sind.
-Board, Backlog, Sprints, Tickets mit allem, was man braucht, und eine Schnittstelle, über die KI-Agenten direkt mitarbeiten können.
-Ein Container, eine SQLite-Datei, fast alles im Admin-Menü einstellbar.
+**A lean, self-hosted project and issue tracker** for teams that find Jira or OpenProject too heavy.
+Board, backlog, sprints, issues with everything you need, and an interface that lets AI agents work along directly.
+One container, one SQLite file, almost everything configurable in the admin menu.
 
-![Board mit aktivem Sprint](docs/screenshots/board.png)
+License: [AGPL-3.0-or-later](LICENSE)
+
+![Board with an active sprint](docs/screenshots/board.png)
 
 ---
 
-## Funktionen
+## Features
 
-**Planen & arbeiten**
-- **Projekte** mit Ticket-Keys (`WEB-42`); jeder wählt sein Standardprojekt.
-- **Kanban-Board** mit frei konfigurierbaren Lanes, Erledigt-Lanes und WIP-Limits. Drag & Drop auf Board und Backlog.
-- **Backlog & Sprints**, pro Projekt optional. Sprint-Kopf mit Ziel, Restlaufzeit und Fortschritt in Tickets und Story Points.
-  Ohne Sprints ist das Backlog einfach die priorisierte Liste aller offenen Tickets.
-- **Tickets** im Seitenpanel: Status, Zuständig, Priorität, Schätzung (Story Points oder Stunden), Version, Sprint,
-  **Subtickets**, **Verknüpfungen** (blockiert / Duplikat / verwandt; blockierte Tickets mit Schloss-Symbol), **Anhänge**,
-  **Kommentare mit @Erwähnungen** und vollständiger **Verlauf**.
-- **Editor** mit Toolbar und Vorschau: Screenshots per Strg+V oder Drag & Drop einfügen, **klickbare Checklisten** (`- [ ]`), Markdown.
-- **Versionen** (Release-Ziele) mit Releasedatum und „veröffentlicht“-Status.
-- **Suche** (`⌘/Strg+K`), **Filter** nach Text, Person, Priorität und Version, **Tastenkürzel** (`C` neues Ticket, `/` Filter,
-  `G`→`B`/`L`/`S`, `?` Übersicht). Kürzel greifen nie, während man tippt.
+**Plan & work**
+- **Projects** with issue keys (`WEB-42`); everyone picks their default project.
+- **Kanban board** with freely configurable lanes, done lanes and WIP limits. Drag & drop on board and backlog.
+- **Backlog & sprints**, optional per project. The sprint header shows goal, remaining time and progress in issues and story points.
+  Without sprints, the backlog is simply the prioritized list of all open issues.
+- **Issues** in a side panel: status, assignee, priority, estimate (story points or hours), version, sprint,
+  **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments**,
+  **comments with @mentions** and a complete **history**.
+- **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
+- **Versions** (release targets) with release date and “released” state.
+- **Search** (`⌘/Ctrl+K`), **filters** by text, person, priority and version, **keyboard shortcuts** (`C` new issue, `/` filter,
+  `G`→`B`/`L`/`S`, `?` overview). Shortcuts never fire while you are typing.
 
-**Zusammenarbeit**
-- **Benachrichtigungen** in der App (Glocke, live) und per E-Mail, bei Zuweisung, Statuswechsel, Kommentar und Erwähnung.
-- **Live-Updates**: Änderungen anderer erscheinen sofort, ohne Neuladen.
-- **Rollen pro Projekt**: Owner, Mitglied, Betrachter; dazu globale Admins.
+**Collaboration**
+- **Notifications** in the app (bell, live) and by email, on assignment, status change, comment and mention.
+- **Live updates**: other people's changes appear immediately, without reloading.
+- **Roles per project**: owner, member, viewer; plus global admins.
 
-**Integration & Betrieb**
-- **GitLab-Integration** (pro Projekt): `WEB-12` in MR-Titel, Branch oder Commit verknüpft automatisch.
-  MR geöffnet → „Review“, gemergt → „Erledigt“ (Lanes wählbar). MRs und Commits erscheinen im Ticket.
-- **SSO / OIDC** mit beliebigem Anbieter: Keycloak, Authelia, Authentik, GitLab, Google, Entra …
-- **API & MCP für KI-Agenten**: persönliche API-Tokens, REST-API und ein MCP-Server unter `/mcp`.
-  Claude Code, Claude Desktop, Cursor & Co. arbeiten so direkt mit Tickets, Sprints und Versionen.
-- **Theming**: App-Name, Akzentfarbe (Kontrast automatisch geprüft) und Logo.
-- **Deutsch / Englisch**, helles und dunkles Theme, mobil bedienbar.
+**Integration & operations**
+- **GitLab integration** (per project): `WEB-12` in an MR title, branch or commit links automatically.
+  MR opened → “Review”, merged → “Done” (lanes configurable). MRs and commits appear in the issue.
+- **SSO / OIDC** with any provider: Keycloak, Authelia, Authentik, GitLab, Google, Entra …
+- **API & MCP for AI agents**: personal API tokens, REST API and an MCP server at `/mcp`.
+  Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints and versions.
+- **Import from Jira and OpenProject** (per project, repeatable) and **JSON export/import** for backups and migrations.
+- **Theming**: app name, accent color (contrast checked automatically) and logo.
+- **English and German UI** (per user), light and dark theme, usable on mobile.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Ticket-Panel](docs/screenshots/issue-panel.png) **Ticket-Panel**: Felder, Subtickets, Verknüpfungen | ![Kommentare, Anhänge und GitLab](docs/screenshots/issue-comments.png) **Anhänge, GitLab-Commits, Kommentare mit Bild** |
-| ![Backlog mit Sprint](docs/screenshots/backlog.png) **Backlog** mit Sprint-Planung per Drag & Drop | ![Benachrichtigungen](docs/screenshots/notifications.png) **Benachrichtigungen**, live |
-| ![Dark Mode](docs/screenshots/board-dark.png) **Dark Mode** | ![Eigenes Theme](docs/screenshots/themed.png) **Theming**: eigener Name, Farbe und Logo |
-| ![Erscheinungsbild](docs/screenshots/admin-appearance.png) **Administration → Erscheinungsbild** | ![Anmeldung und SSO](docs/screenshots/admin-sso.png) **Administration → Anmeldung & SSO** |
-| ![Login](docs/screenshots/login.png) **Login** | <img src="docs/screenshots/mobile.png" alt="Mobil" width="260"> **Mobil** |
+| ![Issue panel](docs/screenshots/issue-panel.png) **Issue panel**: fields, subtasks, links | ![Comments, attachments and GitLab](docs/screenshots/issue-comments.png) **Attachments, GitLab commits, comments with an image** |
+| ![Backlog with sprint](docs/screenshots/backlog.png) **Backlog** with sprint planning via drag & drop | ![Notifications](docs/screenshots/notifications.png) **Notifications**, live |
+| ![Dark mode](docs/screenshots/board-dark.png) **Dark mode** | ![Custom theme](docs/screenshots/themed.png) **Theming**: own name, color and logo |
+| ![Appearance](docs/screenshots/admin-appearance.png) **Administration → Appearance** | ![Sign-in and SSO](docs/screenshots/admin-sso.png) **Administration → Sign-in & SSO** |
+| ![Sign-in](docs/screenshots/login.png) **Sign-in** | <img src="docs/screenshots/mobile.png" alt="Mobile" width="260"> **Mobile** |
 
 ---
 
@@ -53,127 +56,162 @@ Ein Container, eine SQLite-Datei, fast alles im Admin-Menü einstellbar.
 
 ```bash
 git clone ssh://git@git.marcel-aust.de:2222/marcel.aust/kanboard.git kanban && cd kanban
-cp .env.example .env          # optional: SETUP_TOKEN setzen (empfohlen bei öffentlich erreichbaren Instanzen)
+cp .env.example .env          # optional: set SETUP_TOKEN (recommended for internet-facing instances)
 docker compose up -d --build
 ```
 
-Dann `http://localhost:8080` öffnen und die **Ersteinrichtung** durchlaufen: Administrator anlegen, optional das erste Projekt.
-Alles Weitere stellst du danach im Admin-Menü ein.
+Then open `http://localhost:8080` and go through the **initial setup**: create the administrator and optionally the first project.
+Everything else is configured afterwards in the admin menu.
 
-Statt lokal zu bauen, kannst du das fertige Image aus der GitLab-Registry nutzen: in `docker-compose.yml`
-`build: .` durch `image: <registry>/marcel.aust/kanboard:latest` ersetzen, dann `docker compose pull && docker compose up -d`.
+Instead of building locally you can use the prebuilt image from the GitLab registry: in `docker-compose.yml` replace
+`build: .` with `image: <registry>/marcel.aust/kanboard:latest`, then run `docker compose pull && docker compose up -d`.
 
-Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem und ohne Linux-Capabilities.
+The container runs as a non-root user, with a read-only file system and without Linux capabilities.
 
-## Konfiguration: fast alles im Admin-Menü
+## Configuration: almost everything in the admin menu
 
-Als Umgebungsvariable bleiben nur:
+Only these remain environment variables:
 
-| Variable | Zweck |
+| Variable | Purpose |
 |---|---|
-| `PORT` | Port auf dem Host (Compose-Mapping; im Container fest `8080`) |
-| `SETUP_TOKEN` | Optional, **empfohlen für öffentlich erreichbare Instanzen**: muss bei der Ersteinrichtung eingegeben werden, damit niemand eine frisch gestartete Instanz übernimmt |
-| `TZ` | Zeitzone (Standard `Europe/Berlin`) |
+| `PORT` | Port on the host (Compose mapping; fixed to `8080` inside the container) |
+| `SETUP_TOKEN` | Optional, **recommended for internet-facing instances**: must be entered during the initial setup so nobody else can take over a freshly started instance |
+| `TZ` | Time zone (default `Europe/Berlin`) |
 
-Alles andere stellst du unter **Administration** ein; es gilt sofort, ohne Neustart:
+Everything else is set under **Administration** and takes effect immediately, without a restart:
 
-| Tab | Einstellungen |
+| Tab | Settings |
 |---|---|
-| **Allgemein** | Öffentliche Adresse (wird bei der Einrichtung automatisch übernommen), maximale Upload-Größe |
-| **E-Mail** | SMTP-Server, Port, Verschlüsselung, Zugangsdaten, Absender, Test-E-Mail |
-| **Anmeldung & SSO** | OIDC-Anbieter, Client-ID/Secret, Button-Name, Kontoverknüpfung, Admin-Gruppe, Passwort-Login an/aus, „Verbindung prüfen“ |
-| **Sicherheit** | „Läuft hinter einem Reverse Proxy“ (für die Login-Sperre); Anzeige von Cookie- und HSTS-Status |
-| **Erscheinungsbild** | App-Name, Akzentfarbe, Logo |
+| **General** | Public address (taken over automatically during setup), maximum file size |
+| **Email** | SMTP server, port, encryption, credentials, sender, test email |
+| **Sign-in & SSO** | OIDC provider, client ID/secret, button label, account linking, admin group, password sign-in on/off, “Test connection” |
+| **Security** | “Runs behind a reverse proxy” (for the login lockout); shows cookie and HSTS status |
+| **Appearance** | App name, accent color, logo |
 
-Passwörter und Secrets (SMTP, OIDC) liegen **verschlüsselt** in der Datenbank. Der Schlüssel ist die automatisch erzeugte Datei
-`secret.key` im Datenverzeichnis. Details, Vorrangregeln und die Migration von älteren Env-Konfigurationen: [docs/configuration.md](docs/configuration.md).
+Passwords and secrets (SMTP, OIDC) are stored **encrypted** in the database. The key is the automatically created file
+`secret.key` in the data directory. Details, precedence rules and migrating from older environment-variable setups: [docs/configuration.md](docs/configuration.md).
 
-### Hinter einem Reverse Proxy
+### Behind a reverse proxy
 
-Der Container spricht HTTP auf Port 8080; TLS übernimmt dein Proxy (Caddy, Traefik, nginx).
-Danach im Admin-Menü die **öffentliche Adresse** auf `https://…` setzen und unter **Sicherheit** „Reverse Proxy“ aktivieren.
-Für Live-Updates darf der Proxy Server-Sent Events nicht puffern (nginx: `proxy_buffering off;`).
+The container speaks HTTP on port 8080; your proxy (Caddy, Traefik, nginx) handles TLS.
+Afterwards set the **public address** to `https://…` in the admin menu and enable “Runs behind a reverse proxy” under **Security**.
+For live updates the proxy must not buffer Server-Sent Events (nginx: `proxy_buffering off;`).
 
 ### Backup
 
-Alles liegt im Volume `kanban-data`: Datenbank, Anhänge, Logo **und `secret.key`**. Ohne `secret.key` lassen sich gespeicherte Secrets
-nicht mehr entschlüsseln und müssen neu eingegeben werden.
+Everything lives in the `kanban-data` volume: database, attachments, logo **and `secret.key`**. Without `secret.key`, stored secrets
+can no longer be decrypted and must be re-entered.
 
 ```bash
 docker compose exec kanban sh -c 'cd /data && tar czf - .' > kanban-backup-$(date +%F).tgz
 ```
 
+Single projects can also be exported as JSON (see below), e.g. to move them to another instance.
+
 ---
 
-## KI-Agenten (MCP & API)
+## Importing from Jira / OpenProject
 
-1. Im **Profil → API-Tokens & KI-Agenten** einen Token erstellen; er wird nur einmal angezeigt.
-2. Den Agenten verbinden, z. B. Claude Code:
+Projects are imported **one at a time** with the `kanban import` subcommand, which ships in the same binary as the server:
+
+```bash
+# Check first: shows status → lane mapping, matched users, counts and warnings; saves nothing
+docker compose exec -e JIRA_TOKEN=… kanban kanban import jira \
+  --url https://company.atlassian.net --email me@company.com --project ABC --dry-run
+
+docker compose exec -e OPENPROJECT_TOKEN=… kanban kanban import openproject \
+  --url https://openproject.example.com --project website-relaunch --dry-run
+```
+
+Issues keep their numbers (`ABC-123` stays `ABC-123`), and sprints, versions, estimates, subtasks, comments, attachments and links
+are carried over. Users are matched by email (`--create-users` creates missing ones). Imports can be repeated: a second run updates
+instead of duplicating.
+
+`kanban export json --project WEB --out web.json --with-attachments web-files` exports a project in the open JSON format that
+`kanban import json` reads: for backups, migrations between instances, or your own import scripts (Trello, GitHub Issues, CSV …).
+
+Details: [docs/import.md](docs/import.md), [docs/import-jira.md](docs/import-jira.md), [docs/import-openproject.md](docs/import-openproject.md).
+
+## AI agents (MCP & API)
+
+1. Create a token under **Profile → API tokens & AI agents**; it is shown only once.
+2. Connect the agent, e.g. Claude Code:
 
 ```bash
 claude mcp add --transport http kanban https://kanban.example.com/mcp --header "Authorization: Bearer kb_…"
 ```
 
-Der Agent arbeitet mit den Rechten seines Benutzers. Er kann:
-- Projekte, Tickets und Verknüpfungen lesen und suchen
-- Tickets anlegen, ändern, umsortieren und kommentieren
-- Sprints und Versionen verwalten
+The agent works with the permissions of its user. It can:
+- read and search projects, issues and links
+- create, change, reorder and comment on issues
+- manage sprints and versions
 
-Für Agenten empfiehlt sich ein eigener Benutzer, z. B. `claude-bot`, damit man im Verlauf sieht, was der Agent geändert hat.
-Alle Tools, JSON-Konfiguration für andere Clients und die REST-Endpunkte: [docs/API.md](docs/API.md).
+For agents, a dedicated user (e.g. `claude-bot`) is recommended so the history shows what the agent changed.
+All tools, JSON configuration for other clients and the REST endpoints: [docs/API.md](docs/API.md).
 
-## Sicherheit
+## Security
 
-- Ohne Anmeldung erreichbar sind nur Login, Ersteinrichtung (nur solange es keinen Benutzer gibt), SSO-Callback, GitLab-Webhooks (mit Secret),
-  `/healthz` und die statischen Frontend-Dateien. Alles andere antwortet mit 401.
-- Rechte werden bei jedem Zugriff pro Projekt geprüft; fremde Projekte sind auch über IDs nicht erreichbar.
-- Passwörter werden mit bcrypt gehasht; Sessions laufen über HttpOnly-Cookies (SameSite=Lax, Secure bei https); CSRF-Schutz per Header.
-- Login-Sperre pro IP und pro Account, gleiche Antwortzeit für bekannte und unbekannte Konten.
-- API-Tokens und Webhook-Secrets werden nur gehasht gespeichert; SMTP- und OIDC-Secrets verschlüsselt (AES-256-GCM).
-- Content-Security-Policy, HSTS (bei https), `nosniff`, `X-Frame-Options`; Anhänge werden in einer Sandbox ausgeliefert.
-- Die Testsuite enthält eine eigene Security-Suite. Sie prüft unter anderem, dass jede Route klassifiziert ist und ohne Login, aus fremden Projekten
-  und als Betrachter nichts erreichbar ist.
+- Without signing in, only the sign-in page, the initial setup (only while no user exists), the SSO callback, GitLab webhooks (with secret),
+  `/healthz` and the static frontend files are reachable. Everything else responds with 401.
+- Permissions are checked per project on every access; other projects are not reachable, not even via IDs.
+- Passwords are hashed with bcrypt; sessions use HttpOnly cookies (SameSite=Lax, Secure with https); CSRF protection via a header.
+- Login lockout per IP and per account, with the same response time for known and unknown accounts.
+- API tokens and webhook secrets are only stored as hashes; SMTP and OIDC secrets are encrypted (AES-256-GCM).
+- Content Security Policy, HSTS (with https), `nosniff`, `X-Frame-Options`; attachments are served in a sandbox.
+- The test suite includes a dedicated security suite. Among other things it verifies that every route is classified and that nothing
+  is reachable without signing in, from other projects, or as a viewer.
 
 ## CI/CD (GitLab)
 
-`.gitlab-ci.yml` führt bei jedem Push Backend- und Frontend-Tests aus und baut das Docker-Image:
+`.gitlab-ci.yml` runs backend and frontend tests on every push and builds the Docker image:
 
-| Auslöser | Image-Tags in der Container-Registry des Projekts |
+| Trigger | Image tags in the project's container registry |
 |---|---|
-| Push auf den Default-Branch | `:<commit-sha>`, `:latest` |
-| Git-Tag (z. B. `v1.2.0`) | `:<commit-sha>`, `:v1.2.0` |
-| Merge Request | wird gebaut, aber nicht gepusht |
+| Push to the default branch | `:<commit-sha>`, `:latest` |
+| Git tag (e.g. `v1.2.0`) | `:<commit-sha>`, `:v1.2.0` |
+| Merge request | built, but not pushed |
 
-Der Image-Build nutzt den Docker-Daemon des Runners: entweder den in die Jobs gemounteten Socket
-(`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in der `config.toml`) oder ein vom Runner gesetztes `DOCKER_HOST`.
+The image build uses the runner's Docker daemon: either the socket mounted into the jobs
+(`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in `config.toml`) or a `DOCKER_HOST` provided by the runner.
 
-## Entwicklung
+## Development
 
-Voraussetzungen: Go ≥ 1.27, Node ≥ 22.
+Requirements: Go ≥ 1.27, Node ≥ 22.
 
 ```bash
-make dev-backend    # API auf :8080, Daten in ./data
-make dev-frontend   # Vite auf :5173, leitet /api und /mcp an :8080 weiter
-make test           # Go-Tests (inkl. Security-Suite, -race) + Vitest
-make build          # Frontend bauen, einbetten, bin/kanban erzeugen
+make dev-backend    # API on :8080, data in ./data
+make dev-frontend   # Vite on :5173, proxies /api and /mcp to :8080
+make test           # Go tests (incl. security suite, -race) + Vitest
+make build          # build the frontend, embed it, create bin/kanban
 ```
 
 **Stack:**
-- Backend: Go mit dem Router der Standardbibliothek; SQLite über `modernc.org/sqlite`, ohne CGO.
-- Frontend: React, TypeScript und Vite mit TanStack Query.
-- Das gebaute Frontend wird ins Go-Binary eingebettet.
+- Backend: Go with the standard library router; SQLite via `modernc.org/sqlite`, without CGO.
+- Frontend: React, TypeScript and Vite with TanStack Query.
+- The built frontend is embedded into the Go binary.
 
-Architektur, Konventionen und Stolperfallen für Mitwirkende (und KI-Agenten) stehen in [CLAUDE.md](CLAUDE.md).
+Architecture, conventions and pitfalls for contributors (and AI agents) are described in [CLAUDE.md](CLAUDE.md).
 
-### Weitere Dokumentation
+### Further documentation
 
-| Thema | Datei |
+| Topic | File |
 |---|---|
-| Konfiguration & Admin-Menü | [docs/configuration.md](docs/configuration.md) |
-| REST-API & MCP-Tools | [docs/API.md](docs/API.md) |
+| Configuration & admin menu | [docs/configuration.md](docs/configuration.md) |
+| REST API & MCP tools | [docs/API.md](docs/API.md) |
+| Import & export | [docs/import.md](docs/import.md) |
+| Import from Jira | [docs/import-jira.md](docs/import-jira.md) |
+| Import from OpenProject | [docs/import-openproject.md](docs/import-openproject.md) |
 | SSO / OIDC (Keycloak, Authelia, Authentik, GitLab …) | [docs/oidc.md](docs/oidc.md) |
-| GitLab-Integration | [docs/gitlab.md](docs/gitlab.md) |
-| Benachrichtigungen | [docs/notifications.md](docs/notifications.md) |
-| Ticket-Verknüpfungen | [docs/links.md](docs/links.md) |
-| Editor (Bilder, Checklisten) | [docs/editor.md](docs/editor.md) |
+| GitLab integration | [docs/gitlab.md](docs/gitlab.md) |
+| Notifications | [docs/notifications.md](docs/notifications.md) |
+| Issue links | [docs/links.md](docs/links.md) |
+| Editor (images, checklists) | [docs/editor.md](docs/editor.md) |
 | Theming | [docs/theming.md](docs/theming.md) |
+
+## License
+
+Kanban is free software licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), see [LICENSE](LICENSE).
+Copyright (C) 2026 Marcel Aust.
+
+If you run a modified version as a network service, AGPL §13 requires you to offer its source code to your users; the in-app
+“Source code” link points to this repository, so fork maintainers should point it to their own repository.

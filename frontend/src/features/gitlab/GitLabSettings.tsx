@@ -1,110 +1,61 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { get, post, put, type ProjectData } from '../../api'
-import { errorText, relativeTime, useLang, useT } from '../../i18n'
+import { qk, type Lane, type ProjectData } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
+import { statusOptions } from '../../components/issue/options'
 import { Picker, type PickerOption } from '../../components/Picker'
-import { statusOptions } from '../../components/options'
-import { ErrorNote, Field, IconChevronDown, IconCopy, IconKey, laneTone, StatusDot, toast } from '../../components/ui'
-import type { GitLabSettings as Settings } from './api'
+import { CopyField, ErrorNote, Field, IconChevronDown, IconKey, StatusDot, toast, Toggle } from '../../components/ui'
+import { useRun, useSubmit } from '../../hooks'
+import { relativeTime, useLang, useT } from '../../i18n'
+import { laneTone } from '../../lib/lanes'
+import { getGitLabSettings, rotateGitLabSecret, saveGitLabSettings, type GitLabSettings as Settings } from './api'
 import './gitlab.css'
 
-export function CopyValue({ value }: { value: string }) {
-  const t = useT()
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value)
-      toast(t('app.copied'))
-    } catch {
-      toast(value, 'err')
-    }
-  }
-  return (
-    <div className="copy-field">
-      <code>{value}</code>
-      <button type="button" onClick={copy} aria-label={t('app.copyLink')} title={t('app.copyLink')}><IconCopy /></button>
-    </div>
-  )
-}
-
+/** Picker value for "don't move the issue". */
 const NONE = ''
+
+
+/** True when the editable fields differ from the stored settings (or nothing is stored yet). */
+function isDirty(f: Settings, saved: Settings | undefined) {
+  if (!saved) return false
+  return !saved.configured || f.enabled !== saved.enabled || f.repo_url !== saved.repo_url || f.open_lane_id !== saved.open_lane_id ||
+    f.merged_lane_id !== saved.merged_lane_id || f.link_commits !== saved.link_commits
+}
 
 /** Project settings section for the optional GitLab integration. */
 export default function GitLabSettings({ data, canManage }: { data: ProjectData; canManage: boolean }) {
   const t = useT()
   const lang = useLang()
   const qc = useQueryClient()
+  const run = useRun()
+  const { busy, error, submit } = useSubmit()
   const key = data.project.key
-  const q = useQuery({ queryKey: ['gitlab', key], queryFn: () => get<Settings>(`/projects/${key}/gitlab`) })
+  const q = useQuery({ queryKey: qk.gitlab(key), queryFn: () => getGitLabSettings(key) })
   const [f, setF] = useState<Settings | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
 
   useEffect(() => { if (q.data) setF(q.data) }, [q.data])
-
   if (!f) return null
 
-  const laneOpts: PickerOption[] = [{ value: NONE, label: t('gl.noMove') }, ...statusOptions(data.lanes)]
-  const laneLabel = (id: number | null) => data.lanes.find((l) => l.id === id)
-  const dirty = q.data && (
-    f.enabled !== q.data.enabled || f.repo_url !== q.data.repo_url || f.open_lane_id !== q.data.open_lane_id ||
-    f.merged_lane_id !== q.data.merged_lane_id || f.link_commits !== q.data.link_commits || !q.data.configured
-  )
-
-  const save = async (e: React.FormEvent) => {
+  const save = (e: React.FormEvent) => {
     e.preventDefault()
-    setError(null)
-    setBusy(true)
-    try {
-      const res = await put<Settings>(`/projects/${key}/gitlab`, {
-        enabled: f.enabled, repo_url: f.repo_url, open_lane_id: f.open_lane_id,
-        merged_lane_id: f.merged_lane_id, link_commits: f.link_commits,
+    submit(async () => {
+      const res = await saveGitLabSettings(key, {
+        enabled: f.enabled, repo_url: f.repo_url, open_lane_id: f.open_lane_id, merged_lane_id: f.merged_lane_id, link_commits: f.link_commits,
       })
-      qc.setQueryData(['gitlab', key], res)
+      qc.setQueryData(qk.gitlab(key), res)
       toast(t('gl.saved'))
-    } catch (err) {
-      setError(errorText(t, err))
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   const rotate = async () => {
-    if (f.secret_set) {
-      const ok = await confirmDialog({ title: t('gl.rotateTitle'), message: t('gl.rotateMessage'), confirmLabel: t('gl.secretRotate'), danger: true })
-      if (!ok) return
-    }
-    try {
-      const res = await post<{ secret: string; settings: Settings }>(`/projects/${key}/gitlab/secret`)
-      setSecret(res.secret)
-      qc.setQueryData(['gitlab', key], (old: Settings | undefined) => old ? { ...old, secret_set: true, secret_prefix: res.settings.secret_prefix } : res.settings)
-      setF((x) => x && { ...x, secret_set: true, secret_prefix: res.settings.secret_prefix })
-    } catch (err) {
-      toast(errorText(t, err), 'err')
-    }
-  }
-
-  const lanePicker = (field: 'open_lane_id' | 'merged_lane_id', label: string) => {
-    const lane = laneLabel(f[field])
-    return (
-      <Field label={label}>
-        <div>
-          <Picker
-            className="as-input"
-            ariaLabel={label}
-            disabled={!canManage}
-            value={f[field] == null ? NONE : String(f[field])}
-            options={laneOpts}
-            onChange={(v) => setF({ ...f, [field]: v === NONE ? null : Number(v) })}
-          >
-            {lane ? <StatusDot tone={laneTone(lane, data.lanes)} /> : null}
-            <span className="label">{lane ? lane.name : t('gl.noMove')}</span>
-            <span className="caret"><IconChevronDown /></span>
-          </Picker>
-        </div>
-      </Field>
-    )
+    if (f.secret_set && !(await confirmDialog({ title: t('gl.rotateTitle'), message: t('gl.rotateMessage'), confirmLabel: t('gl.secretRotate'), danger: true }))) return
+    const res = await run(() => rotateGitLabSecret(key))
+    if (!res.ok) return
+    const prefix = res.value.settings.secret_prefix
+    setSecret(res.value.secret)
+    qc.setQueryData(qk.gitlab(key), (old: Settings | undefined) => (old ? { ...old, secret_set: true, secret_prefix: prefix } : res.value.settings))
+    setF((x) => x && { ...x, secret_set: true, secret_prefix: prefix })
   }
 
   return (
@@ -114,13 +65,7 @@ export default function GitLabSettings({ data, canManage }: { data: ProjectData;
       {!canManage && <p className="muted small gl-readonly">{t('gl.readonly')}</p>}
 
       <form className="stack" onSubmit={save}>
-        <label className="toggle">
-          <input type="checkbox" disabled={!canManage} checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
-          <span>
-            <strong>{t('gl.enabled')}</strong>
-            <span className="muted small">{t('gl.enabledHint')}</span>
-          </span>
-        </label>
+        <Toggle disabled={!canManage} checked={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} title={t('gl.enabled')} hint={t('gl.enabledHint')} />
 
         <div className={`gl-body ${f.enabled ? '' : 'gl-off'}`}>
           <Field label={t('gl.repoUrl')} hint={t('gl.repoUrlHint')}>
@@ -128,22 +73,16 @@ export default function GitLabSettings({ data, canManage }: { data: ProjectData;
               value={f.repo_url} onChange={(e) => setF({ ...f, repo_url: e.target.value })} />
           </Field>
           <div className="grid2">
-            {lanePicker('open_lane_id', t('gl.openLane'))}
-            {lanePicker('merged_lane_id', t('gl.mergedLane'))}
+            <LanePicker label={t('gl.openLane')} lanes={data.lanes} disabled={!canManage} value={f.open_lane_id} onChange={(v) => setF({ ...f, open_lane_id: v })} />
+            <LanePicker label={t('gl.mergedLane')} lanes={data.lanes} disabled={!canManage} value={f.merged_lane_id} onChange={(v) => setF({ ...f, merged_lane_id: v })} />
           </div>
-          <label className="toggle">
-            <input type="checkbox" disabled={!canManage} checked={f.link_commits} onChange={(e) => setF({ ...f, link_commits: e.target.checked })} />
-            <span>
-              <strong>{t('gl.linkCommits')}</strong>
-              <span className="muted small">{t('gl.linkCommitsHint')}</span>
-            </span>
-          </label>
+          <Toggle disabled={!canManage} checked={f.link_commits} onChange={(link_commits) => setF({ ...f, link_commits })} title={t('gl.linkCommits')} hint={t('gl.linkCommitsHint')} />
         </div>
 
         <ErrorNote error={error} />
         {canManage && (
           <div className="row-end">
-            <button className="btn btn-primary" disabled={busy || !dirty}>{t('app.save')}</button>
+            <button className="btn btn-primary" disabled={busy || !isDirty(f, q.data)}>{t('app.save')}</button>
           </div>
         )}
       </form>
@@ -153,7 +92,7 @@ export default function GitLabSettings({ data, canManage }: { data: ProjectData;
         {!f.enabled && q.data?.enabled === false && <p className="muted small">{t('gl.disabledNote')}</p>}
         <div className="field">
           <span className="field-label">{t('gl.webhookUrl')}</span>
-          <CopyValue value={f.webhook_url} />
+          <CopyField value={f.webhook_url} />
         </div>
 
         <div className="field">
@@ -162,7 +101,7 @@ export default function GitLabSettings({ data, canManage }: { data: ProjectData;
             <div className="token-reveal" role="status">
               <h3>{t('gl.secretCreated')}</h3>
               <p>{t('gl.secretOnce')}</p>
-              <CopyValue value={secret} />
+              <CopyField value={secret} />
               <div className="row-end"><button type="button" className="btn btn-sm" onClick={() => setSecret(null)}>{t('gl.done')}</button></div>
             </div>
           ) : (
@@ -197,3 +136,22 @@ export default function GitLabSettings({ data, canManage }: { data: ProjectData;
     </section>
   )
 }
+
+/** Lane picker with a "don't move" option (MR opened / merged automation). */
+function LanePicker({ label, lanes, value, onChange, disabled }: { label: string; lanes: Lane[]; value: number | null; onChange: (v: number | null) => void; disabled: boolean }) {
+  const t = useT()
+  const lane = lanes.find((l) => l.id === value)
+  const options: PickerOption[] = [{ value: NONE, label: t('gl.noMove') }, ...statusOptions(lanes)]
+  return (
+    <Field label={label}>
+      <div>
+        <Picker className="as-input" ariaLabel={label} disabled={disabled} value={value == null ? NONE : String(value)} options={options} onChange={(v) => onChange(v === NONE ? null : Number(v))}>
+          {lane ? <StatusDot tone={laneTone(lane, lanes)} /> : null}
+          <span className="label">{lane ? lane.name : t('gl.noMove')}</span>
+          <span className="caret"><IconChevronDown /></span>
+        </Picker>
+      </div>
+    </Field>
+  )
+}
+

@@ -1,0 +1,37 @@
+import { del, get, patch, post, seg, upload } from './client'
+import type { Attachment, Comment, Issue, IssueCreate, IssueDetail, IssuePatch } from './types'
+
+export const listIssues = (projectKey: string) => get<Issue[]>(`/projects/${seg(projectKey)}/issues`)
+export const getIssue = (issueKey: string) => get<IssueDetail>(`/issues/${seg(issueKey)}`)
+export const createIssue = (projectKey: string, body: IssueCreate) => post<Issue>(`/projects/${seg(projectKey)}/issues`, body)
+export const updateIssue = (issueKey: string, body: IssuePatch) => patch<IssueDetail>(`/issues/${seg(issueKey)}`, body)
+export const deleteIssue = (issueKey: string) => del(`/issues/${seg(issueKey)}`)
+export const searchIssues = (q: string) => get<Issue[]>(`/search?q=${encodeURIComponent(q)}`)
+
+/** Drag & drop: new neighbours (null = list edge), optionally a new lane and/or sprint (null = backlog). */
+export interface IssueMove {
+  prev_id: number | null
+  next_id: number | null
+  lane_id?: number
+  sprint_id?: number | null
+}
+export const moveIssue = (issueKey: string, body: IssueMove) => post<Issue>(`/issues/${seg(issueKey)}/move`, body)
+
+export const watchIssue = (issueKey: string, on: boolean) => (on ? post(`/issues/${seg(issueKey)}/watch`) : del(`/issues/${seg(issueKey)}/watch`))
+
+// ---- comments ----
+export const addComment = (issueKey: string, body: string) => post<Comment>(`/issues/${seg(issueKey)}/comments`, { body })
+export const updateComment = (id: number, body: string) => patch<Comment>(`/comments/${seg(id)}`, { body })
+export const deleteComment = (id: number) => del(`/comments/${seg(id)}`)
+
+// ---- attachments ----
+export const uploadAttachments = (issueKey: string, files: { file: File; name?: string }[]) =>
+  upload<Attachment[]>(`/issues/${seg(issueKey)}/attachments`, files)
+export const deleteAttachment = (id: number) => del(`/attachments/${seg(id)}`)
+
+/** URL to view (images/PDF inline) or download an attachment. */
+export function attachmentUrl(a: Pick<Attachment, 'id' | 'mime'>, inline = false): string {
+  return `/api/attachments/${a.id}${inline ? '?inline=1' : ''}`
+}
+export const isInlineMime = (mime: string) => mime.startsWith('image/') || mime === 'application/pdf'
+export const isPreviewImage = (mime: string) => mime.startsWith('image/') && mime !== 'image/svg+xml'

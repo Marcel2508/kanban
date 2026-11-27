@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api, get, put } from '../../api'
+import { del, get, put, qk, upload } from '../../api'
 import { accentCSS, DEFAULT_ACCENT, markSVG } from './color'
 
 export interface Theme {
@@ -11,12 +11,10 @@ export interface Theme {
   version: string
 }
 
-export const THEME_KEY = ['theme'] as const
-
 /** Public theme (also used before login). */
 export function useTheme() {
   return useQuery({
-    queryKey: THEME_KEY,
+    queryKey: qk.theme,
     queryFn: () => get<Theme>('/theme'),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
@@ -24,12 +22,8 @@ export function useTheme() {
 }
 
 export const saveTheme = (body: { app_name?: string; accent?: string }) => put<Theme>('/admin/theme', body)
-export const deleteLogo = () => api<Theme>('/admin/theme/logo', { method: 'DELETE' })
-export function uploadLogo(file: File) {
-  const form = new FormData()
-  form.append('file', file, file.name)
-  return api<Theme>('/admin/theme/logo', { method: 'POST', form })
-}
+export const deleteLogo = () => del<Theme>('/admin/theme/logo')
+export const uploadLogo = (file: File) => upload<Theme>('/admin/theme/logo', [{ file }])
 
 const STYLE_ID = 'kanban-theme'
 

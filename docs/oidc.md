@@ -1,73 +1,73 @@
-# Single Sign-On (OIDC)
+# Single sign-on (OIDC)
 
-Kanban unterstützt die Anmeldung über **jeden OpenID-Connect-Provider**, z. B. Keycloak, Authelia, Authentik, GitLab, Google, Microsoft Entra ID, Zitadel oder Dex. Den Provider findet Kanban selbst über die Discovery-URL des Issuers (`<issuer>/.well-known/openid-configuration`).
+Kanban supports signing in through **any OpenID Connect provider**, e.g. Keycloak, Authelia, Authentik, GitLab, Google, Microsoft Entra ID, Zitadel or Dex. Kanban discovers the provider itself via the issuer's discovery URL (`<issuer>/.well-known/openid-configuration`).
 
-Ablauf: Authorization Code Flow mit PKCE (S256). Der `state` ist an den Browser gebunden und nur einmal gültig, die `nonce` wird im ID-Token geprüft. Signatur, Issuer, Audience und Ablaufzeit des ID-Tokens werden verifiziert.
+Flow: authorization code flow with PKCE (S256). The `state` is bound to the browser and valid only once; the `nonce` is checked in the ID token. Signature, issuer, audience and expiry of the ID token are verified.
 
-## Einrichtung
+## Setup
 
-Alles wird unter **Administration → Anmeldung & SSO** eingestellt, ohne Neustart.
+Everything is configured under **Administration → Sign-in & SSO**, without a restart.
 
-1. Beim Provider einen **OIDC-Client** (confidential, Authorization Code) anlegen. Als **Redirect-URI** die Adresse eintragen, die im Admin-Menü unter „Redirect-URI“ angezeigt wird (öffentliche Adresse + `/api/auth/oidc/callback`, z. B. `https://kanban.example.com/api/auth/oidc/callback`).
-2. Im Admin-Menü Issuer-URL, Client-ID und Client-Secret eintragen und mit **„Verbindung prüfen“** testen.
-3. „SSO aktivieren“ einschalten und speichern. Der Button erscheint sofort auf der Anmeldeseite.
+1. Create an **OIDC client** at the provider (confidential, authorization code). Use the address shown in the admin menu under “Redirect URI” as the **redirect URI** (public address + `/api/auth/oidc/callback`, e.g. `https://kanban.example.com/api/auth/oidc/callback`).
+2. Enter the issuer URL, client ID and client secret in the admin menu and check them with **“Test connection”**.
+3. Turn on “Enable SSO” and save. The button appears on the sign-in page right away.
 
-| Feld im Admin-Menü | Standard | Bedeutung |
+| Field in the admin menu | Default | Meaning |
 |---|---|---|
-| SSO aktivieren | aus | Zeigt den SSO-Button. Braucht Issuer-URL und Client-ID. |
-| Issuer-URL | – | Basis-URL des Providers (Discovery über `/.well-known/openid-configuration`) |
-| Client-ID | – | Client-ID |
-| Client-Secret | – | Wird verschlüsselt gespeichert. Bei öffentlichen Clients leer lassen, PKCE ist immer aktiv. |
-| Button-Beschriftung | `SSO` | „Mit *Name* anmelden“ |
-| Scopes | `openid email profile` | Angefragte Scopes; für Gruppen ggf. `groups` ergänzen |
-| Neue Benutzer automatisch anlegen | an | Unbekannte Benutzer beim ersten Login anlegen, ohne Projektzugriff; den vergibt der Admin. Aus = nur vorhandene oder verknüpfte Konten. |
-| Bestehende Konten per E-Mail verknüpfen | an | Vorhandenes lokales Konto mit **bestätigter** E-Mail-Adresse beim ersten SSO-Login verknüpfen |
-| E-Mail-Adressen des Anbieters vertrauen | aus | E-Mail als bestätigt behandeln, wenn der Provider kein `email_verified` sendet (z. B. Entra ID). Nur aktivieren, wenn der Provider E-Mails verlässlich verwaltet. |
-| Erlaubte E-Mail-Domains | – | Nur diese Domains zulassen, kommagetrennt (z. B. `firma.de, firma.com`) |
-| Admin-Gruppe | – | Mitglieder dieser Gruppe werden beim Login Admin. Admin-Rechte werden nie automatisch entzogen. |
-| Gruppen-Claim | `groups` | Name des Gruppen-Claims |
-| Anmeldung mit Passwort erlauben | an | Aus = nur noch SSO. Administratoren behalten den Passwort-Login als Notfallzugang (Break-Glass), z. B. wenn der Provider ausfällt. Wirkt nur, solange SSO aktiv ist. |
+| Enable SSO | off | Shows the SSO button. Requires issuer URL and client ID. |
+| Issuer URL | – | Base URL of the provider (discovery via `/.well-known/openid-configuration`) |
+| Client ID | – | Client ID |
+| Client secret | – | Stored encrypted. Leave empty for public clients; PKCE is always used. |
+| Button label | `SSO` | “Sign in with *name*” |
+| Scopes | `openid email profile` | Requested scopes; add `groups` if you need groups |
+| Create new users automatically | on | Create unknown users on their first sign-in, without project access; an admin grants that. Off = only existing or linked accounts. |
+| Link existing accounts by email | on | Link an existing local account with a **verified** email address on the first SSO sign-in |
+| Trust the provider’s email addresses | off | Treat the email as verified when the provider sends no `email_verified` (e.g. Entra ID). Only enable it if the provider manages email addresses reliably. |
+| Allowed email domains | – | Only allow these domains, comma separated (e.g. `example.com, example.org`) |
+| Admin group | – | Members of this group become admins on sign-in. Admin rights are never revoked automatically. |
+| Groups claim | `groups` | Name of the claim holding the groups |
+| Allow password sign-in | on | Off = SSO only. Administrators keep password sign-in as a break-glass, e.g. when the provider is down. Only applies while SSO is enabled. |
 
-Ist SSO aus oder fehlen Issuer bzw. Client-ID, funktioniert der Passwort-Login normal.
+If SSO is off, or issuer or client ID are missing, password sign-in works as usual.
 
-Ältere Installationen mit `OIDC_*`-Umgebungsvariablen laufen weiter. Die Werte erscheinen im Admin-Menü als „aus Umgebungsvariable“ und werden beim ersten Speichern übernommen (siehe [configuration.md](configuration.md)).
+Older installations with `OIDC_*` environment variables keep working. The values appear in the admin menu as “from environment variable” and are carried over on the first save (see [configuration.md](configuration.md)).
 
-## Wie Konten zugeordnet werden
+## How accounts are matched
 
-Die Zuordnung läuft beim Login in dieser Reihenfolge:
+On sign-in, Kanban tries in this order:
 
-1. **Bekannte Identität** (Issuer + `sub`): Login ins verknüpfte Konto.
-2. **Lokales Konto mit derselben bestätigten E-Mail** (nur wenn „per E-Mail verknüpfen“ an ist): Das Konto wird einmalig verknüpft. Ein Konto, das schon mit einer anderen Identität verknüpft ist, wird nie umgehängt.
-3. **Kein Konto vorhanden** (nur wenn „automatisch anlegen“ an ist): Ein neues Konto wird ohne Projektzugriff angelegt.
-   - Benutzername aus `preferred_username` bzw. der E-Mail; ist er schon vergeben, wird eine Zahl angehängt.
-   - Kein lokales Passwort, die Anmeldung erfolgt nur per SSO.
-   - Ein Admin kann später ein Passwort setzen.
-4. Deaktivierte Konten werden abgewiesen.
+1. **Known identity** (issuer + `sub`): sign in to the linked account.
+2. **Local account with the same verified email** (only if “Link existing accounts by email” is on): the account is linked once. An account already linked to another identity is never re-linked.
+3. **No account** (only if “Create new users automatically” is on): a new account is created without project access.
+   - The username comes from `preferred_username` or the email; if it is taken, a number is appended.
+   - No local password; sign-in only works via SSO.
+   - An admin can set a password later.
+4. Deactivated accounts are rejected.
 
-Fehlen E-Mail, Name oder Gruppen im ID-Token, liest Kanban sie zusätzlich vom UserInfo-Endpoint. Das ist z. B. bei Authelia und Authentik so.
+If email, name or groups are missing from the ID token, Kanban also reads them from the UserInfo endpoint. Authelia and Authentik, for example, need this.
 
-Die Ersteinrichtung (erster Admin) läuft weiterhin über die Setup-Seite mit Passwort. Meldet sich dieser Admin später per SSO mit derselben bestätigten E-Mail an, wird sein Konto automatisch verknüpft.
+The initial setup (first admin) still runs through the setup page with a password. If that admin later signs in via SSO with the same verified email, the account is linked automatically.
 
-In der Benutzerverwaltung tragen verknüpfte Konten das Badge **SSO**. Benutzer ohne lokales Passwort sehen im Profil keinen Bereich zum Passwortändern.
+In user management, linked accounts carry the **SSO** badge. Users without a local password see no password section in their profile.
 
-## Beispiele
+## Examples
 
 ### Keycloak
 
-Client anlegen unter *Clients → Create client*:
+Create a client under *Clients → Create client*:
 - Client type `OpenID Connect`
-- Client authentication **an**
-- Standard flow **an**
+- Client authentication **on**
+- Standard flow **on**
 - Valid redirect URIs: `https://kanban.example.com/api/auth/oidc/callback`
 
-| Feld | Wert |
+| Field | Value |
 |---|---|
-| Issuer-URL | `https://keycloak.example.com/realms/<realm>` |
-| Client-ID | `kanban` |
-| Client-Secret | `<aus dem Tab „Credentials“>` |
-| Button-Beschriftung | `Keycloak` |
+| Issuer URL | `https://keycloak.example.com/realms/<realm>` |
+| Client ID | `kanban` |
+| Client secret | `<from the “Credentials” tab>` |
+| Button label | `Keycloak` |
 
-Gruppen als Claim: *Client scopes → kanban-dedicated → Add mapper → By configuration → Group Membership*, Token Claim Name `groups`, „Full group path“ **aus**. Danach z. B. als Admin-Gruppe `kanban-admins` eintragen.
+Groups as a claim: *Client scopes → kanban-dedicated → Add mapper → By configuration → Group Membership*, Token Claim Name `groups`, “Full group path” **off**. Then enter e.g. `kanban-admins` as the admin group.
 
 ### Authelia
 
@@ -88,62 +88,62 @@ identity_providers:
         token_endpoint_auth_method: client_secret_basic
 ```
 
-| Feld | Wert |
+| Field | Value |
 |---|---|
-| Issuer-URL | `https://auth.example.com` |
-| Client-ID | `kanban` |
-| Client-Secret | `<Klartext-Secret>` |
-| Button-Beschriftung | `Authelia` |
+| Issuer URL | `https://auth.example.com` |
+| Client ID | `kanban` |
+| Client secret | `<plain-text secret>` |
+| Button label | `Authelia` |
 | Scopes | `openid email profile groups` |
-| Admin-Gruppe | `admins` |
+| Admin group | `admins` |
 
 ### Authentik
 
 *Applications → Providers → OAuth2/OpenID Provider*:
 - Client type `Confidential`
 - Redirect URI: `https://kanban.example.com/api/auth/oidc/callback`
-- Signing key setzen
+- Set a signing key
 
-| Feld | Wert |
+| Field | Value |
 |---|---|
-| Issuer-URL | `https://authentik.example.com/application/o/<app-slug>/` |
-| Client-ID | `<Client ID>` |
-| Client-Secret | `<Client Secret>` |
-| Button-Beschriftung | `Authentik` |
+| Issuer URL | `https://authentik.example.com/application/o/<app-slug>/` |
+| Client ID | `<Client ID>` |
+| Client secret | `<Client Secret>` |
+| Button label | `Authentik` |
 
-### GitLab (selbst gehostet oder gitlab.com)
+### GitLab (self-hosted or gitlab.com)
 
-*Admin → Applications* (oder *User Settings → Applications*):
+*Admin → Applications* (or *User Settings → Applications*):
 - Redirect URI: `https://kanban.example.com/api/auth/oidc/callback`
 - Scopes `openid email profile`
 - Confidential
 
-| Feld | Wert |
+| Field | Value |
 |---|---|
-| Issuer-URL | `https://git.example.com` |
-| Client-ID | `<Application ID>` |
-| Client-Secret | `<Secret>` |
-| Button-Beschriftung | `GitLab` |
-| Gruppen-Claim | `groups_direct` |
+| Issuer URL | `https://git.example.com` |
+| Client ID | `<Application ID>` |
+| Client secret | `<Secret>` |
+| Button label | `GitLab` |
+| Groups claim | `groups_direct` |
 
 ### Google / Microsoft Entra ID
 
-- Google: Issuer-URL `https://accounts.google.com`
-- Entra ID: Issuer-URL `https://login.microsoftonline.com/<tenant-id>/v2.0`
+- Google: issuer URL `https://accounts.google.com`
+- Entra ID: issuer URL `https://login.microsoftonline.com/<tenant-id>/v2.0`
 
-Entra sendet kein `email_verified`. Für die Verknüpfung bestehender Konten deshalb „E-Mail-Adressen des Anbieters vertrauen“ einschalten.
+Entra does not send `email_verified`. To link existing accounts, turn on “Trust the provider’s email addresses”.
 
-## Fehlersuche
+## Troubleshooting
 
-Fehler beim Login landen mit einer verständlichen Meldung auf der Login-Seite (`?sso_error=…`). Details stehen im Server-Log (`oidc: …`); Tokens und Secrets werden nie geloggt.
+Sign-in errors end up on the sign-in page with a readable message (`?sso_error=…`). Details are in the server log (`oidc: …`); tokens and secrets are never logged.
 
-| Meldung | Ursache |
+| Message | Cause |
 |---|---|
-| Identity Provider nicht erreichbar | Issuer-URL falsch oder vom Container aus nicht erreichbar. „Verbindung prüfen“ zeigt den genauen Fehler. |
-| Anmeldung fehlgeschlagen | Client-Secret, Redirect-URI oder Audience passen nicht; Details im Log |
-| Anmeldung abgelaufen | Länger als 10 Minuten beim Provider, oder Start und Rückkehr in verschiedenen Browsern |
-| E-Mail-Domain nicht freigegeben | „Erlaubte E-Mail-Domains“ |
-| Konto existiert bereits | Lokales Konto mit derselben E-Mail, die aber nicht bestätigt ist, oder bereits mit anderer Identität verknüpft |
-| Kein Zugang | „Automatisch anlegen“ aus und kein passendes Konto |
+| The identity provider is currently unreachable | Issuer URL wrong or not reachable from the container. “Test connection” shows the exact error. |
+| Signing in with the identity provider failed | Client secret, redirect URI or audience don't match; details in the log |
+| The sign-in expired or was started in another browser | More than 10 minutes at the provider, or start and return in different browsers |
+| Your e-mail domain is not allowed on this instance | “Allowed email domains” |
+| An account with your e-mail address already exists | A local account with the same email exists but the email is not verified, or the account is already linked to another identity |
+| There is no access for your single sign-on account yet | “Create new users automatically” is off and no matching account exists |
 
-Hinter einem Reverse Proxy muss unter *Administration → Allgemein* die öffentliche https-Adresse eingetragen sein, weil sich daraus die Redirect-URI ergibt.
+Behind a reverse proxy, the public https address must be set under *Administration → General*, because the redirect URI is derived from it.

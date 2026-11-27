@@ -1,12 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { post } from '../../api'
-import { useMeData } from '../../hooks'
+import { qk, sendTestEmail } from '../../api'
+import { useMeData, useRun } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { Select } from '../../components/Picker'
 import { SaveBar, SecretInput, SettingsRow, SettingsSection, useSettingsForm } from '../../components/Settings'
-import { ListSkeleton, toast } from '../../components/ui'
-import { CopyValue } from '../gitlab/GitLabSettings'
+import { CopyField, ListSkeleton, Switch, toast } from '../../components/ui'
 import {
   loadSettings, probeSso, saveSettings, settingsKey,
   type EmailSettings, type GeneralSettings, type Section, type SecuritySettings, type Source, type SsoProbe, type SsoSettings,
@@ -14,22 +13,6 @@ import {
 import './settings.css'
 
 // ---------- shared bits ----------
-
-function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      className={`switch ${checked ? 'on' : ''}`}
-      onClick={() => onChange(!checked)}
-    >
-      <span className="switch-knob" />
-    </button>
-  )
-}
 
 function SourceBadge({ source }: { source: Source }) {
   const t = useT()
@@ -53,8 +36,8 @@ function useSection<T>(section: Section) {
     try {
       const next = await saveSettings<T>(section, body)
       qc.setQueryData(settingsKey(section), next)
-      if (section === 'general') qc.invalidateQueries({ queryKey: ['me'] })
-      if (section === 'sso') qc.invalidateQueries({ queryKey: ['oidc-config'] })
+      if (section === 'general') qc.invalidateQueries({ queryKey: qk.me })
+      if (section === 'sso') qc.invalidateQueries({ queryKey: qk.oidcConfig })
       toast(t('cfg.saved'))
       return true
     } catch (e) {
@@ -67,7 +50,7 @@ function useSection<T>(section: Section) {
   return { data: q.data, saving, save }
 }
 
-// ---------- Allgemein ----------
+// ---------- General ----------
 
 export function GeneralSettingsView() {
   const t = useT()
@@ -101,7 +84,7 @@ export function GeneralSettingsView() {
   )
 }
 
-// ---------- E-Mail ----------
+// ---------- Email ----------
 
 export function EmailSettingsView() {
   const t = useT()
@@ -114,6 +97,7 @@ export function EmailSettingsView() {
   const [removePw, setRemovePw] = useState(false)
   const [to, setTo] = useState(me.user.email)
   const [sending, setSending] = useState(false)
+  const run = useRun()
   if (!data) return <ListSkeleton />
   const d = form.draft
   const dirty = form.dirty || password !== '' || removePw
@@ -124,14 +108,8 @@ export function EmailSettingsView() {
   }
   const sendTest = async () => {
     setSending(true)
-    try {
-      await post('/admin/test-email', { to })
-      toast(t('admin.testEmailSent'))
-    } catch (e) {
-      toast(errorText(t, e), 'err')
-    } finally {
-      setSending(false)
-    }
+    await run(() => sendTestEmail(to), t('admin.testEmailSent'))
+    setSending(false)
   }
 
   return (
@@ -180,7 +158,7 @@ export function EmailSettingsView() {
   )
 }
 
-// ---------- Anmeldung & SSO ----------
+// ---------- Sign-in & SSO ----------
 
 export function SsoSettingsView() {
   const t = useT()
@@ -270,7 +248,7 @@ export function SsoSettingsView() {
           />
         </SettingsRow>
         <SettingsRow label={t('cfg.sso.redirect')} hint={t('cfg.sso.redirectHint')} align="start">
-          <CopyValue value={data.redirect_uri} />
+          <CopyField value={data.redirect_uri} />
         </SettingsRow>
         <SettingsRow label={t('cfg.sso.displayName')} hint={t('cfg.sso.displayNameHint')} htmlFor="cfg-sso-name">{text('display_name', 'cfg-sso-name', 'Keycloak')}</SettingsRow>
         <SettingsRow label={t('cfg.sso.scopes')} hint={t('cfg.sso.scopesHint')} htmlFor="cfg-sso-scopes">{text('scopes', 'cfg-sso-scopes', 'openid email profile', true)}</SettingsRow>
@@ -290,7 +268,7 @@ export function SsoSettingsView() {
   )
 }
 
-// ---------- Sicherheit ----------
+// ---------- Security ----------
 
 export function SecuritySettingsView() {
   const t = useT()

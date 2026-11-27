@@ -1,54 +1,54 @@
-# Konfiguration
+# Configuration
 
-Kanban wird fast vollständig **im Admin-Menü** eingerichtet. Änderungen wirken sofort, ohne Neustart.
+Kanban is configured almost entirely **in the admin menu**. Changes take effect immediately, without a restart.
 
-## Was bleibt als Umgebungsvariable?
+## What remains an environment variable?
 
-| Variable | Zweck |
+| Variable | Purpose |
 |---|---|
-| `PORT` | Port, auf dem der Server lauscht (im Container fest `8080`) |
-| `DATA_DIR` | Datenverzeichnis (im Container fest `/data`) |
-| `SETUP_TOKEN` | *Optional, empfohlen bei öffentlich erreichbaren Instanzen.* Muss bei der Ersteinrichtung eingegeben werden, damit niemand anderes eine frisch gestartete Instanz übernimmt. Wird nur gebraucht, bis der erste Admin existiert. |
+| `PORT` | Port the server listens on (fixed to `8080` in the container) |
+| `DATA_DIR` | Data directory (fixed to `/data` in the container) |
+| `SETUP_TOKEN` | *Optional, recommended for internet-facing instances.* Must be entered during the initial setup so nobody else can take over a freshly started instance. Only needed until the first admin exists. |
 
-Die `docker-compose.yml` enthält deshalb nur Port, Volume, Härtung und optional `SETUP_TOKEN`.
+That's why `docker-compose.yml` only contains the port, the volume, hardening options and the optional `SETUP_TOKEN`.
 
-## Admin-Menü
+## Admin menu
 
-**Administration → Allgemein**
-- **Öffentliche Adresse**: die URL, unter der Kanban erreichbar ist, z. B. `https://kanban.example.com`. Wird bei der Ersteinrichtung automatisch aus der Adresse im Browser übernommen. Sie wird verwendet für Links in E-Mails, die SSO-Redirect-URI, GitLab-Webhook-URLs, die MCP-Origin-Prüfung sowie für sichere Cookies und HSTS (bei `https://`).
-- **Maximale Dateigröße** für Anhänge und eingefügte Bilder (1–1024 MB, Standard 25).
+**Administration → General**
+- **Public address**: the URL Kanban is reachable at, e.g. `https://kanban.example.com`. It is taken from the browser's address automatically during the initial setup. It is used for links in emails, the SSO redirect URI, GitLab webhook URLs, the MCP origin check, and for secure cookies and HSTS (with `https://`).
+- **Maximum file size** for attachments and pasted images (1–1024 MB, default 25).
 
-**Administration → E-Mail**
-- SMTP-Server, Port, Verschlüsselung (STARTTLS / TLS / keine), Benutzername, Passwort, Absender.
-- „Test-E-Mail senden“ prüft die gespeicherten Einstellungen.
-- Leerer Server = kein E-Mail-Versand. In-App-Benachrichtigungen funktionieren trotzdem.
+**Administration → Email**
+- SMTP server, port, encryption (STARTTLS / TLS / none), username, password, sender.
+- “Test email” checks the saved settings.
+- Empty server = no email delivery. In-app notifications still work.
 
-**Administration → Anmeldung & SSO**
-- SSO an/aus, Issuer-URL, Client-ID, Client-Secret, Button-Beschriftung, Scopes.
-- „Verbindung prüfen“ führt die OIDC-Discovery gegen die eingetragene Issuer-URL aus (auch vor dem Speichern).
-- Die Redirect-URI zum Eintragen beim Anbieter wird angezeigt.
-- Konten: automatisch anlegen, per E-Mail verknüpfen, E-Mail-Adressen vertrauen, erlaubte Domains, Admin-Gruppe, Gruppen-Claim.
-- Passwort-Login an/aus. Ausgeschaltet bleibt er für Admins als Notfallzugang. Das wirkt nur, solange SSO aktiv ist.
-- Details und Beispiele für Keycloak, Authelia, Authentik und GitLab: [oidc.md](oidc.md).
+**Administration → Sign-in & SSO**
+- Enable SSO, issuer URL, client ID, client secret, button label, scopes.
+- “Test connection” runs OIDC discovery against the entered issuer URL (also before saving).
+- The redirect URI to register with the provider is shown.
+- Accounts: create new users automatically, link existing accounts by email, trust the provider's email addresses, allowed email domains, admin group, groups claim.
+- Allow password sign-in on/off. When off, admins can still sign in with a password as a break-glass. This only applies while SSO is enabled.
+- Details and examples for Keycloak, Authelia, Authentik and GitLab: [oidc.md](oidc.md).
 
-**Administration → Sicherheit**
-- **Läuft hinter einem Reverse Proxy**: nutzt `X-Forwarded-For` / `X-Real-IP` als Client-Adresse für die Login-Sperre. Nur einschalten, wenn wirklich ein Proxy davor sitzt, sonst können Angreifer ihre Adresse fälschen. Die Seite warnt, wenn die aktuelle Anfrage keinen Proxy-Header trägt.
-- Anzeige: Client-Adresse, wie Kanban sie sieht, sowie der Status von sicheren Cookies und HSTS (beide automatisch bei einer `https://`-Adresse).
+**Administration → Security**
+- **Runs behind a reverse proxy**: uses `X-Forwarded-For` / `X-Real-IP` as the client address for the login lockout. Only enable it if a proxy really sits in front; otherwise attackers can spoof their address. The page warns when the current request carries no proxy header.
+- Shows the client address as Kanban sees it, plus the status of secure cookies and HSTS (both automatic with an `https://` address).
 
-**Administration → Erscheinungsbild**
-- App-Name, Akzentfarbe, Logo, siehe [theming.md](theming.md).
+**Administration → Appearance**
+- App name, accent color, logo; see [theming.md](theming.md).
 
-## Passwörter und Secrets
+## Passwords and secrets
 
-Das SMTP-Passwort und das OIDC-Client-Secret werden **verschlüsselt** in der Datenbank gespeichert (AES-256-GCM). Den Schlüssel legt Kanban beim ersten Start als `DATA_DIR/secret.key` an (Rechte `0600`). Die Oberfläche und die API geben diese Werte nie zurück, sie zeigen nur „gesetzt“. Ein Secret ändern: neuen Wert eintragen. Entfernen: „Entfernen“.
+The SMTP password and the OIDC client secret are stored **encrypted** in the database (AES-256-GCM). Kanban creates the key on first start as `DATA_DIR/secret.key` (permissions `0600`). The UI and the API never return these values; they only show “Set”. To change a secret, enter a new value; to delete it, use “Remove”.
 
-> **Backup:** Sichere immer das komplette Datenverzeichnis **inklusive `secret.key`**. Ohne den Schlüssel lassen sich die gespeicherten Secrets nicht mehr entschlüsseln, sie müssen dann im Admin-Menü neu eingetragen werden. Alle übrigen Daten bleiben lesbar.
+> **Backup:** always back up the complete data directory **including `secret.key`**. Without the key the stored secrets can no longer be decrypted and have to be re-entered in the admin menu. All other data stays readable.
 
-## Umstieg von Umgebungsvariablen (ältere Installationen)
+## Migrating from environment variables (older installations)
 
-Frühere Versionen wurden über Umgebungsvariablen konfiguriert (`APP_URL`, `APP_NAME`, `MAX_UPLOAD_MB`, `TRUST_PROXY`, `COOKIE_SECURE`, `SMTP_*`, `OIDC_*`, `PASSWORD_LOGIN`). Diese werden **weiterhin als Startwerte gelesen**, es bricht also nichts:
+Earlier versions were configured through environment variables (`APP_URL`, `APP_NAME`, `MAX_UPLOAD_MB`, `TRUST_PROXY`, `COOKIE_SECURE`, `SMTP_*`, `OIDC_*`, `PASSWORD_LOGIN`). They are **still read as initial values**, so nothing breaks:
 
-- **Allgemein, Sicherheit, Erscheinungsbild:** pro Feld gilt der Wert aus dem Admin-Menü, sonst die Umgebungsvariable, sonst der Standard.
-- **E-Mail, Anmeldung & SSO:** Solange der Bereich nie im Admin-Menü gespeichert wurde, gelten die Umgebungsvariablen. Im Admin-Menü sind sie mit „aus Umgebungsvariable“ markiert. Beim **ersten Speichern** werden alle Werte inklusive Secret übernommen. Ab dann gelten für diesen Bereich nur noch die gespeicherten Werte, sodass sich Felder auch leeren lassen.
+- **General, Security, Appearance:** per field, the value from the admin menu wins, then the environment variable, then the default.
+- **Email, Sign-in & SSO:** as long as the section has never been saved in the admin menu, the environment variables apply. The admin menu marks them as “from environment variable”. On the **first save**, all values including the secret are carried over. From then on only the stored values count for that section, so fields can also be cleared.
 
-Empfohlener Umstieg: Admin-Menü öffnen, jeden Bereich einmal prüfen und speichern, danach die alten Variablen aus `docker-compose.yml` bzw. `.env` entfernen.
+Recommended migration: open the admin menu, review and save each section once, then remove the old variables from `docker-compose.yml` or `.env`.

@@ -1,0 +1,140 @@
+import { useRef, useState } from 'react'
+import { createIssue, updateIssue, type Issue, type Priority, type ProjectData } from '../../api'
+import MarkdownEditor from '../../features/editor/MarkdownEditor'
+import { flushDeferredUploads } from '../../features/editor/uploads'
+import { useInvalidate, useMeData, useSubmit } from '../../hooks'
+import { useT } from '../../i18n'
+import { modKeyLabel } from '../../lib/keyboard'
+import { laneTone } from '../../lib/lanes'
+import { projectBadge } from '../../lib/format'
+import { Picker } from '../Picker'
+import { Avatar, ErrorNote, IconTarget, Modal, PriorityIcon, StatusDot, toast } from '../ui'
+import { EstimatePicker, VersionPicker } from './IssueFields'
+import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
+
+export interface CreateIssueDefaults {
+  lane_id?: number
+  /** null = backlog */
+  sprint_id?: number | null
+  /** creates a subtask */
+  parent_id?: number
+}
+
+interface Draft {
+  title: string
+  description: string
+  lane_id: number | undefined
+  priority: Priority
+  assignee_id: string
+  sprint_id: string
+  estimate: number | null
+  version_id: number | null
+}
+
+/** "New issue" dialog (Linear-style: big title, description editor, property pills). Lazy-loaded. */
+export default function CreateIssueModal({ data, defaults, onClose, onCreated }: {
+  data: ProjectData
+  defaults?: CreateIssueDefaults
+  onClose: () => void
+  onCreated?: (i: Issue) => void
+}) {
+  const t = useT()
+  const me = useMeData()
+  const invalidate = useInvalidate()
+  const { busy, error, submit } = useSubmit()
+  const { project, lanes, members, sprints } = data
+  const [f, setF] = useState<Draft>({
+    title: '',
+    description: '',
+    lane_id: defaults?.lane_id ?? lanes[0]?.id,
+    priority: 'medium',
+    assignee_id: '',
+    sprint_id: defaults?.sprint_id == null ? '' : String(defaults.sprint_id),
+    estimate: null,
+    version_id: null,
+  })
+  const [another, setAnother] = useState(false)
+  // Images pasted before the issue exists are uploaded right after creation.
+  const pendingUploads = useRef(new Map<string, File>())
+
+  const lane = lanes.find((l) => l.id === f.lane_id)
+  const assignee = members.find((m) => String(m.user_id) === f.assignee_id)
+  const sprint = sprints.find((s) => String(s.id) === f.sprint_id)
+
+  const send = async () => {
+    if (!f.title.trim() || busy) return
+    let created: Issue | undefined
+    const ok = await submit(async () => {
+      created = await createIssue(project.key, {
+        title: f.title,
+        description: f.description,
+        lane_id: f.lane_id,
+        priority: f.priority,
+        assignee_id: f.assignee_id ? Number(f.assignee_id) : null,
+        sprint_id: f.sprint_id ? Number(f.sprint_id) : null,
+        parent_id: defaults?.parent_id ?? null,
+        estimate: f.estimate,
+        version_id: f.version_id,
+      })
+      if (pendingUploads.current.size > 0) {
+        const r = await flushDeferredUploads(created.key, f.description, pendingUploads.current)
+        pendingUploads.current.clear()
+        if (r.text !== f.description) await updateIssue(created.key, { description: r.text }).catch(() => undefined)
+        if (r.failed) toast(t('editor.uploadFailed', { m: created.key }), 'err')
+      }
+    })
+    if (!ok || !created) return
+    invalidate.issues(project.key)
+    toast(`${created.key} ✓`)
+    onCreated?.(created)
+    if (another) setF((prev) => ({ ...prev, title: '', description: '' }))
+    else onClose()
+  }
+
+  return (
+    <Modal title={<span className="row-gap" style={{ gap: 8 }}><span className="project-badge project-badge-sm">{projectBadge(project.key)}</span>{t('issue.new')}</span>} onClose={onClose} width={640}>
+      <form
+        className="stack"
+        onSubmit={(e) => { e.preventDefault(); send() }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send() }}
+      >
+        <input className="input create-title" autoFocus value={f.title} placeholder={t('issue.titlePlaceholder')} aria-label={t('issue.title')} onChange={(e) => setF({ ...f, title: e.target.value })} required />
+        <MarkdownEditor
+          variant="plain"
+          value={f.description}
+          onChange={(description) => setF((prev) => ({ ...prev, description }))}
+          members={members}
+          minRows={4}
+          maxRows={14}
+          placeholder={t('issue.descriptionPlaceholder')}
+          ariaLabel={t('issue.description')}
+          upload={{ defer: (token, file) => pendingUploads.current.set(token, file) }}
+        />
+        <div className="create-props">
+          <Picker className="pill" ariaLabel={t('issue.status')} value={String(f.lane_id)} options={statusOptions(lanes)} onChange={(v) => setF({ ...f, lane_id: Number(v) })}>
+            {lane && <StatusDot tone={laneTone(lane, lanes)} />}<span className="label">{lane?.name}</span>
+          </Picker>
+          <Picker className="pill" ariaLabel={t('issue.priority')} value={f.priority} options={priorityOptions(t)} onChange={(v) => setF({ ...f, priority: v as Priority })}>
+            <PriorityIcon p={f.priority} /><span className="label">{t(`prio.${f.priority}`)}</span>
+          </Picker>
+          <Picker className="pill" ariaLabel={t('issue.assignee')} searchable value={f.assignee_id} options={assigneeOptions(members, t, null, me.user.id)} onChange={(v) => setF({ ...f, assignee_id: v })}>
+            <Avatar id={assignee?.user_id} name={assignee?.name} size={18} /><span className="label">{assignee?.name ?? t('issue.unassigned')}</span>
+          </Picker>
+          <EstimatePicker caret={false} mode={project.estimation} value={f.estimate} onChange={(v) => setF({ ...f, estimate: v })} />
+          <VersionPicker caret={false} projectKey={project.key} versions={data.versions} value={f.version_id} canCreate onChange={(v) => setF({ ...f, version_id: v })} />
+          {project.use_sprints && !defaults?.parent_id && (
+            <Picker className="pill" ariaLabel={t('issue.sprint')} value={f.sprint_id} options={sprintOptions(sprints, t)} onChange={(v) => setF({ ...f, sprint_id: v })}>
+              <IconTarget /><span className="label">{sprint?.name ?? t('issue.noSprint')}</span>
+            </Picker>
+          )}
+        </div>
+        <ErrorNote error={error} />
+        <div className="create-foot">
+          <label className="check"><input type="checkbox" checked={another} onChange={(e) => setAnother(e.target.checked)} /> {t('issue.createAnother')}</label>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('app.cancel')}</button>
+          <button className="btn btn-primary" disabled={busy || !f.title.trim()}>{t('issue.create')} <kbd>{modKeyLabel} ↵</kbd></button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

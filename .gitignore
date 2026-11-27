@@ -8,3 +8,4 @@ data/
 .DS_Store
 backend/kanban
 *.tsbuildinfo
+backend/cmd/kanban/kanban

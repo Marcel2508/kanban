@@ -1,42 +1,42 @@
-# Benachrichtigungen in der App
+# In-app notifications
 
-Neben E-Mails gibt es eine **Glocke** in der Seitenleiste (auf dem Handy in der Kopfleiste). Der rote Zähler zeigt ungelesene Benachrichtigungen; derselbe Zähler steht im Browser-Tab, z. B. „(3) Kanban“.
+Besides emails there is a **bell** in the sidebar (in the header on mobile). The red counter shows unread notifications; the same counter appears in the browser tab, e.g. “(3) Kanban”.
 
-## Wann gibt es eine Benachrichtigung?
+## When is a notification sent?
 
-Dieselben Ereignisse wie bei E-Mails, an alle Beteiligten außer der Person, die die Änderung gemacht hat:
+The same events as for emails, to everyone involved except the person who made the change:
 
-| Ereignis | Wer wird benachrichtigt |
+| Event | Who is notified |
 |---|---|
-| Ticket wird dir zugewiesen | die neue zuständige Person |
-| Statuswechsel (Lane) | Beobachter des Tickets |
-| Neuer Kommentar | Beobachter des Tickets |
-| @Erwähnung in einem Kommentar | die erwähnte Person (statt „Kommentar“, damit nichts doppelt kommt) |
-| GitLab-Ereignisse (wenn die Integration aktiv ist) | Beobachter des Tickets |
+| Issue assigned to you | the new assignee |
+| Status change (lane) | watchers of the issue |
+| New comment | watchers of the issue |
+| @mention in a comment | the mentioned person (instead of “comment”, so nothing arrives twice) |
+| GitLab events (when the integration is enabled) | watchers of the issue |
 
-Beobachter sind Ersteller, Zuständige, Kommentierende und Erwähnte. Über das Augen-Symbol im Ticket kann man selbst beobachten oder aufhören.
+Watchers are the reporter, the assignee, commenters and mentioned people. The eye icon in the issue lets you start or stop watching yourself.
 
-In-App-Benachrichtigungen sind immer aktiv. Der Schalter „E-Mail-Benachrichtigungen“ im Profil betrifft nur E-Mails.
+In-app notifications are always on. The “Email notifications” switch in the profile only affects emails.
 
-## Bedienung
+## Usage
 
-- Klick auf die Glocke öffnet die Liste, gruppiert nach **Heute** und **Früher**.
-- Klick auf einen Eintrag öffnet das Ticket und markiert alle ungelesenen Einträge dieses Tickets als gelesen.
-- **Alle als gelesen markieren** und **Nur ungelesene** oben in der Liste.
-- `Esc` oder ein Klick daneben schließt die Liste.
-- Neue Benachrichtigungen erscheinen sofort (Live-Stream), auch in mehreren offenen Tabs.
+- Clicking the bell opens the list, grouped into **Today** and **Earlier**.
+- Clicking an entry opens the issue and marks all unread entries for that issue as read.
+- **Mark all as read** and **Unread only** at the top of the list.
+- `Esc` or a click outside closes the list.
+- New notifications appear immediately (live stream), also across several open tabs.
 
-## Datenschutz & Aufbewahrung
+## Privacy & retention
 
-- Man sieht nur eigene Benachrichtigungen. Verliert man den Zugriff auf ein Projekt, werden dessen Benachrichtigungen ausgeblendet; wird ein Ticket gelöscht, verschwinden sie.
-- Gelesene Benachrichtigungen werden nach 90 Tagen gelöscht, pro Person bleiben höchstens die neuesten 500.
+- You only see your own notifications. If you lose access to a project, its notifications are hidden; if an issue is deleted, they disappear.
+- Read notifications are deleted after 90 days, and at most the newest 500 are kept per person.
 
 ## API
 
-| Methode | Pfad | Beschreibung |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/api/notifications?limit=50&before=<id>&unread=1` | `{unread, items[], has_more}`; `items`: `id, kind, issue_key, issue_title, project_key, actor_id, actor_name, detail, read, created_at` (neueste zuerst, `limit` max. 100) |
-| POST | `/api/notifications/read` | `{"ids":[1,2]}` oder `{"all":true}`; antwortet mit `{unread}` |
-| GET | `/api/me/events` | Server-Sent Events des eigenen Benutzers: `{"type":"notification"}` bei jeder Änderung |
+| GET | `/api/notifications?limit=50&before=<id>&unread=1` | `{unread, items[], has_more}`; `items`: `id, kind, issue_key, issue_title, project_key, actor_id, actor_name, detail, read, created_at` (newest first, `limit` max. 100) |
+| POST | `/api/notifications/read` | `{"ids":[1,2]}` or `{"all":true}`; responds with `{unread}` |
+| GET | `/api/me/events` | Server-Sent Events for the current user: `{"type":"notification"}` on every change |
 
-`kind` ist `assigned`, `status`, `comment`, `mention` oder ein neuerer Typ wie `gitlab_mr`. Clients sollten unbekannte Typen allgemein anzeigen.
+`kind` is `assigned`, `status`, `comment`, `mention` or a newer type such as `gitlab_mr`. Clients should render unknown types generically.
