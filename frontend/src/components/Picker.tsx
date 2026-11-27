@@ -1,0 +1,186 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useT } from '../i18n'
+
+export interface PickerOption {
+  value: string
+  label: string
+  icon?: ReactNode
+  hint?: string
+  /** extra text matched by the search box */
+  keywords?: string
+  /** rendered muted (e.g. released versions) */
+  dim?: boolean
+}
+
+interface Props {
+  value: string
+  options: PickerOption[]
+  onChange: (value: string) => void
+  /** trigger content */
+  children: ReactNode
+  ariaLabel: string
+  disabled?: boolean
+  searchable?: boolean
+  width?: number
+  align?: 'left' | 'right'
+  className?: string
+  title?: string
+  searchPlaceholder?: string
+  /** dynamic entry derived from the search text, e.g. "Create version 'x'" */
+  extraOption?: (query: string) => PickerOption | null
+}
+
+/**
+ * Accessible dropdown picker rendered in a portal (so it is never clipped by
+ * scroll containers like the issue panel). Arrow keys, Enter, Esc, type-to-search.
+ */
+export function Picker({ value, options, onChange, children, ariaLabel, disabled, searchable, width = 248, align = 'left', className = '', title, searchPlaceholder, extraOption }: Props) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(0)
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    const list = s ? options.filter((o) => (o.label + ' ' + (o.hint ?? '') + ' ' + (o.keywords ?? '')).toLowerCase().includes(s)) : options
+    const extra = extraOption && q.trim() ? extraOption(q.trim()) : null
+    return extra ? [...list, extra] : list
+  }, [q, options, extraOption])
+
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect()
+    if (!r) return
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const w = Math.min(width, vw - 16)
+    let left = align === 'right' ? r.right - w : r.left
+    left = Math.max(8, Math.min(left, vw - w - 8))
+    const below = vh - r.bottom - 12
+    const above = r.top - 12
+    if (below >= 220 || below >= above) setPos({ left, top: r.bottom + 6, maxHeight: Math.min(360, below) })
+    else setPos({ left, bottom: vh - r.top + 6, maxHeight: Math.min(360, above) })
+  }
+
+  const openMenu = () => {
+    if (disabled) return
+    place()
+    setQ('')
+    setSel(Math.max(0, options.findIndex((o) => o.value === value)))
+    setOpen(true)
+  }
+  const close = (focusTrigger = true) => {
+    setOpen(false)
+    if (focusTrigger) btn.current?.focus()
+  }
+  const choose = (o: PickerOption) => {
+    close()
+    if (o.value !== value) onChange(o.value)
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return
+    if (searchable) search.current?.focus()
+    else menu.current?.focus()
+  }, [open, searchable])
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (menu.current?.contains(target) || btn.current?.contains(target)) return
+      close(false)
+    }
+    const onScroll = (e: Event) => {
+      if (menu.current?.contains(e.target as Node)) return
+      close(false)
+    }
+    const onResize = () => close(false)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [open])
+
+  useEffect(() => {
+    menu.current?.querySelector('.menu-item.sel')?.scrollIntoView({ block: 'nearest' })
+  }, [sel, open])
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, filtered.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (filtered[sel]) choose(filtered[sel]) }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
+    else if (e.key === 'Tab') close(false)
+  }
+
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={`picker-trigger ${open ? 'open' : ''} ${className}`}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        title={title ?? ariaLabel}
+        onClick={() => (open ? close() : openMenu())}
+        onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); openMenu() } }}
+      >
+        {children}
+      </button>
+      {open && pos && createPortal(
+        <div
+          ref={menu}
+          className="menu"
+          role="listbox"
+          tabIndex={-1}
+          aria-label={ariaLabel}
+          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxHeight }}
+          onKeyDown={onKey}
+        >
+          {searchable && (
+            <input
+              ref={search}
+              className="menu-search"
+              placeholder={searchPlaceholder ?? t('app.search')}
+              value={q}
+              onChange={(e) => { setQ(e.target.value); setSel(0) }}
+            />
+          )}
+          <div className="menu-items">
+            {filtered.length === 0 && <div className="menu-empty">{t('app.noResults')}</div>}
+            {filtered.map((o, i) => (
+              <button
+                key={o.value}
+                type="button"
+                role="option"
+                aria-selected={o.value === value}
+                className={`menu-item ${i === sel ? 'sel' : ''} ${o.value === value ? 'current' : ''} ${o.dim ? 'dim' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onClick={() => choose(o)}
+              >
+                {o.icon && <span className="menu-icon">{o.icon}</span>}
+                <span className="menu-label">{o.label}</span>
+                {o.hint && <span className="menu-hint">{o.hint}</span>}
+                {o.value === value && (
+                  <svg className="menu-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}

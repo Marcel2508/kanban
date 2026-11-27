@@ -1,0 +1,36 @@
+services:
+  kanban:
+    build: .
+    image: kanban:latest
+    container_name: kanban
+    restart: unless-stopped
+    # Hardening: no privilege escalation, no Linux capabilities, read-only root filesystem.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - kanban-data:/data          # SQLite DB + attachments
+    environment:
+      APP_NAME: ${APP_NAME:-Kanban}
+      APP_URL: ${APP_URL:-http://localhost:8080}   # public URL, used for links in emails
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}        # auto = true when APP_URL is https
+      TRUST_PROXY: ${TRUST_PROXY:-false}           # true behind a reverse proxy (use X-Forwarded-For for login rate limit)
+      SETUP_TOKEN: ${SETUP_TOKEN:-}                # recommended: required to claim a fresh instance on the setup page
+      TZ: ${TZ:-Europe/Berlin}
+      # E-Mail notifications (leave SMTP_HOST empty to disable)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}    # starttls | tls | none
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}                    # e.g. "Kanban <kanban@example.com>"
+
+volumes:
+  kanban-data:

@@ -1,0 +1,7 @@
+**/node_modules
+frontend/dist
+backend/web/dist
+bin
+data
+.env
+.git

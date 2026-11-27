@@ -1,0 +1,10 @@
+node_modules/
+frontend/dist/
+backend/web/dist/*
+!backend/web/dist/.gitkeep
+bin/
+data/
+.env
+.DS_Store
+backend/kanban
+*.tsbuildinfo
