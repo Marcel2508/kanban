@@ -8,8 +8,8 @@
 #                   git tag v1.2.3  → :<short-sha> and :v1.2.3
 #                   merge requests → build only (no push)
 #
-# build:image uses Docker-in-Docker, so the runner needs `privileged = true`
-# (standard for GitLab Docker runners that build images).
+# build:image uses Docker-in-Docker (without TLS, so no runner volume setup is needed);
+# the runner needs `privileged = true` (standard for GitLab Docker runners that build images).
 
 stages:
   - test
@@ -61,11 +61,12 @@ build:image:
   services:
     - name: docker:27-dind
       alias: docker
+      command: ["--tls=false"]
   variables:
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_HOST: tcp://docker:2376
-    DOCKER_TLS_VERIFY: "1"
-    DOCKER_CERT_PATH: "/certs/client"
+    # Plain TCP between job and dind service (private job network). TLS would need the
+    # runner to share /certs/client (config.toml: volumes = ["/certs/client"]).
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: tcp://docker:2375
     IMAGE: $CI_REGISTRY_IMAGE
   needs: [test:backend, test:frontend]
   script:
