@@ -1,0 +1,134 @@
+package mcp
+
+// Name → ID resolution. Agents address lanes, users, sprints and versions by name;
+// these helpers translate them using the project bundle (GET /api/projects/{key}).
+
+import (
+	"errors"
+	"fmt"
+	"kanban/internal/domain"
+	"strconv"
+	"strings"
+)
+
+// projectBundle is the JSON of GET /api/projects/{key}.
+type projectBundle struct {
+	Project  domain.Project    `json:"project"`
+	Lanes    []domain.Lane     `json:"lanes"`
+	Members  []domain.Member   `json:"members"`
+	Sprints  []*domain.Sprint  `json:"sprints"`
+	Versions []*domain.Version `json:"versions"`
+}
+
+func projectOfIssue(issueKey string) string {
+	if i := strings.LastIndex(issueKey, "-"); i > 0 {
+		return strings.ToUpper(issueKey[:i])
+	}
+	return ""
+}
+
+func (b *projectBundle) lane(name string) (*domain.Lane, error) {
+	for i := range b.Lanes {
+		if strings.EqualFold(b.Lanes[i].Name, name) || strconv.FormatInt(b.Lanes[i].ID, 10) == name {
+			return &b.Lanes[i], nil
+		}
+	}
+	names := make([]string, len(b.Lanes))
+	for i, l := range b.Lanes {
+		names[i] = l.Name
+	}
+	return nil, fmt.Errorf("unknown status %q; valid: %s", name, strings.Join(names, ", "))
+}
+
+func (b *projectBundle) laneByID(id int64) *domain.Lane {
+	for i := range b.Lanes {
+		if b.Lanes[i].ID == id {
+			return &b.Lanes[i]
+		}
+	}
+	return nil
+}
+
+func (b *projectBundle) member(ref string, me *domain.User) (*domain.Member, error) {
+	ref = strings.TrimPrefix(strings.TrimSpace(ref), "@")
+	if strings.EqualFold(ref, "me") {
+		ref = me.Username
+	}
+	for i := range b.Members {
+		m := &b.Members[i]
+		if strings.EqualFold(m.Username, ref) || strings.EqualFold(m.Email, ref) || strconv.FormatInt(m.UserID, 10) == ref {
+			return m, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown user %q in project %s (use a username from get_project)", ref, b.Project.Key)
+}
+
+func (b *projectBundle) username(id *int64) *string {
+	if id == nil {
+		return nil
+	}
+	for _, m := range b.Members {
+		if m.UserID == *id {
+			s := m.Username
+			return &s
+		}
+	}
+	s := "user#" + strconv.FormatInt(*id, 10)
+	return &s
+}
+
+func (b *projectBundle) sprint(ref string) (*domain.Sprint, error) {
+	ref = strings.TrimSpace(ref)
+	for _, s := range b.Sprints {
+		if strings.EqualFold(ref, "active") && s.State == "active" {
+			return s, nil
+		}
+		if strings.EqualFold(s.Name, ref) || strconv.FormatInt(s.ID, 10) == ref {
+			return s, nil
+		}
+	}
+	if strings.EqualFold(ref, "active") {
+		return nil, errors.New("project has no active sprint")
+	}
+	return nil, fmt.Errorf("unknown sprint %q", ref)
+}
+
+func (b *projectBundle) version(ref string) (*domain.Version, error) {
+	ref = strings.TrimSpace(ref)
+	for _, v := range b.Versions {
+		if strings.EqualFold(v.Name, ref) || strconv.FormatInt(v.ID, 10) == ref {
+			return v, nil
+		}
+	}
+	names := make([]string, len(b.Versions))
+	for i, v := range b.Versions {
+		names[i] = v.Name
+	}
+	return nil, fmt.Errorf("unknown version %q; existing: %s (create it with create_version)", ref, strings.Join(names, ", "))
+}
+
+func (b *projectBundle) versionName(id *int64) *string {
+	if id == nil {
+		return nil
+	}
+	for _, v := range b.Versions {
+		if v.ID == *id {
+			n := v.Name
+			return &n
+		}
+	}
+	return nil
+}
+
+func (b *projectBundle) sprintName(id *int64) *string {
+	if id == nil {
+		return nil
+	}
+	for _, s := range b.Sprints {
+		if s.ID == *id {
+			n := s.Name
+			return &n
+		}
+	}
+	return nil
+}

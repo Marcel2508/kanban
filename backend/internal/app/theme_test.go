@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"kanban/internal/settings"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ func pngBytes(t *testing.T, w, h int) []byte {
 func TestThemeDefaultsAndPublicRead(t *testing.T) {
 	f := newFixture(t)
 	anon := f.client()
-	var th Theme
+	var th settings.Theme
 	anon.must("GET", "/api/theme", nil, 200, &th)
 	if th.AppName != "Kanban" || th.Accent != "" || th.LogoURL != nil || th.DefaultAppName != "Kanban" {
 		t.Fatalf("unexpected default theme: %+v", th)
@@ -48,7 +49,7 @@ func TestThemeUpdateAuthzAndValidation(t *testing.T) {
 		t.Errorf("anonymous PUT theme = %d, want 401", st)
 	}
 
-	var th Theme
+	var th settings.Theme
 	f.admin.must("PUT", "/api/admin/theme", body, 200, &th)
 	if th.AppName != "Acme Board" || th.Accent != "#0f766e" {
 		t.Fatalf("theme not stored/normalised: %+v", th)
@@ -73,7 +74,7 @@ func TestThemeUpdateAuthzAndValidation(t *testing.T) {
 
 	// control characters stripped, length capped
 	f.admin.must("PUT", "/api/admin/theme", map[string]any{"app_name": "Evil\r\nHeader" + strings.Repeat("x", 100)}, 200, &th)
-	if strings.ContainsAny(th.AppName, "\r\n") || len([]rune(th.AppName)) > maxAppNameRunes {
+	if strings.ContainsAny(th.AppName, "\r\n") || len([]rune(th.AppName)) > settings.MaxAppNameRunes {
 		t.Fatalf("app name not cleaned: %q", th.AppName)
 	}
 	if th.Version == v1 {
@@ -113,11 +114,11 @@ func TestThemeLogoUpload(t *testing.T) {
 	}
 
 	// size limit (1 MB) and dimension limit
-	big := append(pngBytes(t, 8, 8), bytes.Repeat([]byte{0}, maxLogoBytes)...)
+	big := append(pngBytes(t, 8, 8), bytes.Repeat([]byte{0}, settings.MaxLogoBytes)...)
 	if st, _ := f.admin.upload("/api/admin/theme/logo", map[string][]byte{"big.png": big}); st != 413 {
 		t.Errorf("oversized logo = %d, want 413", st)
 	}
-	if st, data := f.admin.upload("/api/admin/theme/logo", map[string][]byte{"huge.png": pngBytes(t, maxLogoDimension+1, 1)}); st != 400 || errCode(data) != "invalid_image" {
+	if st, data := f.admin.upload("/api/admin/theme/logo", map[string][]byte{"huge.png": pngBytes(t, settings.MaxLogoDimension+1, 1)}); st != 400 || errCode(data) != "invalid_image" {
 		t.Errorf("too wide logo = %d %s", st, data)
 	}
 
@@ -126,7 +127,7 @@ func TestThemeLogoUpload(t *testing.T) {
 	if st != 200 {
 		t.Fatalf("upload: %d %s", st, data)
 	}
-	var th Theme
+	var th settings.Theme
 	mustJSON(t, data, &th)
 	if th.LogoURL == nil || !strings.Contains(*th.LogoURL, "v="+th.Version) {
 		t.Fatalf("logo_url missing/unversioned: %+v", th)

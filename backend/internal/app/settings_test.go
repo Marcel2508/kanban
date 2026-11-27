@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"kanban/internal/mail"
 	secretbox "kanban/internal/secrets"
+	"kanban/internal/settings"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -66,7 +67,7 @@ func TestSettingsGeneralValidationAndUploadLimit(t *testing.T) {
 		t.Errorf("/api/me max_upload_mb = %d", me.MaxUploadMB)
 	}
 	// The public URL feeds links, cookie Secure and HSTS immediately.
-	if got := f.app.appURL(); got != "https://board.example.com" {
+	if got := f.app.settings.AppURL(); got != "https://board.example.com" {
 		t.Errorf("appURL = %s", got)
 	}
 	res := f.admin.raw("GET", "/api/me", nil, "")
@@ -74,7 +75,7 @@ func TestSettingsGeneralValidationAndUploadLimit(t *testing.T) {
 	if res.Header.Get("Strict-Transport-Security") == "" {
 		t.Error("no HSTS after switching to an https public URL")
 	}
-	if !f.app.cookieSecure() {
+	if !f.app.settings.CookieSecure() {
 		t.Error("cookies not Secure with https public URL")
 	}
 }
@@ -93,24 +94,24 @@ func TestSettingsSecretsEncryptedAndNeverReturned(t *testing.T) {
 		t.Fatal("password returned by the API")
 	}
 	var stored string
-	if err := f.app.db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, keySMTPPassword).Scan(&stored); err != nil {
+	if err := f.app.db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, "email.smtp_password").Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if !secretbox.IsEncrypted(stored) || strings.Contains(stored, pw) {
 		t.Fatalf("password not encrypted at rest: %q", stored)
 	}
-	st, err := os.Stat(f.app.secretKeyPath())
+	st, err := os.Stat(f.app.settings.SecretKeyPath())
 	if err != nil {
 		t.Fatalf("secret.key: %v", err)
 	}
 	if st.Mode().Perm() != 0o600 {
 		t.Errorf("secret.key mode %v", st.Mode().Perm())
 	}
-	if f.app.smtpSettings().Password != pw {
+	if f.app.settings.SMTP().Password != pw {
 		t.Error("decrypted password differs")
 	}
 	// A ciphertext is bound to its setting name.
-	if _, err := f.app.decryptSecret(keySSOClientSecret, stored); err == nil {
+	if _, err := f.app.settings.DecryptSecret("sso.client_secret", stored); err == nil {
 		t.Error("ciphertext accepted for another setting")
 	}
 
@@ -118,12 +119,12 @@ func TestSettingsSecretsEncryptedAndNeverReturned(t *testing.T) {
 	delete(body, "password")
 	body["host"] = "smtp2.example.com"
 	f.admin.must("PUT", "/api/admin/settings/email", body, 200, &got)
-	if f.app.smtpSettings().Password != pw || got["password_set"] != true {
+	if f.app.settings.SMTP().Password != pw || got["password_set"] != true {
 		t.Error("password lost on save without password")
 	}
 	body["password_remove"] = true
 	f.admin.must("PUT", "/api/admin/settings/email", body, 200, &got)
-	if f.app.smtpSettings().Password != "" || got["password_set"] != false {
+	if f.app.settings.SMTP().Password != "" || got["password_set"] != false {
 		t.Error("password not removed")
 	}
 
@@ -150,7 +151,7 @@ func TestSettingsSecretsEncryptedAndNeverReturned(t *testing.T) {
 }
 
 func TestSettingsPrecedenceEnvThenDB(t *testing.T) {
-	f := newFixture(t, func(c *Config) {
+	f := newFixture(t, func(c *settings.Config) {
 		c.SMTPHost = "env-smtp.example.com"
 		c.SMTPFrom = "env@example.com"
 		c.SMTPPassword = "env-password"
@@ -163,17 +164,17 @@ func TestSettingsPrecedenceEnvThenDB(t *testing.T) {
 	}
 	var g map[string]any
 	f.admin.must("GET", "/api/admin/settings/general", nil, 200, &g)
-	if g["app_url_source"] != "env" || g["max_upload_source"] != "default" || g["max_upload_mb"] != float64(defaultMaxUploadMB) {
+	if g["app_url_source"] != "env" || g["max_upload_source"] != "default" || g["max_upload_mb"] != float64(settings.DefaultMaxUploadMB) {
 		t.Fatalf("general sources: %v", g)
 	}
 	// First save takes over the env password; afterwards env is ignored for the whole section.
 	f.admin.must("PUT", "/api/admin/settings/email", map[string]any{"host": "db-smtp.example.com", "from": "db@example.com", "user": ""}, 200, &e)
-	s := f.app.smtpSettings()
+	s := f.app.settings.SMTP()
 	if e["source"] != "settings" || s.Host != "db-smtp.example.com" || s.Password != "env-password" {
 		t.Fatalf("after first save: %v / %+v", e, s)
 	}
-	f.app.cfg.SMTPHost = "changed-env.example.com"
-	if f.app.smtpSettings().Host != "db-smtp.example.com" {
+	f.app.settings.UpdateConfig(func(c *settings.Config) { c.SMTPHost = "changed-env.example.com" })
+	if f.app.settings.SMTP().Host != "db-smtp.example.com" {
 		t.Error("env overrides saved section")
 	}
 	// Clearing the host in the admin menu really disables mail (no env fallback).
@@ -285,7 +286,7 @@ func TestSettingsTrustProxy(t *testing.T) {
 	req := httptest.NewRequest("GET", "/", nil)
 	req.RemoteAddr = "192.0.2.10:5555"
 	req.Header.Set("X-Forwarded-For", "203.0.113.7")
-	if got := f.app.clientIP(req); got != "192.0.2.10" {
+	if got := f.app.settings.ClientIP(req); got != "192.0.2.10" {
 		t.Fatalf("X-Forwarded-For trusted by default: %s", got)
 	}
 	var s map[string]any
@@ -293,37 +294,37 @@ func TestSettingsTrustProxy(t *testing.T) {
 	if s["trust_proxy"] != true || s["trust_proxy_source"] != "settings" {
 		t.Fatalf("security after save: %v", s)
 	}
-	if got := f.app.clientIP(req); got != "203.0.113.7" {
+	if got := f.app.settings.ClientIP(req); got != "203.0.113.7" {
 		t.Fatalf("proxy header ignored after enabling: %s", got)
 	}
 	f.admin.must("PUT", "/api/admin/settings/security", map[string]any{"trust_proxy": false}, 200, nil)
-	if got := f.app.clientIP(req); got != "192.0.2.10" {
+	if got := f.app.settings.ClientIP(req); got != "192.0.2.10" {
 		t.Fatalf("proxy header still trusted: %s", got)
 	}
 }
 
 func TestSetupStoresAppURL(t *testing.T) {
-	e := newEnv(t, func(c *Config) { c.AppURL = "" })
+	e := newEnv(t, func(c *settings.Config) { c.AppURL = "" })
 	e.client().must("POST", "/api/setup", map[string]any{
 		"email": "a@example.com", "username": "admin", "name": "A", "password": testPassword, "app_url": "https://Kanban.Example.org/",
 	}, 201, nil)
-	if got := e.app.appURL(); got != "https://kanban.example.org" {
+	if got := e.app.settings.AppURL(); got != "https://kanban.example.org" {
 		t.Fatalf("appURL after setup = %s", got)
 	}
 
 	// An invalid origin is ignored; an env-configured URL is never overwritten.
-	e2 := newEnv(t, func(c *Config) { c.AppURL = "" })
+	e2 := newEnv(t, func(c *settings.Config) { c.AppURL = "" })
 	e2.client().must("POST", "/api/setup", map[string]any{
 		"email": "a@example.com", "username": "admin", "name": "A", "password": testPassword, "app_url": "javascript:alert(1)",
 	}, 201, nil)
-	if e2.app.settingGet(keyAppURL) != "" {
+	if e2.app.settings.Get(settings.KeyAppURL) != "" {
 		t.Error("invalid app_url stored")
 	}
 	e3 := newEnv(t)
 	e3.client().must("POST", "/api/setup", map[string]any{
 		"email": "a@example.com", "username": "admin", "name": "A", "password": testPassword, "app_url": "https://other.example.org",
 	}, 201, nil)
-	if got := e3.app.appURL(); got != "http://kanban.test" {
+	if got := e3.app.settings.AppURL(); got != "http://kanban.test" {
 		t.Errorf("env APP_URL overwritten by setup: %s", got)
 	}
 }

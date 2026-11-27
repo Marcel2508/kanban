@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"kanban/internal/domain"
 	"kanban/internal/mcp"
 	"net/http"
 	"sort"
@@ -438,13 +439,13 @@ func TestMCPSprintTools(t *testing.T) {
 	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"use_sprints": true}, 200, nil)
 	m := f.mcpFor(f.member)
 
-	var cs struct{ Created Sprint }
+	var cs struct{ Created domain.Sprint }
 	m.ok("create_sprint", map[string]any{"project_key": "WEB", "name": "Alpha", "goal": "ship"}, &cs)
 	m.ok("create_sprint", map[string]any{"project_key": "WEB", "name": "Beta"}, nil)
 	m.fails("start_sprint", map[string]any{"project_key": "WEB", "sprint": "Gamma"}, "unknown sprint")
 	m.fails("complete_sprint", map[string]any{"project_key": "WEB"}, "no active sprint")
 
-	var st struct{ Started Sprint }
+	var st struct{ Started domain.Sprint }
 	m.ok("start_sprint", map[string]any{"project_key": "WEB", "sprint": "alpha", "end_date": "2030-12-31"}, &st)
 	if st.Started.State != "active" || st.Started.EndDate == nil || *st.Started.EndDate != "2030-12-31" {
 		t.Fatalf("started = %+v", st.Started)

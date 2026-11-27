@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"kanban/internal/auth"
+	"kanban/internal/domain"
+	"kanban/internal/gitlab"
+	"kanban/internal/tokenutil"
 	"net/http"
 	"strings"
 	"testing"
@@ -64,16 +68,16 @@ func setupGitLab(t *testing.T, f *fixture) string {
 	return sec.Secret
 }
 
-func refsOf(t *testing.T, c *client, key string) []IssueRef {
+func refsOf(t *testing.T, c *client, key string) []gitlab.IssueRef {
 	t.Helper()
-	var refs []IssueRef
+	var refs []gitlab.IssueRef
 	c.must("GET", "/api/issues/"+key+"/refs", nil, 200, &refs)
 	return refs
 }
 
 func TestGitLabSettingsAuthz(t *testing.T) {
 	f := newFixture(t)
-	var s GitLabSettings
+	var s gitlab.Settings
 	f.viewer.must("GET", "/api/projects/WEB/gitlab", nil, 200, &s)
 	if s.Enabled || s.SecretSet || s.Configured || !s.LinkCommits {
 		t.Fatalf("defaults: %+v", s)
@@ -97,7 +101,7 @@ func TestGitLabSettingsAuthz(t *testing.T) {
 	}
 
 	// lane of another project is rejected
-	var other Project
+	var other domain.Project
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, &other)
 	var opd projectData
 	f.admin.must("GET", "/api/projects/OPS", nil, 200, &opd)
@@ -130,8 +134,8 @@ func TestGitLabSettingsAuthz(t *testing.T) {
 func TestGitLabSecretRotation(t *testing.T) {
 	f := newFixture(t)
 	var res struct {
-		Secret   string         `json:"secret"`
-		Settings GitLabSettings `json:"settings"`
+		Secret   string          `json:"secret"`
+		Settings gitlab.Settings `json:"settings"`
 	}
 	f.owner.must("POST", "/api/projects/WEB/gitlab/secret", nil, 200, &res)
 	if !strings.HasPrefix(res.Secret, "glwh_") || len(res.Secret) < 40 || !res.Settings.SecretSet || !strings.HasPrefix(res.Secret, res.Settings.SecretPrefix) {
@@ -139,7 +143,7 @@ func TestGitLabSecretRotation(t *testing.T) {
 	}
 	var stored string
 	f.app.db.QueryRow(`SELECT secret_hash FROM project_gitlab WHERE project_id = ?`, f.pid).Scan(&stored)
-	if stored == res.Secret || stored != hashToken(res.Secret) {
+	if stored == res.Secret || stored != tokenutil.Hash(res.Secret) {
 		t.Fatal("secret must be stored hashed")
 	}
 	// GET never returns the secret
@@ -203,7 +207,7 @@ func TestGitLabWebhookAuth(t *testing.T) {
 		t.Fatalf("other event: %d %s", st, data)
 	}
 	// body limit
-	big := append([]byte(`{"commits":[],"pad":"`), bytes.Repeat([]byte("a"), gitlabMaxBody+10)...)
+	big := append([]byte(`{"commits":[],"pad":"`), bytes.Repeat([]byte("a"), gitlab.MaxBody+10)...)
 	big = append(big, []byte(`"}`)...)
 	if st, _ := glHook(t, f.tenv, "WEB", sec.Secret, "Push Hook", big); st != 413 {
 		t.Fatalf("oversized body: %d", st)
@@ -217,7 +221,7 @@ func TestGitLabWebhookAuth(t *testing.T) {
 func TestGitLabWebhookRateLimit(t *testing.T) {
 	f := newFixture(t)
 	last := 0
-	for i := 0; i < loginMaxFails+2; i++ {
+	for i := 0; i < auth.LoginMaxFails+2; i++ {
 		last, _ = glHook(t, f.tenv, "WEB", "glwh_wrong", "Push Hook", map[string]any{})
 	}
 	if last != 429 {
@@ -322,7 +326,7 @@ func TestGitLabPushCommits(t *testing.T) {
 
 	// a second project with the same issue number must stay untouched
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
-	var ops IssueSummary
+	var ops domain.IssueSummary
 	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "Ops issue"}, 201, &ops)
 
 	push := map[string]any{
@@ -345,7 +349,7 @@ func TestGitLabPushCommits(t *testing.T) {
 	if len(refs) != 2 {
 		t.Fatalf("expected 2 commit refs, got %+v", refs)
 	}
-	byID := map[string]IssueRef{}
+	byID := map[string]gitlab.IssueRef{}
 	for _, r := range refs {
 		if r.Kind != "commit" {
 			t.Fatalf("kind %q", r.Kind)
@@ -391,33 +395,5 @@ func TestGitLabPushCommits(t *testing.T) {
 	f.app.db.QueryRow(`SELECT COUNT(*) FROM issue_refs WHERE issue_id = ?`, is.ID).Scan(&n)
 	if n != 0 {
 		t.Fatal("refs survive issue deletion")
-	}
-}
-
-func TestGitLabKeyMatching(t *testing.T) {
-	re := gitlabKeyRe("WEB")
-	cases := map[string][]int64{
-		"WEB-1 and web-2":        {1, 2},
-		"feature/web-12-login":   {12},
-		"XWEB-3 YWEB-4":          nil,
-		"WEB-5x WEB-6":           {5, 6},
-		"(WEB-7)":                {7},
-		"WEB-":                   nil,
-		"WEB-8, WEB-8 again":     {8},
-		"fix_WEB-9":              {9},
-		"WEB-10WEB-11 WEBWEB-12": {10},
-		"WEB-1234567890":         nil,
-	}
-	for in, want := range cases {
-		got := gitlabIssueNumbers(re, in)
-		if len(got) != len(want) {
-			t.Errorf("%q: got %v want %v", in, got, want)
-			continue
-		}
-		for i := range got {
-			if got[i] != want[i] {
-				t.Errorf("%q: got %v want %v", in, got, want)
-			}
-		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"kanban/internal/domain"
 	"log"
 	"net/http"
 	"strconv"
@@ -20,6 +21,7 @@ type Error struct {
 	Msg    string
 }
 
+// Error implements error.
 func (e *Error) Error() string { return e.Code + ": " + e.Msg }
 
 // NewError returns an API error with the given HTTP status, code and message.
@@ -76,4 +78,23 @@ func PathInt(r *http.Request, name string) (int64, error) {
 		return 0, ErrNotFound
 	}
 	return v, nil
+}
+
+// Handler is an authenticated API handler: it receives the current user and returns an
+// error that the router renders with WriteError.
+type Handler func(w http.ResponseWriter, r *http.Request, u *domain.User) error
+
+// PublicHandler is an API handler that needs no login.
+type PublicHandler func(w http.ResponseWriter, r *http.Request) error
+
+// NullableInt decodes a JSON integer or null from a raw field (nil for null).
+func NullableInt(v json.RawMessage) (*int64, error) {
+	if string(v) == "null" {
+		return nil, nil
+	}
+	var n int64
+	if err := json.Unmarshal(v, &n); err != nil {
+		return nil, BadRequest("expected integer or null")
+	}
+	return &n, nil
 }

@@ -1,8 +1,9 @@
 package app
 
 import (
-	"fmt"
 	"io/fs"
+	"kanban/internal/auth"
+	"kanban/internal/domain"
 	"kanban/internal/httpx"
 	"kanban/internal/mcp"
 	"kanban/web"
@@ -10,72 +11,41 @@ import (
 	"net/http"
 	"path"
 	"strings"
-	"unicode/utf8"
 )
 
-// Short names for the shared HTTP helpers (see internal/httpx).
-type apiError = httpx.Error
-
-var (
-	errStatus    = httpx.NewError
-	errNotFound  = httpx.ErrNotFound
-	errForbidden = httpx.ErrForbidden
-	badRequest   = httpx.BadRequest
-	writeJSON    = httpx.WriteJSON
-	writeErr     = httpx.WriteError
-	decode       = httpx.Decode
-	pathInt      = httpx.PathInt
-)
-
-// Size limits for free-text fields (runes).
-const (
-	maxDescription = 100_000
-	maxComment     = 50_000
-	maxShortText   = 120 // names of projects, lanes, sprints
-	maxMediumText  = 5_000
-)
-
-// tooLong returns a 400 when s exceeds max runes.
-func tooLong(s string, max int, field string) error {
-	if utf8.RuneCountInString(s) > max {
-		return errStatus(400, "too_long", fmt.Sprintf("%s is too long (max %d characters)", field, max))
-	}
-	return nil
-}
-
-// handler returns an error; the wrapper renders it.
-type handlerFn func(w http.ResponseWriter, r *http.Request, u *User) error
-
-func (a *App) authed(h handlerFn) http.HandlerFunc {
+// authed requires a logged-in user (session cookie or Bearer token).
+func (a *App) authed(h httpx.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		u, err := a.currentUser(r)
+		u, err := a.auth.CurrentUser(r)
 		if err != nil {
-			writeErr(w, err)
+			httpx.WriteError(w, err)
 			return
 		}
 		if u == nil {
-			writeErr(w, errStatus(401, "unauthorized", "login required"))
+			httpx.WriteError(w, httpx.NewError(401, "unauthorized", "login required"))
 			return
 		}
 		if err := h(w, r, u); err != nil {
-			writeErr(w, err)
+			httpx.WriteError(w, err)
 		}
 	}
 }
 
-func (a *App) admin(h handlerFn) http.HandlerFunc {
-	return a.authed(func(w http.ResponseWriter, r *http.Request, u *User) error {
+// admin requires a logged-in global admin.
+func (a *App) admin(h httpx.Handler) http.HandlerFunc {
+	return a.authed(func(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 		if !u.IsAdmin {
-			return errForbidden
+			return httpx.ErrForbidden
 		}
 		return h(w, r, u)
 	})
 }
 
-func (a *App) public(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
+// public serves a handler without authentication (it authenticates itself, if at all).
+func public(h httpx.PublicHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := h(w, r); err != nil {
-			writeErr(w, err)
+			httpx.WriteError(w, err)
 		}
 	}
 }
@@ -86,12 +56,12 @@ func csrfGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Bearer-token requests carry no ambient credentials, so CSRF does not apply.
 		// Webhooks authenticate with their own shared secret and carry no cookies.
-		if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/webhooks/") && bearerToken(r) == "" {
+		if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/webhooks/") && auth.BearerToken(r) == "" {
 			switch r.Method {
 			case http.MethodGet, http.MethodHead, http.MethodOptions:
 			default:
 				if r.Header.Get("X-Requested-With") == "" {
-					writeErr(w, errStatus(403, "csrf", "missing X-Requested-With header"))
+					httpx.WriteError(w, httpx.NewError(403, "csrf", "missing X-Requested-With header"))
 					return
 				}
 			}
@@ -107,11 +77,9 @@ const appCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-
 	"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self'; " +
 	"object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
-func securityHeaders(next http.Handler) http.Handler {
-	return securityHeadersWith(func() bool { return false }, next)
-}
-
-func securityHeadersWith(hsts func() bool, next http.Handler) http.Handler {
+// securityHeaders sets the browser hardening headers; hsts reports whether to send HSTS
+// (the public address is https).
+func securityHeaders(hsts func() bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -134,11 +102,13 @@ type routeRecorder struct {
 	patterns []string
 }
 
+// HandleFunc registers h for pattern and records the pattern.
 func (r *routeRecorder) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
 	r.patterns = append(r.patterns, pattern)
 	r.mux.HandleFunc(pattern, h)
 }
 
+// Handle registers h for pattern and records the pattern.
 func (r *routeRecorder) Handle(pattern string, h http.Handler) {
 	r.patterns = append(r.patterns, pattern)
 	r.mux.Handle(pattern, h)
@@ -155,112 +125,112 @@ func (a *App) routes() http.Handler {
 	defer func() { a.routePatterns = m.patterns }()
 
 	// setup & auth
-	m.HandleFunc("GET /api/setup", a.public(a.getSetup))
-	m.HandleFunc("GET /api/theme", a.public(a.getTheme))
-	m.HandleFunc("GET /api/theme/logo", a.public(a.serveLogo))
-	m.HandleFunc("POST /api/setup", a.public(a.postSetup))
-	m.HandleFunc("POST /api/auth/login", a.public(a.login))
-	m.HandleFunc("POST /api/auth/logout", a.public(a.logout))
-	m.HandleFunc("GET /api/me", a.authed(a.getMe))
-	m.HandleFunc("PATCH /api/me", a.authed(a.patchMe))
-	m.HandleFunc("POST /api/me/password", a.authed(a.changePassword))
+	m.HandleFunc("GET /api/setup", public(a.auth.GetSetup))
+	m.HandleFunc("GET /api/theme", public(a.settings.GetTheme))
+	m.HandleFunc("GET /api/theme/logo", public(a.settings.ServeLogo))
+	m.HandleFunc("POST /api/setup", public(a.auth.PostSetup))
+	m.HandleFunc("POST /api/auth/login", public(a.auth.Login))
+	m.HandleFunc("POST /api/auth/logout", public(a.auth.Logout))
+	m.HandleFunc("GET /api/me", a.authed(a.auth.GetMe))
+	m.HandleFunc("PATCH /api/me", a.authed(a.auth.PatchMe))
+	m.HandleFunc("POST /api/me/password", a.authed(a.auth.ChangePassword))
 
 	// users
-	m.HandleFunc("GET /api/users", a.authed(a.listUsers))
-	m.HandleFunc("POST /api/users", a.admin(a.createUser))
-	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.updateUser))
-	m.HandleFunc("GET /api/users/{id}/projects", a.admin(a.userProjects))
+	m.HandleFunc("GET /api/users", a.authed(a.auth.ListUsers))
+	m.HandleFunc("POST /api/users", a.admin(a.auth.CreateUser))
+	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.auth.UpdateUser))
+	m.HandleFunc("GET /api/users/{id}/projects", a.admin(a.auth.UserProjects))
 
 	// admin
-	m.HandleFunc("GET /api/admin/smtp", a.admin(a.smtpStatus))
-	m.HandleFunc("POST /api/admin/test-email", a.admin(a.testEmail))
-	m.HandleFunc("PUT /api/admin/theme", a.admin(a.updateTheme))
-	m.HandleFunc("POST /api/admin/theme/logo", a.admin(a.uploadLogo))
-	m.HandleFunc("DELETE /api/admin/theme/logo", a.admin(a.deleteLogo))
-	m.HandleFunc("GET /api/admin/settings/general", a.admin(a.getGeneralSettings))
-	m.HandleFunc("PUT /api/admin/settings/general", a.admin(a.putGeneralSettings))
-	m.HandleFunc("GET /api/admin/settings/email", a.admin(a.getEmailSettings))
-	m.HandleFunc("PUT /api/admin/settings/email", a.admin(a.putEmailSettings))
-	m.HandleFunc("GET /api/admin/settings/sso", a.admin(a.getSSOSettings))
-	m.HandleFunc("PUT /api/admin/settings/sso", a.admin(a.putSSOSettings))
-	m.HandleFunc("POST /api/admin/settings/sso/test", a.admin(a.testSSO))
-	m.HandleFunc("GET /api/admin/settings/security", a.admin(a.getSecuritySettings))
-	m.HandleFunc("PUT /api/admin/settings/security", a.admin(a.putSecuritySettings))
+	m.HandleFunc("GET /api/admin/smtp", a.admin(a.notify.SMTPStatus))
+	m.HandleFunc("POST /api/admin/test-email", a.admin(a.notify.TestEmail))
+	m.HandleFunc("PUT /api/admin/theme", a.admin(a.settings.UpdateTheme))
+	m.HandleFunc("POST /api/admin/theme/logo", a.admin(a.settings.UploadLogo))
+	m.HandleFunc("DELETE /api/admin/theme/logo", a.admin(a.settings.DeleteLogo))
+	m.HandleFunc("GET /api/admin/settings/general", a.admin(a.settings.GetGeneral))
+	m.HandleFunc("PUT /api/admin/settings/general", a.admin(a.settings.PutGeneral))
+	m.HandleFunc("GET /api/admin/settings/email", a.admin(a.settings.GetEmail))
+	m.HandleFunc("PUT /api/admin/settings/email", a.admin(a.settings.PutEmail))
+	m.HandleFunc("GET /api/admin/settings/sso", a.admin(a.settings.GetSSO))
+	m.HandleFunc("PUT /api/admin/settings/sso", a.admin(a.settings.PutSSO))
+	m.HandleFunc("POST /api/admin/settings/sso/test", a.admin(a.settings.TestSSO))
+	m.HandleFunc("GET /api/admin/settings/security", a.admin(a.settings.GetSecurity))
+	m.HandleFunc("PUT /api/admin/settings/security", a.admin(a.settings.PutSecurity))
 
 	// projects
-	m.HandleFunc("GET /api/projects", a.authed(a.listProjects))
-	m.HandleFunc("POST /api/projects", a.admin(a.createProject))
-	m.HandleFunc("GET /api/projects/{key}", a.authed(a.getProject))
-	m.HandleFunc("PATCH /api/projects/{key}", a.authed(a.updateProject))
-	m.HandleFunc("DELETE /api/projects/{key}", a.admin(a.deleteProject))
+	m.HandleFunc("GET /api/projects", a.authed(a.projects.List))
+	m.HandleFunc("POST /api/projects", a.admin(a.projects.Create))
+	m.HandleFunc("GET /api/projects/{key}", a.authed(a.projects.Get))
+	m.HandleFunc("PATCH /api/projects/{key}", a.authed(a.projects.Update))
+	m.HandleFunc("DELETE /api/projects/{key}", a.admin(a.projects.Delete))
 	m.HandleFunc("GET /api/projects/{key}/events", a.authed(a.projectEvents))
 
-	m.HandleFunc("POST /api/projects/{key}/lanes", a.authed(a.createLane))
-	m.HandleFunc("PUT /api/projects/{key}/lanes/order", a.authed(a.orderLanes))
-	m.HandleFunc("PATCH /api/lanes/{id}", a.authed(a.updateLane))
-	m.HandleFunc("DELETE /api/lanes/{id}", a.authed(a.deleteLane))
+	m.HandleFunc("POST /api/projects/{key}/lanes", a.authed(a.projects.CreateLane))
+	m.HandleFunc("PUT /api/projects/{key}/lanes/order", a.authed(a.projects.OrderLanes))
+	m.HandleFunc("PATCH /api/lanes/{id}", a.authed(a.projects.UpdateLane))
+	m.HandleFunc("DELETE /api/lanes/{id}", a.authed(a.projects.DeleteLane))
 
-	m.HandleFunc("PUT /api/projects/{key}/members/{userId}", a.authed(a.setMember))
-	m.HandleFunc("DELETE /api/projects/{key}/members/{userId}", a.authed(a.removeMember))
+	m.HandleFunc("PUT /api/projects/{key}/members/{userId}", a.authed(a.projects.SetMember))
+	m.HandleFunc("DELETE /api/projects/{key}/members/{userId}", a.authed(a.projects.RemoveMember))
 
-	m.HandleFunc("POST /api/projects/{key}/sprints", a.authed(a.createSprint))
-	m.HandleFunc("PATCH /api/sprints/{id}", a.authed(a.updateSprint))
-	m.HandleFunc("POST /api/sprints/{id}/start", a.authed(a.startSprint))
-	m.HandleFunc("POST /api/sprints/{id}/complete", a.authed(a.completeSprint))
-	m.HandleFunc("DELETE /api/sprints/{id}", a.authed(a.deleteSprint))
+	m.HandleFunc("POST /api/projects/{key}/sprints", a.authed(a.planning.CreateSprint))
+	m.HandleFunc("PATCH /api/sprints/{id}", a.authed(a.planning.UpdateSprint))
+	m.HandleFunc("POST /api/sprints/{id}/start", a.authed(a.planning.StartSprint))
+	m.HandleFunc("POST /api/sprints/{id}/complete", a.authed(a.planning.CompleteSprint))
+	m.HandleFunc("DELETE /api/sprints/{id}", a.authed(a.planning.DeleteSprint))
 
-	m.HandleFunc("POST /api/projects/{key}/versions", a.authed(a.createVersion))
-	m.HandleFunc("PATCH /api/versions/{id}", a.authed(a.updateVersion))
-	m.HandleFunc("DELETE /api/versions/{id}", a.authed(a.deleteVersion))
+	m.HandleFunc("POST /api/projects/{key}/versions", a.authed(a.planning.CreateVersion))
+	m.HandleFunc("PATCH /api/versions/{id}", a.authed(a.planning.UpdateVersion))
+	m.HandleFunc("DELETE /api/versions/{id}", a.authed(a.planning.DeleteVersion))
 
 	// issues
-	m.HandleFunc("GET /api/projects/{key}/issues", a.authed(a.listIssues))
-	m.HandleFunc("POST /api/projects/{key}/issues", a.authed(a.createIssue))
-	m.HandleFunc("GET /api/issues/{key}", a.authed(a.getIssue))
-	m.HandleFunc("PATCH /api/issues/{key}", a.authed(a.updateIssue))
-	m.HandleFunc("DELETE /api/issues/{key}", a.authed(a.deleteIssue))
-	m.HandleFunc("POST /api/issues/{key}/move", a.authed(a.moveIssue))
-	m.HandleFunc("POST /api/issues/{key}/watch", a.authed(a.watchIssue))
-	m.HandleFunc("DELETE /api/issues/{key}/watch", a.authed(a.unwatchIssue))
-	m.HandleFunc("POST /api/issues/{key}/comments", a.authed(a.createComment))
-	m.HandleFunc("PATCH /api/comments/{id}", a.authed(a.updateComment))
-	m.HandleFunc("DELETE /api/comments/{id}", a.authed(a.deleteComment))
-	m.HandleFunc("POST /api/issues/{key}/attachments", a.authed(a.uploadAttachment))
-	m.HandleFunc("GET /api/attachments/{id}", a.authed(a.downloadAttachment))
-	m.HandleFunc("DELETE /api/attachments/{id}", a.authed(a.deleteAttachment))
+	m.HandleFunc("GET /api/projects/{key}/issues", a.authed(a.issues.List))
+	m.HandleFunc("POST /api/projects/{key}/issues", a.authed(a.issues.Create))
+	m.HandleFunc("GET /api/issues/{key}", a.authed(a.issues.Get))
+	m.HandleFunc("PATCH /api/issues/{key}", a.authed(a.issues.Update))
+	m.HandleFunc("DELETE /api/issues/{key}", a.authed(a.issues.Delete))
+	m.HandleFunc("POST /api/issues/{key}/move", a.authed(a.issues.Move))
+	m.HandleFunc("POST /api/issues/{key}/watch", a.authed(a.issues.Watch))
+	m.HandleFunc("DELETE /api/issues/{key}/watch", a.authed(a.issues.Unwatch))
+	m.HandleFunc("POST /api/issues/{key}/comments", a.authed(a.issues.CreateComment))
+	m.HandleFunc("PATCH /api/comments/{id}", a.authed(a.issues.UpdateComment))
+	m.HandleFunc("DELETE /api/comments/{id}", a.authed(a.issues.DeleteComment))
+	m.HandleFunc("POST /api/issues/{key}/attachments", a.authed(a.issues.UploadAttachment))
+	m.HandleFunc("GET /api/attachments/{id}", a.authed(a.issues.DownloadAttachment))
+	m.HandleFunc("DELETE /api/attachments/{id}", a.authed(a.issues.DeleteAttachment))
 
-	m.HandleFunc("GET /api/search", a.authed(a.search))
+	m.HandleFunc("GET /api/search", a.authed(a.issues.Search))
 
 	// issue links
-	m.HandleFunc("GET /api/projects/{key}/links", a.authed(a.listProjectLinks))
-	m.HandleFunc("POST /api/issues/{key}/links", a.authed(a.createLink))
-	m.HandleFunc("DELETE /api/links/{id}", a.authed(a.deleteLink))
+	m.HandleFunc("GET /api/projects/{key}/links", a.authed(a.issues.ListLinks))
+	m.HandleFunc("POST /api/issues/{key}/links", a.authed(a.issues.CreateLink))
+	m.HandleFunc("DELETE /api/links/{id}", a.authed(a.issues.DeleteLink))
 
 	// in-app notifications
-	m.HandleFunc("GET /api/notifications", a.authed(a.listNotifications))
-	m.HandleFunc("POST /api/notifications/read", a.authed(a.markNotificationsRead))
+	m.HandleFunc("GET /api/notifications", a.authed(a.notify.List))
+	m.HandleFunc("POST /api/notifications/read", a.authed(a.notify.MarkRead))
 	m.HandleFunc("GET /api/me/events", a.authed(a.userEvents))
 
 	// GitLab integration
-	m.HandleFunc("GET /api/projects/{key}/gitlab", a.authed(a.getGitLabSettings))
-	m.HandleFunc("PUT /api/projects/{key}/gitlab", a.authed(a.updateGitLabSettings))
-	m.HandleFunc("POST /api/projects/{key}/gitlab/secret", a.authed(a.rotateGitLabSecret))
-	m.HandleFunc("GET /api/issues/{key}/refs", a.authed(a.listIssueRefs))
-	m.HandleFunc("POST /api/webhooks/gitlab/{key}", a.public(a.gitlabWebhook)) // authenticated by X-Gitlab-Token
+	m.HandleFunc("GET /api/projects/{key}/gitlab", a.authed(a.gitlab.GetSettings))
+	m.HandleFunc("PUT /api/projects/{key}/gitlab", a.authed(a.gitlab.UpdateSettings))
+	m.HandleFunc("POST /api/projects/{key}/gitlab/secret", a.authed(a.gitlab.RotateSecret))
+	m.HandleFunc("GET /api/issues/{key}/refs", a.authed(a.gitlab.ListIssueRefs))
+	m.HandleFunc("POST /api/webhooks/gitlab/{key}", public(a.gitlab.Webhook)) // authenticated by X-Gitlab-Token
 
 	// OIDC login
-	m.HandleFunc("GET /api/auth/oidc/config", a.public(a.oidcConfig))
-	m.HandleFunc("GET /api/auth/oidc/start", a.public(a.oidcStart))
-	m.HandleFunc("GET /api/auth/oidc/callback", a.public(a.oidcCallback))
+	m.HandleFunc("GET /api/auth/oidc/config", public(a.auth.OIDCConfig))
+	m.HandleFunc("GET /api/auth/oidc/start", public(a.auth.OIDCStart))
+	m.HandleFunc("GET /api/auth/oidc/callback", public(a.auth.OIDCCallback))
 
 	// API tokens & MCP (AI agents)
-	m.HandleFunc("GET /api/me/tokens", a.authed(a.listTokens))
-	m.HandleFunc("POST /api/me/tokens", a.authed(a.createToken))
-	m.HandleFunc("DELETE /api/me/tokens/{id}", a.authed(a.deleteToken))
+	m.HandleFunc("GET /api/me/tokens", a.authed(a.auth.ListTokens))
+	m.HandleFunc("POST /api/me/tokens", a.authed(a.auth.CreateToken))
+	m.HandleFunc("DELETE /api/me/tokens/{id}", a.authed(a.auth.DeleteToken))
 	m.Handle("/mcp", mcp.New(mcpBackend{a}))
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeErr(w, errNotFound)
+		httpx.WriteError(w, httpx.ErrNotFound)
 	})
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := a.db.Ping(); err != nil {
@@ -271,7 +241,7 @@ func (a *App) routes() http.Handler {
 	})
 	m.Handle("/", spaHandler())
 
-	return securityHeadersWith(func() bool { return strings.HasPrefix(a.appURL(), "https://") }, csrfGuard(m.mux))
+	return securityHeaders(func() bool { return strings.HasPrefix(a.settings.AppURL(), "https://") }, csrfGuard(m.mux))
 }
 
 // spaHandler serves the embedded React build and falls back to index.html.

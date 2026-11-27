@@ -5,6 +5,7 @@ package domain
 
 import "regexp"
 
+// User is an account. PasswordHash and similar secrets never leave the server.
 type User struct {
 	ID               int64  `json:"id"`
 	Email            string `json:"email"`
@@ -20,6 +21,7 @@ type User struct {
 	HasPassword      bool   `json:"has_password"` // has a usable local password
 }
 
+// Project is a board with its own issue keys (KEY-n), lanes, members, sprints and versions.
 type Project struct {
 	ID          int64  `json:"id"`
 	Key         string `json:"key"`
@@ -31,6 +33,7 @@ type Project struct {
 	Role        string `json:"role"`
 }
 
+// Lane is a board column; IsDone lanes count as finished, WIPLimit 0 means unlimited.
 type Lane struct {
 	ID        int64  `json:"id"`
 	ProjectID int64  `json:"project_id"`
@@ -40,6 +43,7 @@ type Lane struct {
 	WipLimit  int    `json:"wip_limit"`
 }
 
+// Member is a user's role (owner, member, viewer) in a project.
 type Member struct {
 	UserID   int64  `json:"user_id"`
 	Role     string `json:"role"`
@@ -49,6 +53,7 @@ type Member struct {
 	IsActive bool   `json:"is_active"`
 }
 
+// Sprint is a time box of a project (planned → active → closed).
 type Sprint struct {
 	ID        int64   `json:"id"`
 	ProjectID int64   `json:"project_id"`
@@ -61,6 +66,7 @@ type Sprint struct {
 	ClosedAt  *string `json:"closed_at"`
 }
 
+// Version is a release target of a project.
 type Version struct {
 	ID          int64   `json:"id"`
 	ProjectID   int64   `json:"project_id"`
@@ -71,6 +77,7 @@ type Version struct {
 	CreatedAt   string  `json:"created_at"`
 }
 
+// IssueSummary is an issue as listed on the board and in the backlog.
 type IssueSummary struct {
 	ID              int64    `json:"id"`
 	ProjectID       int64    `json:"project_id"`
@@ -95,6 +102,7 @@ type IssueSummary struct {
 	VersionID       *int64   `json:"version_id"`
 }
 
+// IssueDetail is an issue with comments, attachments, history, subtasks and links (issue panel).
 type IssueDetail struct {
 	IssueSummary
 	Description string         `json:"description"`
@@ -107,6 +115,7 @@ type IssueDetail struct {
 	WatcherIDs  []int64        `json:"watcher_ids"`
 }
 
+// Comment is a Markdown comment on an issue.
 type Comment struct {
 	ID        int64  `json:"id"`
 	UserID    *int64 `json:"user_id"`
@@ -116,6 +125,7 @@ type Comment struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+// Attachment is a file attached to an issue (content in the blob store).
 type Attachment struct {
 	ID        int64  `json:"id"`
 	UserID    *int64 `json:"user_id"`
@@ -126,6 +136,7 @@ type Attachment struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// Activity is one history entry of an issue (UserID nil = system, e.g. GitLab).
 type Activity struct {
 	ID        int64  `json:"id"`
 	UserID    *int64 `json:"user_id"`
@@ -137,6 +148,7 @@ type Activity struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// IssueLink is a typed relation between two issues, as seen from one of them.
 type IssueLink struct {
 	ID        int64  `json:"id"`
 	Type      string `json:"type"`
@@ -147,6 +159,7 @@ type IssueLink struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// APIToken is a personal API token as listed to its owner (never the token itself).
 type APIToken struct {
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`
@@ -156,6 +169,7 @@ type APIToken struct {
 	ExpiresAt  *string `json:"expires_at"`
 }
 
+// NotificationItem is one entry of the in-app notification inbox.
 type NotificationItem struct {
 	ID         int64  `json:"id"`
 	Kind       string `json:"kind"`
@@ -186,3 +200,6 @@ func InverseLinkType(t string) string {
 	}
 	return t
 }
+
+// ValidEstimation reports whether mode is a project estimation unit: points, hours or none.
+func ValidEstimation(mode string) bool { return mode == "points" || mode == "hours" || mode == "none" }

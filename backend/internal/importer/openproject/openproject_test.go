@@ -328,7 +328,7 @@ func TestOpenProjectFlags(t *testing.T) {
 		t.Setenv("OPENPROJECT_TOKEN", env)
 		fs := flag.NewFlagSet("openproject", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
-		build := openProjectFlags(fs)
+		build := registerFlags(fs)
 		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
@@ -389,29 +389,29 @@ func TestOpenProjectHelpers(t *testing.T) {
 		"website-relaunch": "WR", "my-app": "MYAPP", "intranet": "INTRANET", "customer-portal-2027": "CP2",
 		"verylongidentifiername": "VERYLONGID", "2027-plan": "P2027PLAN", "x": "XP", "": "OP", "ops": "OPS",
 	} {
-		got := opSuggestKey(in)
+		got := suggestKey(in)
 		if got != want || !domain.ValidProjectKey(got) {
 			t.Errorf("key(%q) = %q, want %q (valid=%v)", in, got, want, domain.ValidProjectKey(got))
 		}
 	}
 
-	named := opPriorityMap([]opPriority{{1, "Niedrig", 1}, {2, "Normal", 2}, {3, "Hoch", 3}, {4, "Sofort", 4}})
+	named := priorityMap([]apiPriority{{1, "Niedrig", 1}, {2, "Normal", 2}, {3, "Hoch", 3}, {4, "Sofort", 4}})
 	if named[1] != "low" || named[2] != "medium" || named[3] != "high" || named[4] != "highest" {
 		t.Errorf("named priorities: %v", named)
 	}
-	pos := opPriorityMap([]opPriority{{10, "P5", 5}, {11, "P4", 4}, {12, "P3", 3}, {13, "P2", 2}, {14, "P1", 1}})
+	pos := priorityMap([]apiPriority{{10, "P5", 5}, {11, "P4", 4}, {12, "P3", 3}, {13, "P2", 2}, {14, "P1", 1}})
 	if pos[14] != "lowest" || pos[12] != "medium" || pos[10] != "highest" {
 		t.Errorf("positional priorities: %v", pos)
 	}
 
-	versions := map[int64]opVersion{
+	versions := map[int64]apiVersion{
 		1: {ID: 1, StartDate: "2026-11-01", EndDate: "2026-11-10", Status: "open"},   // past → closed
 		2: {ID: 2, StartDate: "2026-11-20", EndDate: "2026-12-05", Status: "open"},   // running
 		3: {ID: 3, StartDate: "2026-11-25", EndDate: "2026-12-10", Status: "locked"}, // running, newer → active
 		4: {ID: 4, StartDate: "2026-12-11", EndDate: "2026-12-24", Status: "open"},   // future
 		5: {ID: 5, StartDate: "2026-11-20", EndDate: "2026-12-31", Status: "closed"}, // closed wins
 	}
-	states := opSprintStates(versions, []int64{1, 2, 3, 4, 5}, map[int64]bool{1: true, 2: true, 3: true, 4: true, 5: true}, "2026-11-27")
+	states := computeSprintStates(versions, []int64{1, 2, 3, 4, 5}, map[int64]bool{1: true, 2: true, 3: true, 4: true, 5: true}, "2026-11-27")
 	want := map[int64]string{1: "closed", 2: "planned", 3: "active", 4: "planned", 5: "closed"}
 	for id, w := range want {
 		if states[id] != w {
@@ -419,21 +419,21 @@ func TestOpenProjectHelpers(t *testing.T) {
 		}
 	}
 
-	imported := map[int64]*opWorkPackage{1: {}, 2: {}, 3: {}, 4: {}}
-	parent, links, deep, missing := opFlattenHierarchy(map[int64]int64{2: 1, 3: 2, 4: 99}, imported)
+	imported := map[int64]*apiWorkPackage{1: {}, 2: {}, 3: {}, 4: {}}
+	parent, links, deep, missing := flattenHierarchy(map[int64]int64{2: 1, 3: 2, 4: 99}, imported)
 	if parent[2] != 1 || len(parent) != 1 || deep != 1 || missing != 1 || len(links) != 1 || links[0].SourceID != "3" || links[0].TargetID != "2" {
 		t.Errorf("flatten: parent=%v links=%v deep=%d missing=%d", parent, links, deep, missing)
 	}
 
-	md := cleanOPMarkdown(`Hallo <mention class="mention" data-id="9" data-type="user" data-text="@Unbekannt">@Unbekannt</mention> &amp; <span style="x">Team</span>`, nil, "WR")
+	md := cleanMarkdown(`Hallo <mention class="mention" data-id="9" data-type="user" data-text="@Unbekannt">@Unbekannt</mention> &amp; <span style="x">Team</span>`, nil, "WR")
 	if md != "Hallo @Unbekannt &amp; Team" {
 		t.Errorf("mention without login: %q", md)
 	}
-	if got := cleanOPMarkdown("a\n\n\n\n<p>b</p>", nil, "WR"); got != "a\n\nb" {
+	if got := cleanMarkdown("a\n\n\n\n<p>b</p>", nil, "WR"); got != "a\n\nb" {
 		t.Errorf("paragraph cleanup: %q", got)
 	}
 
-	dd := dedupeImportLinks([]importer.Link{{Type: "relates", SourceID: "2", TargetID: "1"}, {Type: "relates", SourceID: "1", TargetID: "2"}, {Type: "blocks", SourceID: "1", TargetID: "2"}, {Type: "blocks", SourceID: "2", TargetID: "1"}, {Type: "blocks", SourceID: "1", TargetID: "2"}})
+	dd := dedupeLinks([]importer.Link{{Type: "relates", SourceID: "2", TargetID: "1"}, {Type: "relates", SourceID: "1", TargetID: "2"}, {Type: "blocks", SourceID: "1", TargetID: "2"}, {Type: "blocks", SourceID: "2", TargetID: "1"}, {Type: "blocks", SourceID: "1", TargetID: "2"}})
 	if len(dd) != 3 {
 		t.Errorf("dedupe: %v", dd)
 	}
@@ -462,5 +462,24 @@ func TestOpenProjectPathPrefix(t *testing.T) {
 	_, err := (&Source{cfg: Config{BaseURL: srv.URL + "/openproject", Token: "t", Project: "web", VersionsAs: "auto"}}).Fetch(context.Background(), nil)
 	if err == nil || len(seen) == 0 || seen[0] != "/openproject/api/v3/projects/web" {
 		t.Fatalf("prefix: %v err=%v", seen, err)
+	}
+}
+
+func TestCleanMarkdownNeverEmitsActiveContent(t *testing.T) {
+	cases := map[string]struct{ in, want, notWant string }{
+		"script removed":      {in: `before<script>alert(1)</script>after`, want: "beforeafter", notWant: "alert"},
+		"style removed":       {in: `<style>p{}</style>text`, want: "text", notWant: "p{}"},
+		"iframe removed":      {in: `x<iframe src="https://evil"></iframe>y`, want: "xy", notWant: "evil"},
+		"javascript img":      {in: `<img src="javascript:alert(1)" alt="pic">`, want: "pic", notWant: "javascript"},
+		"data img":            {in: `<img src="data:text/html;base64,AAA" alt="d">`, want: "d", notWant: "data:"},
+		"relative img kept":   {in: `<img src="/api/v3/attachments/5/content" alt="shot">`, want: "![shot](/api/v3/attachments/5/content)"},
+		"protocol-relative":   {in: `<img src="//evil.example/x.png" alt="p">`, want: "p", notWant: "evil"},
+		"alt brackets escape": {in: `<img src="https://x/y.png" alt="a]b">`, want: "![ab](https://x/y.png)"},
+	}
+	for name, c := range cases {
+		got := cleanMarkdown(c.in, nil, "WR")
+		if !strings.Contains(got, c.want) || (c.notWant != "" && strings.Contains(got, c.notWant)) {
+			t.Errorf("%s: cleanMarkdown(%q) = %q", name, c.in, got)
+		}
 	}
 }

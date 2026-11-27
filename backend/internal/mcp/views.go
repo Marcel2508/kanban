@@ -1,0 +1,184 @@
+package mcp
+
+// Agent-friendly views: issues are presented with names (status, usernames, sprint and
+// version names) instead of internal IDs.
+
+import (
+	"fmt"
+	"kanban/internal/domain"
+	"net/url"
+)
+
+type agentIssue struct {
+	Key         string   `json:"key"`
+	Title       string   `json:"title"`
+	Status      string   `json:"status"`
+	Done        bool     `json:"done"`
+	Priority    string   `json:"priority"`
+	Estimate    *float64 `json:"estimate,omitempty"`
+	Assignee    *string  `json:"assignee"`
+	Reporter    *string  `json:"reporter,omitempty"`
+	Sprint      *string  `json:"sprint,omitempty"`
+	Version     *string  `json:"version,omitempty"`
+	Parent      *string  `json:"parent,omitempty"`
+	Subtasks    string   `json:"subtasks,omitempty"`
+	Comments    int      `json:"comments,omitempty"`
+	Attachments int      `json:"attachments,omitempty"`
+	UpdatedAt   string   `json:"updated_at"`
+	BlockedBy   []string `json:"blocked_by,omitempty"`
+	URL         string   `json:"url"`
+}
+
+func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
+	v := agentIssue{
+		Key: i.Key, Title: i.Title, Priority: i.Priority, Estimate: i.Estimate,
+		Assignee: b.username(i.AssigneeID), Reporter: b.username(i.ReporterID),
+		Sprint: b.sprintName(i.SprintID), Version: b.versionName(i.VersionID), Parent: i.ParentKey,
+		Comments: i.CommentCount, Attachments: i.AttachmentCount,
+		UpdatedAt: i.UpdatedAt, URL: c.b.AppURL() + "/i/" + i.Key,
+	}
+	if l := b.laneByID(i.LaneID); l != nil {
+		v.Status, v.Done = l.Name, l.IsDone
+	}
+	if i.SubtaskCount > 0 {
+		v.Subtasks = fmt.Sprintf("%d/%d done", i.SubtaskDone, i.SubtaskCount)
+	}
+	return v
+}
+
+// linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints).
+type linkContext struct {
+	links  []domain.IssueLink
+	issues map[int64]domain.IssueSummary
+	b      *projectBundle
+}
+
+func (c *session) linkContext(b *projectBundle) (*linkContext, error) {
+	lc := &linkContext{b: b, issues: map[int64]domain.IssueSummary{}}
+	if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/links", nil, &lc.links); err != nil {
+		return nil, err
+	}
+	var all []domain.IssueSummary
+	if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/issues?include_closed=1", nil, &all); err != nil {
+		return nil, err
+	}
+	for _, i := range all {
+		lc.issues[i.ID] = i
+	}
+	return lc, nil
+}
+
+// blockedBy lists the keys of unfinished issues that block the given issue.
+func (lc *linkContext) blockedBy(id int64) []string {
+	var out []string
+	for _, l := range lc.links {
+		if l.Type != "blocks" || l.TargetID != id {
+			continue
+		}
+		src, ok := lc.issues[l.SourceID]
+		if !ok {
+			continue
+		}
+		if lane := lc.b.laneByID(src.LaneID); lane != nil && lane.IsDone {
+			continue
+		}
+		out = append(out, l.SourceKey)
+	}
+	return out
+}
+
+// linksOf describes all links of an issue from its own point of view.
+func (lc *linkContext) linksOf(id int64) []map[string]any {
+	out := []map[string]any{}
+	for _, l := range lc.links {
+		var otherID int64
+		var typ string
+		switch {
+		case l.SourceID == id:
+			otherID, typ = l.TargetID, l.Type
+		case l.TargetID == id:
+			otherID, typ = l.SourceID, domain.InverseLinkType(l.Type)
+		default:
+			continue
+		}
+		other, ok := lc.issues[otherID]
+		if !ok {
+			continue
+		}
+		status := ""
+		if lane := lc.b.laneByID(other.LaneID); lane != nil {
+			status = lane.Name
+		}
+		out = append(out, map[string]any{"type": typ, "key": other.Key, "title": other.Title, "status": status})
+	}
+	return out
+}
+
+func (c *session) issueView(key string) (any, error) {
+	var d domain.IssueDetail
+	if err := c.api("GET", "/issues/"+url.PathEscape(key), nil, &d); err != nil {
+		return nil, err
+	}
+	b, err := c.bundle(d.ProjectKey)
+	if err != nil {
+		return nil, err
+	}
+	subs := make([]agentIssue, 0, len(d.Subtasks))
+	for _, s := range d.Subtasks {
+		subs = append(subs, c.view(b, s))
+	}
+	type comment struct {
+		ID        int64  `json:"id"`
+		Author    string `json:"author"`
+		Body      string `json:"body"`
+		CreatedAt string `json:"created_at"`
+	}
+	comments := make([]comment, 0, len(d.Comments))
+	for _, cm := range d.Comments {
+		author := cm.UserName
+		if u := b.username(cm.UserID); u != nil {
+			author = *u
+		}
+		comments = append(comments, comment{cm.ID, author, cm.Body, cm.CreatedAt})
+	}
+	type attachment struct {
+		Filename string `json:"filename"`
+		Mime     string `json:"mime"`
+		Size     int64  `json:"size"`
+		URL      string `json:"url"`
+	}
+	atts := make([]attachment, 0, len(d.Attachments))
+	for _, at := range d.Attachments {
+		atts = append(atts, attachment{at.Filename, at.Mime, at.Size, fmt.Sprintf("%s/api/attachments/%d", c.b.AppURL(), at.ID)})
+	}
+	history := []string{}
+	for i, ac := range d.Activities {
+		if i >= 20 {
+			break
+		}
+		line := ac.CreatedAt + " " + ac.UserName + " " + ac.Action
+		if ac.Field != "" {
+			line += " " + ac.Field
+		}
+		if ac.OldValue != "" || ac.NewValue != "" {
+			line += fmt.Sprintf(": %q → %q", ac.OldValue, ac.NewValue)
+		}
+		history = append(history, line)
+	}
+	view := c.view(b, d.IssueSummary)
+	links := []map[string]any{}
+	if lc, err := c.linkContext(b); err == nil {
+		view.BlockedBy = lc.blockedBy(d.ID)
+		links = lc.linksOf(d.ID)
+	}
+	return map[string]any{
+		"issue":          view,
+		"links":          links,
+		"description":    d.Description,
+		"subtasks":       subs,
+		"comments":       comments,
+		"attachments":    atts,
+		"recent_history": history,
+		"your_role":      d.Role,
+	}, nil
+}

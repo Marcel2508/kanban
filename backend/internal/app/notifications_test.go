@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"kanban/internal/domain"
+	"kanban/internal/notify"
 	"kanban/internal/realtime"
 	"net/http"
 	"strings"
@@ -12,9 +14,9 @@ import (
 )
 
 type notifList struct {
-	Unread  int                `json:"unread"`
-	Items   []NotificationItem `json:"items"`
-	HasMore bool               `json:"has_more"`
+	Unread  int                       `json:"unread"`
+	Items   []domain.NotificationItem `json:"items"`
+	HasMore bool                      `json:"has_more"`
 }
 
 func listNotifs(t *testing.T, c *client, query string) notifList {
@@ -40,7 +42,7 @@ func waitNotifs(t *testing.T, c *client, n int) notifList {
 	}
 }
 
-func kindsOf(items []NotificationItem) []string {
+func kindsOf(items []domain.NotificationItem) []string {
 	out := make([]string, len(items))
 	for i, it := range items {
 		out[i] = it.Kind
@@ -105,7 +107,7 @@ func TestNotificationsCreatedOnEvents(t *testing.T) {
 	long := strings.Repeat("x", 2000)
 	f.owner.must("POST", "/api/issues/"+is.Key+"/comments", map[string]any{"body": "@mia " + long}, 201, nil)
 	l = waitNotifs(t, f.member, 3)
-	if n := len([]rune(l.Items[0].Detail)); n > notificationDetailMax+1 {
+	if n := len([]rune(l.Items[0].Detail)); n > notify.DetailMax+1 {
 		t.Fatalf("detail not truncated: %d runes", n)
 	}
 }
@@ -115,7 +117,7 @@ func TestNotificationsGenericKindAndActorName(t *testing.T) {
 	is := f.createIssue(f.admin, map[string]any{"title": "MR target", "assignee_id": f.uid["mia"]})
 	waitNotifs(t, f.member, 1)
 	// A non-user actor (e.g. the GitLab integration) with a future kind.
-	if err := f.app.sendNotification(notification{Kind: "gitlab_mr", IssueID: is.ID, ActorName: "GitLab", Detail: "!12 merged", Recipients: []int64{f.uid["mia"]}}); err != nil {
+	if err := f.app.notify.Send(notify.Notification{Kind: "gitlab_mr", IssueID: is.ID, ActorName: "GitLab", Detail: "!12 merged", Recipients: []int64{f.uid["mia"]}}); err != nil {
 		t.Fatal(err)
 	}
 	l := listNotifs(t, f.member, "")
@@ -211,7 +213,7 @@ func TestNotificationsPaginationAndReadState(t *testing.T) {
 	if code, data := f.member.do("POST", "/api/notifications/read", map[string]any{}); code != 400 {
 		t.Fatalf("empty body: %d %s", code, data)
 	}
-	ids := make([]int64, markReadMaxIDs+1)
+	ids := make([]int64, notify.MarkReadMaxIDs+1)
 	if code, _ := f.member.do("POST", "/api/notifications/read", map[string]any{"ids": ids}); code != 400 {
 		t.Fatalf("too many ids: %d", code)
 	}
@@ -346,10 +348,10 @@ func TestPruneNotifications(t *testing.T) {
 	ins(mia, old, false)    // kept: unread
 	ins(mia, recent, true)  // kept: recent
 	ins(mia, recent, false) // kept
-	for i := 0; i < notificationsPerUserCap+10; i++ {
+	for i := 0; i < notify.PerUserCap+10; i++ {
 		ins(ollie, recent, false)
 	}
-	if err := pruneNotifications(db); err != nil {
+	if err := notify.Prune(db, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	count := func(uid int64) (n int) {
@@ -359,13 +361,13 @@ func TestPruneNotifications(t *testing.T) {
 	if n := count(mia); n != 3 {
 		t.Fatalf("mia: %d notifications after prune, want 3", n)
 	}
-	if n := count(ollie); n != notificationsPerUserCap {
-		t.Fatalf("ollie: %d notifications after prune, want %d", n, notificationsPerUserCap)
+	if n := count(ollie); n != notify.PerUserCap {
+		t.Fatalf("ollie: %d notifications after prune, want %d", n, notify.PerUserCap)
 	}
 	// The newest ones survive the cap.
 	var minID, maxID int64
 	_ = db.QueryRow(`SELECT MIN(id), MAX(id) FROM notifications WHERE user_id = ?`, ollie).Scan(&minID, &maxID)
-	if maxID-minID+1 != notificationsPerUserCap {
+	if maxID-minID+1 != notify.PerUserCap {
 		t.Fatalf("cap kept wrong rows: %d..%d", minID, maxID)
 	}
 }

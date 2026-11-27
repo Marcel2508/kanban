@@ -6,15 +6,18 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"kanban/internal/domain"
+	"kanban/internal/importer"
 	"kanban/internal/importer/jira"
 	"kanban/internal/importer/jira/jiratest"
 	"kanban/internal/importer/openproject"
 	"kanban/internal/importer/openproject/optest"
+	"kanban/internal/importer/writer"
 	"testing"
 	"time"
 )
 
-func countAttachments(f *fixture, issues []IssueSummary) int {
+func countAttachments(f *fixture, issues []domain.IssueSummary) int {
 	n := 0
 	for _, is := range issues {
 		n += is.AttachmentCount
@@ -22,18 +25,18 @@ func countAttachments(f *fixture, issues []IssueSummary) int {
 	return n
 }
 
-func checkImported(t *testing.T, f *fixture, b *ImportBundle, key string, rep *importReport) []IssueSummary {
+func checkImported(t *testing.T, f *fixture, b *importer.Bundle, key string, rep *writer.Report) []domain.IssueSummary {
 	t.Helper()
 	if rep.ProjectKey != key {
 		t.Fatalf("project key = %q, want %q", rep.ProjectKey, key)
 	}
-	var issues []IssueSummary
+	var issues []domain.IssueSummary
 	f.admin.must("GET", "/api/projects/"+key+"/issues?include_closed=1", nil, 200, &issues)
 	if len(issues) != len(b.Issues) {
 		t.Fatalf("imported %d issues, bundle has %d (report %+v)", len(issues), len(b.Issues), rep.Counts["issues"])
 	}
 	// Every source issue is reachable under its original number (fresh project → numbers are free).
-	byNum := map[int64]IssueSummary{}
+	byNum := map[int64]domain.IssueSummary{}
 	for _, is := range issues {
 		byNum[is.Number] = is
 	}
@@ -60,7 +63,7 @@ func TestImportJiraEndToEnd(t *testing.T) {
 	fj := jiratest.NewFake(t, "cloud", auth)
 	b := fetchJira(t, fj)
 
-	rep, err := f.app.applyImport(context.Background(), b, importOptions{As: "admin", CreateUsers: true}, nil)
+	rep, err := f.app.imports.Apply(context.Background(), b, writer.Options{As: "admin", CreateUsers: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +82,7 @@ func TestImportJiraEndToEnd(t *testing.T) {
 
 	// Second run with fresh source data: updates only, no duplicates.
 	b2 := fetchJira(t, fj)
-	rep2, err := f.app.applyImport(context.Background(), b2, importOptions{As: "admin", CreateUsers: true}, nil)
+	rep2, err := f.app.imports.Apply(context.Background(), b2, writer.Options{As: "admin", CreateUsers: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +91,7 @@ func TestImportJiraEndToEnd(t *testing.T) {
 			t.Errorf("re-run created %d %s", c.Created, kind)
 		}
 	}
-	var again []IssueSummary
+	var again []domain.IssueSummary
 	f.admin.must("GET", "/api/projects/ABC/issues?include_closed=1", nil, 200, &again)
 	if len(again) != len(issues) {
 		t.Errorf("re-run changed issue count %d → %d", len(issues), len(again))
@@ -102,7 +105,7 @@ func TestImportOpenProjectEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := f.app.applyImport(context.Background(), b, importOptions{As: "admin", CreateUsers: true, Key: "OPX"}, nil)
+	rep, err := f.app.imports.Apply(context.Background(), b, writer.Options{As: "admin", CreateUsers: true, Key: "OPX"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,19 +116,19 @@ func TestImportOpenProjectEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var before []IssueSummary
+	var before []domain.IssueSummary
 	f.admin.must("GET", "/api/projects/OPX/issues?include_closed=1", nil, 200, &before)
-	if _, err := f.app.applyImport(context.Background(), b2, importOptions{As: "admin", Into: "OPX", DryRun: true}, nil); err != nil {
+	if _, err := f.app.imports.Apply(context.Background(), b2, writer.Options{As: "admin", Into: "OPX", DryRun: true}, nil); err != nil {
 		t.Fatal(err)
 	}
-	var after []IssueSummary
+	var after []domain.IssueSummary
 	f.admin.must("GET", "/api/projects/OPX/issues?include_closed=1", nil, 200, &after)
 	if len(before) != len(after) {
 		t.Errorf("dry run changed issue count %d → %d", len(before), len(after))
 	}
 }
 
-func fetchJira(t *testing.T, fj *jiratest.Fake) *ImportBundle {
+func fetchJira(t *testing.T, fj *jiratest.Fake) *importer.Bundle {
 	t.Helper()
 	src, err := jira.NewSource(jira.Config{BaseURL: fj.Srv.URL + "/", Email: "anna@example.com", Token: "cloud-token", Project: "ABC"})
 	if err != nil {

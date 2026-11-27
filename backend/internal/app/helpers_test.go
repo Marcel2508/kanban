@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"kanban/internal/domain"
+	"kanban/internal/settings"
 	"kanban/internal/store"
 	"log"
 	"mime/multipart"
@@ -26,10 +28,10 @@ type tenv struct {
 	srv *httptest.Server
 }
 
-func newEnv(t *testing.T, mods ...func(*Config)) *tenv {
+func newEnv(t *testing.T, mods ...func(*settings.Config)) *tenv {
 	t.Helper()
 	dir := t.TempDir()
-	cfg := Config{
+	cfg := settings.Config{
 		DataDir:      dir,
 		AppURL:       "http://kanban.test",
 		AppName:      "Kanban",
@@ -170,17 +172,17 @@ type fixture struct {
 	admin, owner, member, viewer, outsider *client
 	uid                                    map[string]int64 // username → id
 	pid                                    int64
-	lanes                                  []Lane // To Do, In Progress, Review, Done
+	lanes                                  []domain.Lane // To Do, In Progress, Review, Done
 }
 
 type projectData struct {
-	Project Project   `json:"project"`
-	Lanes   []Lane    `json:"lanes"`
-	Members []Member  `json:"members"`
-	Sprints []*Sprint `json:"sprints"`
+	Project domain.Project   `json:"project"`
+	Lanes   []domain.Lane    `json:"lanes"`
+	Members []domain.Member  `json:"members"`
+	Sprints []*domain.Sprint `json:"sprints"`
 }
 
-func newFixture(t *testing.T, mods ...func(*Config)) *fixture {
+func newFixture(t *testing.T, mods ...func(*settings.Config)) *fixture {
 	t.Helper()
 	e := newEnv(t, mods...)
 	f := &fixture{tenv: e, uid: map[string]int64{}}
@@ -215,7 +217,7 @@ func (f *fixture) createUser(username, role string) int64 {
 	if role != "" {
 		body["projects"] = []map[string]any{{"project_id": f.pid, "role": role}}
 	}
-	var u User
+	var u domain.User
 	f.admin.must("POST", "/api/users", body, 201, &u)
 	return u.ID
 }
@@ -227,28 +229,28 @@ func capitalize(s string) string {
 	return string(s[0]-32) + s[1:]
 }
 
-func (f *fixture) createIssue(c *client, body map[string]any) IssueSummary {
+func (f *fixture) createIssue(c *client, body map[string]any) domain.IssueSummary {
 	f.t.Helper()
-	var is IssueSummary
+	var is domain.IssueSummary
 	c.must("POST", "/api/projects/WEB/issues", body, 201, &is)
 	return is
 }
 
-func (f *fixture) issue(key string) IssueDetail {
+func (f *fixture) issue(key string) domain.IssueDetail {
 	f.t.Helper()
-	var d IssueDetail
+	var d domain.IssueDetail
 	f.admin.must("GET", "/api/issues/"+key, nil, 200, &d)
 	return d
 }
 
-func (f *fixture) listIssues(query string) []IssueSummary {
+func (f *fixture) listIssues(query string) []domain.IssueSummary {
 	f.t.Helper()
-	var out []IssueSummary
+	var out []domain.IssueSummary
 	f.admin.must("GET", "/api/projects/WEB/issues"+query, nil, 200, &out)
 	return out
 }
 
-func keysOf(issues []IssueSummary) []string {
+func keysOf(issues []domain.IssueSummary) []string {
 	out := make([]string, len(issues))
 	for i, is := range issues {
 		out[i] = is.Key

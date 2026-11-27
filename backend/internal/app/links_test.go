@@ -1,13 +1,14 @@
 package app
 
 import (
+	"kanban/internal/domain"
 	"strings"
 	"testing"
 )
 
-func (f *fixture) links() []IssueLink {
+func (f *fixture) links() []domain.IssueLink {
 	f.t.Helper()
-	var out []IssueLink
+	var out []domain.IssueLink
 	f.admin.must("GET", "/api/projects/WEB/links", nil, 200, &out)
 	return out
 }
@@ -19,7 +20,7 @@ func TestLinksCreateListDelete(t *testing.T) {
 	c := f.createIssue(f.member, map[string]any{"title": "C"})
 
 	// A blocks B
-	var l IssueLink
+	var l domain.IssueLink
 	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "blocks"}, 201, &l)
 	if l.SourceKey != a.Key || l.TargetKey != b.Key || l.Type != "blocks" {
 		t.Fatalf("link = %+v", l)
@@ -85,7 +86,7 @@ func TestLinksValidation(t *testing.T) {
 	f := newFixture(t)
 	a := f.createIssue(f.member, map[string]any{"title": "A"})
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
-	var ops IssueSummary
+	var ops domain.IssueSummary
 	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "other"}, 201, &ops)
 
 	for _, c := range []struct {
@@ -120,7 +121,7 @@ func TestLinksPermissions(t *testing.T) {
 	f.outsider.must("GET", "/api/projects/WEB/links", nil, 404, nil)
 	f.viewer.must("GET", "/api/projects/WEB/links", nil, 200, nil)
 
-	var l IssueLink
+	var l domain.IssueLink
 	f.member.must("POST", "/api/issues/"+a.Key+"/links", body, 201, &l)
 	f.viewer.must("DELETE", "/api/links/"+itoa(l.ID), nil, 403, nil)
 	f.outsider.must("DELETE", "/api/links/"+itoa(l.ID), nil, 404, nil)

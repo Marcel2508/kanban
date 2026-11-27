@@ -7,6 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"kanban/internal/auth"
+	"kanban/internal/domain"
+	"kanban/internal/settings"
+	"kanban/internal/tokenutil"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -78,7 +82,7 @@ func newMockIdP(t *testing.T) *mockIdP {
 			http.Error(w, "missing openid scope", 400)
 			return
 		}
-		code := randomHex(8)
+		code := tokenutil.RandomHex(8)
 		m.mu.Lock()
 		m.codes[code] = mockGrant{nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri"), claims: m.claims}
 		m.mu.Unlock()
@@ -114,7 +118,7 @@ func newMockIdP(t *testing.T) *mockIdP {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"access_token": "at-" + randomHex(8), "token_type": "Bearer", "expires_in": 300,
+			"access_token": "at-" + tokenutil.RandomHex(8), "token_type": "Bearer", "expires_in": 300,
 			"id_token": m.sign(g),
 		})
 	})
@@ -169,8 +173,8 @@ func (m *mockIdP) sign(g mockGrant) string {
 
 // ---------- helpers ----------
 
-func oidcMod(idp *mockIdP) func(*Config) {
-	return func(c *Config) {
+func oidcMod(idp *mockIdP) func(*settings.Config) {
+	return func(c *settings.Config) {
 		c.OIDCIssuer = idp.srv.URL
 		c.OIDCClientID = idp.clientID
 		c.OIDCClientSecret = idp.secret
@@ -230,11 +234,11 @@ func ssoLogin(t *testing.T, e *tenv, idp *mockIdP, claims map[string]any, redire
 	return ssoResult{status: res.StatusCode, location: res.Header.Get("Location"), client: &client{e: e, hc: hc, csrf: true}}
 }
 
-func meOf(t *testing.T, c *client) (int, User) {
+func meOf(t *testing.T, c *client) (int, domain.User) {
 	t.Helper()
 	st, data := c.do("GET", "/api/me", nil)
 	var me struct {
-		User User `json:"user"`
+		User domain.User `json:"user"`
 	}
 	if st == 200 {
 		mustJSON(t, data, &me)
@@ -266,7 +270,7 @@ func TestOIDCDisabledWhenUnconfigured(t *testing.T) {
 		}
 	}
 	// Issuer without client id is incomplete → still disabled.
-	e2 := newEnv(t, func(c *Config) { c.OIDCIssuer = "https://idp.example.com"; c.DisablePasswordLogin = true })
+	e2 := newEnv(t, func(c *settings.Config) { c.OIDCIssuer = "https://idp.example.com"; c.DisablePasswordLogin = true })
 	var cfg2 map[string]any
 	e2.client().must("GET", "/api/auth/oidc/config", nil, 200, &cfg2)
 	if cfg2["enabled"] != false || cfg2["password_login"] != true {
@@ -306,11 +310,11 @@ func TestOIDCStartRedirect(t *testing.T) {
 	}
 	var ck *http.Cookie
 	for _, c := range res.Cookies() {
-		if c.Name == oidcStateCookie {
+		if c.Name == auth.OIDCStateCookie {
 			ck = c
 		}
 	}
-	if ck == nil || !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.Value != q.Get("state") || ck.Path != oidcCookiePath {
+	if ck == nil || !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.Value != q.Get("state") || ck.Path != auth.OIDCCookiePath {
 		t.Fatalf("state cookie: %+v", ck)
 	}
 	// only the hash of the state is stored
@@ -333,7 +337,7 @@ func TestOIDCAutoCreatesNewUser(t *testing.T) {
 		t.Fatalf("me: %d %+v", st, me)
 	}
 	// no project access by default
-	var ps []Project
+	var ps []domain.Project
 	r.client.must("GET", "/api/projects", nil, 200, &ps)
 	if len(ps) != 0 {
 		t.Fatalf("new SSO user sees projects: %v", ps)
@@ -345,7 +349,7 @@ func TestOIDCAutoCreatesNewUser(t *testing.T) {
 		t.Fatalf("second login created another user: %d vs %d", me2.ID, me.ID)
 	}
 	// SSO-only account cannot use the password form, and has no password to change
-	st, data := f.client().do("POST", "/api/auth/login", map[string]string{"login": "kc-123", "password": ssoOnlyHash})
+	st, data := f.client().do("POST", "/api/auth/login", map[string]string{"login": "kc-123", "password": "!sso"})
 	if st != 401 {
 		t.Fatalf("password login for SSO-only account: %d %s", st, data)
 	}
@@ -354,7 +358,7 @@ func TestOIDCAutoCreatesNewUser(t *testing.T) {
 		t.Fatalf("change password: %d %s", st, data)
 	}
 	// admin sees the SSO badge
-	var users []User
+	var users []domain.User
 	f.admin.must("GET", "/api/users", nil, 200, &users)
 	found := false
 	for _, u := range users {
@@ -414,7 +418,7 @@ func TestOIDCUnverifiedEmailNotLinked(t *testing.T) {
 		t.Fatal("mia was linked to an unverified identity")
 	}
 	// OIDC_TRUST_EMAIL treats the (absent) claim as verified, e.g. for Entra ID
-	f.app.cfg.OIDCTrustEmail = true
+	f.app.settings.UpdateConfig(func(c *settings.Config) { c.OIDCTrustEmail = true })
 	m := claims("entra-mia", "mia@example.com", false)
 	delete(m, "email_verified")
 	r = ssoLogin(t, f.tenv, idp, m, "/")
@@ -425,7 +429,7 @@ func TestOIDCUnverifiedEmailNotLinked(t *testing.T) {
 
 func TestOIDCLinkingCanBeDisabled(t *testing.T) {
 	idp := newMockIdP(t)
-	f := newFixture(t, oidcMod(idp), func(c *Config) { c.OIDCDisableEmailLink = true })
+	f := newFixture(t, oidcMod(idp), func(c *settings.Config) { c.OIDCDisableEmailLink = true })
 	r := ssoLogin(t, f.tenv, idp, claims("kc-mia", "mia@example.com", true), "/")
 	if r.errorCode() != "sso_email_taken" {
 		t.Fatalf("linking disabled: %q", r.location)
@@ -434,7 +438,7 @@ func TestOIDCLinkingCanBeDisabled(t *testing.T) {
 
 func TestOIDCAutoCreateDisabled(t *testing.T) {
 	idp := newMockIdP(t)
-	f := newFixture(t, oidcMod(idp), func(c *Config) { c.OIDCDisableAutoCreate = true })
+	f := newFixture(t, oidcMod(idp), func(c *settings.Config) { c.OIDCDisableAutoCreate = true })
 	r := ssoLogin(t, f.tenv, idp, claims("stranger", "stranger@example.com", true), "/")
 	if r.errorCode() != "sso_not_allowed" {
 		t.Fatalf("auto-create disabled: %q", r.location)
@@ -448,7 +452,7 @@ func TestOIDCAutoCreateDisabled(t *testing.T) {
 
 func TestOIDCDomainRestriction(t *testing.T) {
 	idp := newMockIdP(t)
-	f := newFixture(t, oidcMod(idp), func(c *Config) { c.OIDCAllowedDomains = []string{"company.com"} })
+	f := newFixture(t, oidcMod(idp), func(c *settings.Config) { c.OIDCAllowedDomains = []string{"company.com"} })
 	if r := ssoLogin(t, f.tenv, idp, claims("a", "a@gmail.com", true), "/"); r.errorCode() != "sso_domain" {
 		t.Fatalf("foreign domain: %q", r.location)
 	}
@@ -466,7 +470,7 @@ func TestOIDCDomainRestriction(t *testing.T) {
 
 func TestOIDCAdminGroup(t *testing.T) {
 	idp := newMockIdP(t)
-	f := newFixture(t, oidcMod(idp), func(c *Config) { c.OIDCAdminGroup = "kanban-admins" })
+	f := newFixture(t, oidcMod(idp), func(c *settings.Config) { c.OIDCAdminGroup = "kanban-admins" })
 	r := ssoLogin(t, f.tenv, idp, claims("boss", "boss@example.com", true, "groups", []string{"staff", "kanban-admins"}), "/")
 	if _, me := meOf(t, r.client); !me.IsAdmin {
 		t.Fatal("admin group did not grant admin")
@@ -538,8 +542,8 @@ func TestOIDCStateIsSingleUseAndBound(t *testing.T) {
 		t.Fatalf("first callback: %s", res.Header.Get("Location"))
 	}
 	// … and a replay fails (state consumed, cookie cleared)
-	u, _ := url.Parse(e.srv.URL + oidcCookiePath)
-	jar.SetCookies(u, []*http.Cookie{{Name: oidcStateCookie, Value: cb.Query().Get("state"), Path: oidcCookiePath}})
+	u, _ := url.Parse(e.srv.URL + auth.OIDCCookiePath)
+	jar.SetCookies(u, []*http.Cookie{{Name: auth.OIDCStateCookie, Value: cb.Query().Get("state"), Path: auth.OIDCCookiePath}})
 	res, _ = hc.Get(callback)
 	res.Body.Close()
 	if !strings.Contains(res.Header.Get("Location"), "sso_error=sso_state") {
@@ -612,15 +616,12 @@ func TestOIDCNoOpenRedirect(t *testing.T) {
 			t.Errorf("redirect %q → %q, want /", target, r.location)
 		}
 	}
-	if got := safeRedirect("/p/WEB/board?issue=WEB-2"); got != "/p/WEB/board?issue=WEB-2" {
-		t.Errorf("valid redirect changed: %q", got)
-	}
 }
 
 func TestOIDCPasswordLoginDisabled(t *testing.T) {
 	idp := newMockIdP(t)
 	f := newFixture(t, oidcMod(idp))
-	f.app.cfg.DisablePasswordLogin = true
+	f.app.settings.UpdateConfig(func(c *settings.Config) { c.DisablePasswordLogin = true })
 
 	var cfg map[string]any
 	f.client().must("GET", "/api/auth/oidc/config", nil, 200, &cfg)
@@ -663,7 +664,7 @@ func TestOIDCRateLimit(t *testing.T) {
 	e := newEnv(t, oidcMod(idp))
 	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var last string
-	for i := 0; i < oidcRateMax+2; i++ {
+	for i := 0; i < auth.OIDCRateMax+2; i++ {
 		res, err := hc.Get(e.srv.URL + "/api/auth/oidc/start")
 		if err != nil {
 			t.Fatal(err)

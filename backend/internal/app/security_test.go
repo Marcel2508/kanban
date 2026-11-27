@@ -14,6 +14,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"kanban/internal/auth"
+	"kanban/internal/domain"
+	"kanban/internal/settings"
+	"kanban/internal/tokenutil"
 	"mime"
 	"mime/multipart"
 	"net"
@@ -173,24 +177,24 @@ type secFix struct {
 	*fixture
 	bea      *client // member of OPS only
 	beaToken string
-	issue    IssueSummary // WEB issue with comment + attachment
-	issue2   IssueSummary
-	comment  Comment
-	att      Attachment
-	sprint   Sprint
-	version  Version
+	issue    domain.IssueSummary // WEB issue with comment + attachment
+	issue2   domain.IssueSummary
+	comment  domain.Comment
+	att      domain.Attachment
+	sprint   domain.Sprint
+	version  domain.Version
 	tokenID  int64 // an admin token id
 	ops      projectData
-	opsIssue IssueSummary
+	opsIssue domain.IssueSummary
 }
 
 func newSecFixture(t *testing.T) *secFix {
 	t.Helper()
 	f := newFixture(t)
 	s := &secFix{fixture: f}
-	var p Project
+	var p domain.Project
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Operations"}, 201, &p)
-	var u User
+	var u domain.User
 	f.admin.must("POST", "/api/users", map[string]any{
 		"email": "bea@example.com", "username": "bea", "name": "Bea", "password": testPassword,
 		"projects": []map[string]any{{"project_id": p.ID, "role": "member"}},
@@ -206,14 +210,14 @@ func newSecFixture(t *testing.T) *secFix {
 	if st != 201 {
 		t.Fatalf("upload: %d %s", st, data)
 	}
-	var atts []Attachment
+	var atts []domain.Attachment
 	mustJSON(t, data, &atts)
 	s.att = atts[0]
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &s.sprint)
 	f.member.must("POST", "/api/projects/WEB/versions", map[string]any{"name": "1.0"}, 201, &s.version)
 	var tok struct {
-		Token   string   `json:"token"`
-		Details APIToken `json:"details"`
+		Token   string          `json:"token"`
+		Details domain.APIToken `json:"details"`
 	}
 	f.admin.must("POST", "/api/me/tokens", map[string]any{"name": "admin"}, 201, &tok)
 	s.tokenID = tok.Details.ID
@@ -276,7 +280,7 @@ func cookieOf(t *testing.T, c *client) string {
 	t.Helper()
 	u, _ := url.Parse(c.e.srv.URL)
 	for _, ck := range c.hc.Jar.Cookies(u) {
-		if ck.Name == sessionCookie {
+		if ck.Name == auth.SessionCookie {
 			return ck.Name + "=" + ck.Value
 		}
 	}
@@ -345,7 +349,7 @@ func TestSecUnauthenticatedAccessDenied(t *testing.T) {
 	s := newSecFixture(t)
 
 	// expired session (row exists, expiry in the past)
-	if _, err := s.app.db.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, '2000-01-01T00:00:00Z')`, hashToken("expired-session"), s.uid["mia"]); err != nil {
+	if _, err := s.app.db.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, '2000-01-01T00:00:00Z')`, tokenutil.Hash("expired-session"), s.uid["mia"]); err != nil {
 		t.Fatal(err)
 	}
 	// deactivated user with a live session and token
@@ -356,13 +360,13 @@ func TestSecUnauthenticatedAccessDenied(t *testing.T) {
 	s.admin.must("PATCH", "/api/users/"+itoa(s.uid["dora"]), map[string]any{"is_active": false}, 200, nil)
 	// revoked + expired tokens
 	var rev struct {
-		Token   string   `json:"token"`
-		Details APIToken `json:"details"`
+		Token   string          `json:"token"`
+		Details domain.APIToken `json:"details"`
 	}
 	s.member.must("POST", "/api/me/tokens", map[string]any{"name": "rev"}, 201, &rev)
 	s.member.must("DELETE", "/api/me/tokens/"+itoa(rev.Details.ID), nil, 200, nil)
 	expTok := newToken(t, s.member, "exp")
-	if _, err := s.app.db.Exec(`UPDATE api_tokens SET expires_at = '2000-01-01T00:00:00Z' WHERE token_hash = ?`, hashToken(expTok)); err != nil {
+	if _, err := s.app.db.Exec(`UPDATE api_tokens SET expires_at = '2000-01-01T00:00:00Z' WHERE token_hash = ?`, tokenutil.Hash(expTok)); err != nil {
 		t.Fatal(err)
 	}
 	adminCookie := cookieOf(t, s.admin)
@@ -413,7 +417,7 @@ func TestSecUnauthenticatedAccessDenied(t *testing.T) {
 	}
 	// nothing was changed by the unauthenticated requests
 	d := s.issue // re-read as admin
-	var cur IssueDetail
+	var cur domain.IssueDetail
 	s.admin.must("GET", "/api/issues/"+d.Key, nil, 200, &cur)
 	if cur.Title != "Secret plan" || len(cur.Comments) != 1 || len(cur.Attachments) != 1 {
 		t.Errorf("data modified by unauthenticated requests: %+v", cur.IssueSummary)
@@ -564,7 +568,7 @@ func TestSecCrossProjectIsolation(t *testing.T) {
 		}
 	}
 	// WEB data unchanged
-	var cur IssueDetail
+	var cur domain.IssueDetail
 	s.admin.must("GET", "/api/issues/"+s.issue.Key, nil, 200, &cur)
 	if cur.Title != "Secret plan" || len(cur.Comments) != 1 || len(cur.Attachments) != 1 {
 		t.Errorf("WEB data modified by OPS member")
@@ -688,12 +692,12 @@ func TestSecMCPCrossProjectAndInjection(t *testing.T) {
 	if isErr, body := call("get_issue", map[string]any{"issue_key": s.opsIssue.Key}); isErr {
 		t.Fatalf("own issue not readable: %s", body)
 	}
-	var cur IssueDetail
+	var cur domain.IssueDetail
 	s.admin.must("GET", "/api/issues/"+s.issue.Key, nil, 200, &cur)
 	if cur.Title != "Secret plan" {
 		t.Error("WEB issue modified via MCP")
 	}
-	var tokens []APIToken
+	var tokens []domain.APIToken
 	s.admin.must("GET", "/api/me/tokens", nil, 200, &tokens)
 	if len(tokens) != 1 {
 		t.Error("admin token deleted via MCP path injection")
@@ -791,7 +795,7 @@ func TestSecMassAssignment(t *testing.T) {
 		"username": "admin", "password_hash": "x", "role": "owner",
 	})
 	var me struct {
-		User User `json:"user"`
+		User domain.User `json:"user"`
 	}
 	s.member.must("GET", "/api/me", nil, 200, &me)
 	if me.User.IsAdmin || me.User.Username != "mia" || me.User.Email != "mia@example.com" || me.User.ID != s.uid["mia"] {
@@ -800,7 +804,7 @@ func TestSecMassAssignment(t *testing.T) {
 	// still able to log in with the old password
 	s.login("mia", testPassword)
 
-	var is IssueSummary
+	var is domain.IssueSummary
 	s.member.must("POST", "/api/projects/WEB/issues", map[string]any{
 		"title": "mass", "reporter_id": s.uid["admin"], "project_id": 999, "number": 1, "id": 1, "rank": -1e9,
 		"created_at": "2000-01-01T00:00:00Z",
@@ -809,7 +813,7 @@ func TestSecMassAssignment(t *testing.T) {
 		t.Errorf("issue create mass assignment: %+v", is)
 	}
 	st, body := s.member.do("PATCH", "/api/issues/"+is.Key, map[string]any{"reporter_id": s.uid["admin"], "project_id": 999, "number": 1})
-	var d IssueDetail
+	var d domain.IssueDetail
 	if st == 200 {
 		mustJSON(t, body, &d)
 		if *d.ReporterID != s.uid["mia"] || d.ProjectID != s.pid || d.Number != is.Number {
@@ -927,7 +931,7 @@ func TestSecTokenLifecycle(t *testing.T) {
 	}
 	// list never contains secrets; other users' tokens are invisible and undeletable
 	_, body := s.member.do("GET", "/api/me/tokens", nil)
-	if bytes.Contains(body, []byte(tok)) || bytes.Contains(body, []byte(hashToken(tok))) || bytes.Contains(body, []byte("token_hash")) {
+	if bytes.Contains(body, []byte(tok)) || bytes.Contains(body, []byte(tokenutil.Hash(tok))) || bytes.Contains(body, []byte("token_hash")) {
 		t.Errorf("token list leaks secret: %s", body)
 	}
 	if st, _ := s.member.do("DELETE", "/api/me/tokens/"+itoa(s.tokenID), nil); st != 404 {
@@ -961,8 +965,8 @@ func TestSecTokenLifecycle(t *testing.T) {
 
 	// revocation is immediate
 	var rv struct {
-		Token   string   `json:"token"`
-		Details APIToken `json:"details"`
+		Token   string          `json:"token"`
+		Details domain.APIToken `json:"details"`
 	}
 	s.member.must("POST", "/api/me/tokens", map[string]any{"name": "r"}, 201, &rv)
 	rc := s.tenv.bearerClient(rv.Token)
@@ -989,10 +993,10 @@ func TestSecSessionHandling(t *testing.T) {
 	// fixation: a pre-set cookie value is never adopted
 	st, h, _ := rawReq(t, s.tenv, "POST", "/api/auth/login", map[string]string{"X-Requested-With": "x", "Cookie": "kanban_session=attacker-chosen"}, []byte(`{"login":"mia","password":"password123"}`))
 	sc := h.Get("Set-Cookie")
-	if st != 200 || strings.Contains(sc, "attacker-chosen") || !strings.HasPrefix(sc, sessionCookie+"=") {
+	if st != 200 || strings.Contains(sc, "attacker-chosen") || !strings.HasPrefix(sc, auth.SessionCookie+"=") {
 		t.Fatalf("login: %d %s", st, sc)
 	}
-	val := strings.TrimPrefix(strings.Split(sc, ";")[0], sessionCookie+"=")
+	val := strings.TrimPrefix(strings.Split(sc, ";")[0], auth.SessionCookie+"=")
 	if len(val) < 32 {
 		t.Errorf("session token too short: %d chars", len(val))
 	}
@@ -1011,7 +1015,7 @@ func TestSecSessionHandling(t *testing.T) {
 	// Secure flag with https
 	t.Setenv("APP_URL", "https://kanban.example.com")
 	t.Setenv("COOKIE_SECURE", "")
-	sec := newEnv(t, func(c *Config) { c.CookieSecure = loadConfig().CookieSecure })
+	sec := newEnv(t, func(c *settings.Config) { c.CookieSecure = settings.LoadConfig().CookieSecure })
 	_, h, _ = rawReq(t, sec, "POST", "/api/setup", map[string]string{"X-Requested-With": "x"}, []byte(`{"email":"a@example.com","username":"admin","name":"A","password":"password123"}`))
 	if !strings.Contains(strings.ToLower(h.Get("Set-Cookie")), "secure") {
 		t.Errorf("Secure flag missing for https APP_URL: %s", h.Get("Set-Cookie"))
@@ -1101,7 +1105,7 @@ func TestSecLoginRateLimitNotBypassable(t *testing.T) {
 	e := newEnv(t)
 	e.client().must("POST", "/api/setup", map[string]any{"email": "a@example.com", "username": "known", "name": "A", "password": "password123"}, 201, nil)
 	var last int
-	for i := 0; i < loginMaxFails+2; i++ {
+	for i := 0; i < auth.LoginMaxFails+2; i++ {
 		st, _, _ := rawReq(t, e, "POST", "/api/auth/login", map[string]string{
 			"X-Requested-With": "x",
 			"X-Forwarded-For":  fmt.Sprintf("10.0.0.%d", i), // rotating spoofed client IPs
@@ -1145,7 +1149,7 @@ func TestSecAttachmentsNoActiveContent(t *testing.T) {
 		if res.StatusCode != 201 {
 			continue // rejecting is fine too
 		}
-		var atts []Attachment
+		var atts []domain.Attachment
 		mustJSON(t, body, &atts)
 		for _, q := range []string{"", "?inline=1"} {
 			st, h, _ := rawReq(t, s.tenv, "GET", "/api/attachments/"+itoa(atts[0].ID)+q, map[string]string{"Cookie": cookieOf(t, s.admin)}, nil)
@@ -1295,7 +1299,7 @@ func TestSecEventStreamRequiresAccess(t *testing.T) {
 }
 
 func TestSecHSTSOnlyForHTTPS(t *testing.T) {
-	e := newEnv(t, func(c *Config) { c.AppURL = "https://kanban.example.com" })
+	e := newEnv(t, func(c *settings.Config) { c.AppURL = "https://kanban.example.com" })
 	srv := httptestServer(t, e.app.internalHandler())
 	res, err := http.Get(srv + "/api/setup")
 	if err != nil {
@@ -1310,7 +1314,7 @@ func TestSecHSTSOnlyForHTTPS(t *testing.T) {
 // ---------- 12. setup token ----------
 
 func TestSecSetupToken(t *testing.T) {
-	e := newEnv(t, func(c *Config) { c.SetupToken = "s3cret-setup" })
+	e := newEnv(t, func(c *settings.Config) { c.SetupToken = "s3cret-setup" })
 	var st struct {
 		Needed        bool `json:"needed"`
 		TokenRequired bool `json:"token_required"`
@@ -1393,10 +1397,9 @@ func TestSecAbuseLimits(t *testing.T) {
 		t.Errorf("1 MB description accepted: %d %.80s", code, data)
 	}
 	// per-account login limit (distributed guessing against one account)
-	e := newEnv(t, func(c *Config) {})
+	e := newEnv(t, func(c *settings.Config) {})
 	e.client().must("POST", "/api/setup", map[string]any{"email": "a@example.com", "username": "victim", "name": "V", "password": "password123"}, 201, nil)
-	trustProxyHeaders = true
-	defer func() { trustProxyHeaders = false }()
+	e.app.settings.ForceTrustProxy(true)
 	last := 0
 	for i := 0; i < 40; i++ {
 		st, _, _ := rawReq(t, e, "POST", "/api/auth/login", map[string]string{"X-Requested-With": "x", "X-Forwarded-For": fmt.Sprintf("10.9.%d.%d", i/250, i%250)}, []byte(`{"login":"victim","password":"guess"}`))

@@ -3,6 +3,8 @@ package app
 import (
 	"bufio"
 	"kanban/internal/mail"
+	"kanban/internal/notify"
+	"kanban/internal/settings"
 	"net"
 	"sort"
 
@@ -27,7 +29,7 @@ func (o *recordingOutbox) Enqueue(m mail.Message) {
 // recordMail routes the app's notification mail into a recorder.
 func recordMail(f *fixture) *recordingOutbox {
 	o := &recordingOutbox{}
-	f.app.outbox = o
+	f.app.notify.Outbox = o
 	return o
 }
 
@@ -50,7 +52,7 @@ func recipients(msgs []mail.Message) []string {
 }
 
 func TestNotificationRecipients(t *testing.T) {
-	f := newFixture(t, func(c *Config) {
+	f := newFixture(t, func(c *settings.Config) {
 		c.SMTPHost = "smtp.invalid"
 		c.SMTPFrom = "Kanban <kanban@example.com>"
 	})
@@ -64,10 +66,10 @@ func TestNotificationRecipients(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	out := recordMail(f)
 
-	send := func(n notification) []mail.Message {
+	send := func(n notify.Notification) []mail.Message {
 		t.Helper()
 		n.IssueID = is.ID
-		if err := f.app.sendNotification(n); err != nil {
+		if err := f.app.notify.Send(n); err != nil {
 			t.Fatal(err)
 		}
 		return drain(out)
@@ -75,7 +77,7 @@ func TestNotificationRecipients(t *testing.T) {
 	join := func(s []string) string { return strings.Join(s, ",") }
 
 	// Comment: actor, opted-out and excluded (mentioned) users get nothing.
-	msgs := send(notification{Kind: "comment", ActorID: f.uid["mia"], Detail: "hello\nworld", Exclude: []int64{f.uid["admin"]}})
+	msgs := send(notify.Notification{Kind: "comment", ActorID: f.uid["mia"], Detail: "hello\nworld", Exclude: []int64{f.uid["admin"]}})
 	if got := join(recipients(msgs)); got != "ollie" {
 		t.Fatalf("comment recipients = %s", got)
 	}
@@ -85,27 +87,27 @@ func TestNotificationRecipients(t *testing.T) {
 	}
 
 	// Mention: explicit recipients only, still respecting opt-out.
-	msgs = send(notification{Kind: "mention", ActorID: f.uid["mia"], Recipients: []int64{f.uid["vic"], f.uid["admin"]}, Detail: "@admin"})
+	msgs = send(notify.Notification{Kind: "mention", ActorID: f.uid["mia"], Recipients: []int64{f.uid["vic"], f.uid["admin"]}, Detail: "@admin"})
 	if got := join(recipients(msgs)); got != "admin" || !strings.Contains(msgs[0].Subject, "Mia mentioned you in WEB-1") {
 		t.Fatalf("mention = %s %+v", got, msgs)
 	}
 
 	// Status change by ollie → all other opted-in watchers.
-	msgs = send(notification{Kind: "status", ActorID: f.uid["ollie"], Detail: "To Do → Done"})
+	msgs = send(notify.Notification{Kind: "status", ActorID: f.uid["ollie"], Detail: "To Do → Done"})
 	if got := join(recipients(msgs)); got != "admin,mia" || !strings.Contains(msgs[0].Subject, "To Do → Done") {
 		t.Fatalf("status = %s %+v", got, msgs)
 	}
 
 	// Watchers who lost project access are skipped.
 	f.admin.must("DELETE", "/api/projects/WEB/members/"+itoa(f.uid["ollie"]), nil, 200, nil)
-	msgs = send(notification{Kind: "comment", ActorID: f.uid["mia"], Detail: "x"})
+	msgs = send(notify.Notification{Kind: "comment", ActorID: f.uid["mia"], Detail: "x"})
 	if got := join(recipients(msgs)); got != "admin" {
 		t.Fatalf("after removal = %s", got)
 	}
 
 	// Deactivated users are skipped.
 	f.admin.must("PATCH", "/api/users/"+itoa(f.uid["mia"]), map[string]any{"is_active": false}, 200, nil)
-	msgs = send(notification{Kind: "assigned", ActorID: f.uid["admin"], Recipients: []int64{f.uid["mia"]}})
+	msgs = send(notify.Notification{Kind: "assigned", ActorID: f.uid["admin"], Recipients: []int64{f.uid["mia"]}})
 	if len(msgs) != 0 {
 		t.Fatalf("deactivated user mailed: %+v", msgs)
 	}
@@ -113,7 +115,7 @@ func TestNotificationRecipients(t *testing.T) {
 
 // End-to-end through the HTTP API: a comment with a mention produces exactly one mail per person.
 func TestCommentMentionMailsOnce(t *testing.T) {
-	f := newFixture(t, func(c *Config) {
+	f := newFixture(t, func(c *settings.Config) {
 		c.SMTPHost = "smtp.invalid"
 		c.SMTPFrom = "kanban@example.com"
 	})
@@ -226,7 +228,7 @@ func TestDeliverAndTestEmail(t *testing.T) {
 	}
 
 	srv := startFakeSMTP(t)
-	f := newFixture(t, func(c *Config) {
+	f := newFixture(t, func(c *settings.Config) {
 		c.SMTPHost = "127.0.0.1"
 		c.SMTPPort = srv.port()
 		c.SMTPSecurity = "none"
@@ -257,7 +259,7 @@ func TestDeliverAndTestEmail(t *testing.T) {
 		t.Fatal("invalid From accepted")
 	}
 	// Unreachable server → 502 from the endpoint.
-	f2 := newFixture(t, func(c *Config) {
+	f2 := newFixture(t, func(c *settings.Config) {
 		c.SMTPHost = "127.0.0.1"
 		c.SMTPPort = closedPort(t)
 		c.SMTPFrom = "kanban@example.com"

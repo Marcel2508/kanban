@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"kanban/internal/domain"
 	"kanban/internal/importer/jsonfile"
+	"kanban/internal/importer/writer"
 	"os"
 	"path/filepath"
 	"sort"
@@ -75,7 +77,7 @@ func TestCLIImportAndExportJSON(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("import: %d\n%s\n%s", code, out, errOut)
 	}
-	var rep importReport
+	var rep writer.Report
 	if err := json.Unmarshal([]byte(out), &rep); err != nil || rep.ProjectKey != "ABC" || rep.Counts["issues"].Created != 4 {
 		t.Fatalf("report %v: %s", err, out)
 	}
@@ -103,7 +105,7 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	f := newFixture(t)
 	v := struct{ ID int64 }{}
 	f.admin.must("POST", "/api/projects/WEB/versions", map[string]any{"name": "2.0"}, 201, &v)
-	var sp Sprint
+	var sp domain.Sprint
 	f.admin.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &sp)
 	parent := f.createIssue(f.admin, map[string]any{"title": "Parent", "description": "Beschreibung mit **Markdown**", "priority": "high",
 		"assignee_id": f.uid["mia"], "estimate": 3, "version_id": v.ID, "sprint_id": sp.ID})
@@ -116,7 +118,7 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	b, err := f.app.exportBundle("WEB", filepath.Join(dir, "files"), dir)
+	b, err := f.app.imports.Export("WEB", filepath.Join(dir, "files"), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := e2.app.applyImport(context.Background(), b2, importOptions{CreateUsers: true}, nil)
+	rep, err := e2.app.imports.Apply(context.Background(), b2, writer.Options{CreateUsers: true}, nil)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -140,10 +142,10 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 		t.Fatalf("report %+v", rep)
 	}
 
-	var orig, got []IssueSummary
+	var orig, got []domain.IssueSummary
 	f.admin.must("GET", "/api/projects/WEB/issues", nil, 200, &orig)
 	a2.must("GET", "/api/projects/WEB/issues", nil, 200, &got)
-	summary := func(list []IssueSummary) []string {
+	summary := func(list []domain.IssueSummary) []string {
 		var s []string
 		for _, i := range list {
 			s = append(s, i.Key+"|"+i.Title+"|"+i.Priority+"|"+itoa(int64(i.SubtaskCount))+"|"+itoa(int64(i.CommentCount))+"|"+itoa(int64(i.AttachmentCount)))
@@ -162,7 +164,7 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 			t.Fatalf("lanes differ: %+v vs %+v", pd1.Lanes, pd2.Lanes)
 		}
 	}
-	var d IssueDetail
+	var d domain.IssueDetail
 	a2.must("GET", "/api/issues/"+parent.Key, nil, 200, &d)
 	if d.Description != "Beschreibung mit **Markdown**" || d.Estimate == nil || *d.Estimate != 3 || d.VersionID == nil || d.SprintID == nil ||
 		len(d.Subtasks) != 1 || d.Subtasks[0].Key != child.Key || len(d.Comments) != 1 || d.Comments[0].Body != "Kommentar @admin" || d.Comments[0].UserName != "Mia" {

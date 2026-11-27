@@ -1,6 +1,8 @@
 package app
 
 import (
+	"kanban/internal/auth"
+	"kanban/internal/domain"
 	"net/http"
 	"strings"
 	"testing"
@@ -62,8 +64,8 @@ func TestSetupFlow(t *testing.T) {
 
 // Me mirrors the /api/me response.
 type Me struct {
-	User     User       `json:"user"`
-	Projects []*Project `json:"projects"`
+	User     domain.User       `json:"user"`
+	Projects []*domain.Project `json:"projects"`
 }
 
 func TestSetupValidation(t *testing.T) {
@@ -94,7 +96,7 @@ func TestSetupValidation(t *testing.T) {
 				t.Fatalf("got %d %s, want 400 %s", code, data, tc.code)
 			}
 			// Nothing was created.
-			if needed, _ := e.app.setupNeeded(); !needed {
+			if needed, _ := e.app.auth.SetupNeeded(); !needed {
 				t.Fatal("user created despite validation error")
 			}
 		})
@@ -121,7 +123,7 @@ func TestLogin(t *testing.T) {
 		res.Body.Close()
 		var found bool
 		for _, ck := range res.Cookies() {
-			if ck.Name == sessionCookie {
+			if ck.Name == auth.SessionCookie {
 				found = true
 				if !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode {
 					t.Fatalf("cookie flags: %+v", ck)
@@ -164,7 +166,7 @@ func TestLogin(t *testing.T) {
 func TestLoginRateLimit(t *testing.T) {
 	f := newFixture(t)
 	c := f.client()
-	for i := 0; i < loginMaxFails; i++ {
+	for i := 0; i < auth.LoginMaxFails; i++ {
 		code, _ := c.do("POST", "/api/auth/login", map[string]string{"login": "mia", "password": "bad-password"})
 		if code != 401 {
 			t.Fatalf("attempt %d: %d", i, code)
@@ -172,7 +174,7 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	code, data := c.do("POST", "/api/auth/login", map[string]string{"login": "mia", "password": testPassword})
 	if code != 429 || errCode(data) != "too_many_attempts" {
-		t.Fatalf("after %d failures: %d %s", loginMaxFails, code, data)
+		t.Fatalf("after %d failures: %d %s", auth.LoginMaxFails, code, data)
 	}
 }
 
@@ -251,7 +253,7 @@ func TestChangePassword(t *testing.T) {
 
 func TestPatchMe(t *testing.T) {
 	f := newFixture(t)
-	var u User
+	var u domain.User
 	f.member.must("PATCH", "/api/me", map[string]any{"name": " Mia M. ", "lang": "xx", "notify_email": false}, 200, &u)
 	if u.Name != "Mia M." || u.Lang != "de" || u.NotifyEmail {
 		t.Fatalf("patched user = %+v", u)
@@ -321,7 +323,7 @@ func TestAdminUserManagement(t *testing.T) {
 
 	// The user directory: admin sees all, project owners see active users, others are refused.
 	f.admin.must("PATCH", "/api/users/"+itoa(f.uid["otto"]), map[string]any{"is_active": false}, 200, nil)
-	var all, visible []User
+	var all, visible []domain.User
 	f.admin.must("GET", "/api/users", nil, 200, &all)
 	f.owner.must("GET", "/api/users", nil, 200, &visible)
 	if len(all) != 5 || len(visible) != 4 {

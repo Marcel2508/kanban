@@ -1,6 +1,7 @@
 package app
 
 import (
+	"kanban/internal/domain"
 	"testing"
 	"time"
 )
@@ -9,7 +10,7 @@ func TestSprintLifecycle(t *testing.T) {
 	f := newFixture(t)
 	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"use_sprints": true}, 200, nil)
 
-	var s1, s2 Sprint
+	var s1, s2 domain.Sprint
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": ""}, 201, &s1)
 	if s1.Name != "WEB Sprint 1" || s1.State != "planned" {
 		t.Fatalf("auto-named sprint = %+v", s1)
@@ -23,7 +24,7 @@ func TestSprintLifecycle(t *testing.T) {
 	}
 
 	// Partial update: only goal changes.
-	var upd Sprint
+	var upd domain.Sprint
 	f.member.must("PATCH", "/api/sprints/"+itoa(s2.ID), map[string]any{"goal": "new goal"}, 200, &upd)
 	if upd.Goal != "new goal" || upd.Name != "Second" || upd.StartDate == nil {
 		t.Fatalf("partial update = %+v", upd)
@@ -41,7 +42,7 @@ func TestSprintLifecycle(t *testing.T) {
 	sub := f.createIssue(f.member, map[string]any{"title": "sub", "parent_id": open1.ID})
 
 	// Start: default dates; only one active sprint at a time.
-	var started Sprint
+	var started domain.Sprint
 	f.member.must("POST", "/api/sprints/"+itoa(s1.ID)+"/start", map[string]any{}, 200, &started)
 	today := time.Now().Format("2006-01-02")
 	if started.State != "active" || started.StartDate == nil || *started.StartDate != today || started.EndDate == nil {
@@ -100,7 +101,7 @@ func TestSprintLifecycle(t *testing.T) {
 
 func TestCompleteSprintToBacklog(t *testing.T) {
 	f := newFixture(t)
-	var s Sprint
+	var s domain.Sprint
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{}, 201, &s)
 	is := f.createIssue(f.member, map[string]any{"title": "x", "sprint_id": s.ID, "lane_id": f.lanes[1].ID})
 	f.member.must("POST", "/api/sprints/"+itoa(s.ID)+"/start", map[string]any{"start_date": "2030-02-01", "end_date": "2030-02-10"}, 200, nil)
@@ -118,7 +119,7 @@ func TestCompleteSprintToBacklog(t *testing.T) {
 func TestSprintForeignProject(t *testing.T) {
 	f := newFixture(t)
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
-	var foreign Sprint
+	var foreign domain.Sprint
 	f.admin.must("POST", "/api/projects/OPS/sprints", map[string]any{}, 201, &foreign)
 	is := f.createIssue(f.member, map[string]any{"title": "x"})
 	if code, _ := f.member.do("PATCH", "/api/issues/"+is.Key, map[string]any{"sprint_id": foreign.ID}); code != 400 {

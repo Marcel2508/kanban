@@ -5,6 +5,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -348,3 +349,19 @@ func (db *DB) Tx(fn func(tx *sql.Tx) error) error {
 
 // SchemaVersion returns the number of migrations known to this binary.
 func SchemaVersion() int { return len(migrations) }
+
+// IsUniqueErr reports whether err is a SQLite UNIQUE constraint violation.
+func IsUniqueErr(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+// ScalarString runs a single-column, single-row query for id and returns the string value,
+// or "" when id is nil or nothing matched (used for display names in activity entries).
+func ScalarString(q Querier, query string, id *int64) string {
+	if id == nil {
+		return ""
+	}
+	var s string
+	_ = q.QueryRow(query, *id).Scan(&s)
+	return s
+}

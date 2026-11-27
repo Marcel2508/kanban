@@ -18,15 +18,15 @@ import (
 	"time"
 )
 
-func jiraNoSleep(context.Context, time.Duration) error { return nil }
+func noSleep(context.Context, time.Duration) error { return nil }
 
-func jiraFetchBundle(t *testing.T, c Config) (*importer.Bundle, []string) {
+func fetchBundle(t *testing.T, c Config) (*importer.Bundle, []string) {
 	t.Helper()
 	src, err := NewSource(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	src.sleep = jiraNoSleep
+	src.sleep = noSleep
 	var logs []string
 	b, err := src.Fetch(context.Background(), func(f string, a ...any) { logs = append(logs, f) })
 	if err != nil {
@@ -35,7 +35,7 @@ func jiraFetchBundle(t *testing.T, c Config) (*importer.Bundle, []string) {
 	return b, logs
 }
 
-func jiraIssueByKey(b *importer.Bundle, key string) *importer.Issue {
+func issueByKey(b *importer.Bundle, key string) *importer.Issue {
 	for i := range b.Issues {
 		if b.Issues[i].Key == key {
 			return &b.Issues[i]
@@ -44,7 +44,7 @@ func jiraIssueByKey(b *importer.Bundle, key string) *importer.Issue {
 	return nil
 }
 
-func jiraHasWarning(b *importer.Bundle, sub string) bool {
+func hasWarning(b *importer.Bundle, sub string) bool {
 	for _, w := range b.Warnings {
 		if strings.Contains(w, sub) {
 			return true
@@ -59,7 +59,7 @@ func TestJiraCloudImport(t *testing.T) {
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("anna@example.com:cloud-token"))
 	fj := jiratest.NewFake(t, "cloud", auth)
 	fj.Limit429 = 1 // first /project call is rate limited
-	b, logs := jiraFetchBundle(t, Config{BaseURL: fj.Srv.URL + "/", Email: "anna@example.com", Token: "cloud-token", Project: "abc"})
+	b, logs := fetchBundle(t, Config{BaseURL: fj.Srv.URL + "/", Email: "anna@example.com", Token: "cloud-token", Project: "abc"})
 
 	if fj.Hits["/rest/api/3/project/ABC"] != 2 {
 		t.Errorf("expected one retry after 429, got %d project calls", fj.Hits["/rest/api/3/project/ABC"])
@@ -91,7 +91,7 @@ func TestJiraCloudImport(t *testing.T) {
 	if len(b.Issues) != 7 {
 		t.Fatalf("issues: %d", len(b.Issues))
 	}
-	i1 := jiraIssueByKey(b, "ABC-1")
+	i1 := issueByKey(b, "ABC-1")
 	if i1.Number != 1 || i1.Priority != "high" || i1.AssigneeID != "acc-anna" || i1.ReporterID != "acc-ben" || i1.StatusID != "10001" {
 		t.Errorf("ABC-1 fields: %+v", i1)
 	}
@@ -138,16 +138,16 @@ func TestJiraCloudImport(t *testing.T) {
 	}
 
 	// priorities incl. unknown ones
-	if jiraIssueByKey(b, "ABC-2").Priority != "highest" || jiraIssueByKey(b, "ABC-3").Priority != "medium" ||
-		jiraIssueByKey(b, "ABC-6").Priority != "lowest" || jiraIssueByKey(b, "ABC-7").Priority != "lowest" {
+	if issueByKey(b, "ABC-2").Priority != "highest" || issueByKey(b, "ABC-3").Priority != "medium" ||
+		issueByKey(b, "ABC-6").Priority != "lowest" || issueByKey(b, "ABC-7").Priority != "lowest" {
 		t.Error("priority mapping")
 	}
-	if !jiraHasWarning(b, `"Wichtig"`) {
+	if !hasWarning(b, `"Wichtig"`) {
 		t.Errorf("missing unknown-priority warning: %v", b.Warnings)
 	}
 
 	// sprint choice: active over future over closed
-	if jiraIssueByKey(b, "ABC-2").SprintID != "2" || jiraIssueByKey(b, "ABC-3").SprintID != "" {
+	if issueByKey(b, "ABC-2").SprintID != "2" || issueByKey(b, "ABC-3").SprintID != "" {
 		t.Error("sprint choice")
 	}
 	if len(b.Sprints) != 3 {
@@ -166,18 +166,18 @@ func TestJiraCloudImport(t *testing.T) {
 	if len(b.Versions) != 3 || b.Versions[0].ReleaseDate != "2026-12-15" || !b.Versions[2].Released {
 		t.Errorf("versions: %+v", b.Versions)
 	}
-	if !jiraHasWarning(b, "several fix versions") {
+	if !hasWarning(b, "several fix versions") {
 		t.Error("missing multiple-versions warning")
 	}
 
 	// hierarchy: real subtask keeps parent, orphan loses it, epic children become relates links
-	if jiraIssueByKey(b, "ABC-4").ParentID != "10001" {
+	if issueByKey(b, "ABC-4").ParentID != "10001" {
 		t.Error("ABC-4 should be a subtask of ABC-1")
 	}
-	if jiraIssueByKey(b, "ABC-5").ParentID != "" || !jiraHasWarning(b, "parent outside the import") {
+	if issueByKey(b, "ABC-5").ParentID != "" || !hasWarning(b, "parent outside the import") {
 		t.Error("orphaned subtask parent should be dropped with a warning")
 	}
-	if !jiraHasWarning(b, "epic/parent") {
+	if !hasWarning(b, "epic/parent") {
 		t.Errorf("missing epic warning: %v", b.Warnings)
 	}
 
@@ -217,7 +217,7 @@ func TestJiraCloudImport(t *testing.T) {
 	if users["acc-anna"].Email != "anna@example.com" || users["acc-ben"].Email != "" || users["acc-clara"].Active {
 		t.Errorf("users: %+v", b.Users)
 	}
-	if !jiraHasWarning(b, "no visible e-mail") {
+	if !hasWarning(b, "no visible e-mail") {
 		t.Error("missing hidden e-mail warning")
 	}
 }
@@ -226,7 +226,7 @@ func TestJiraCloudImport(t *testing.T) {
 
 func TestJiraServerImport(t *testing.T) {
 	fj := jiratest.NewFake(t, "server", "Bearer pat-secret")
-	b, _ := jiraFetchBundle(t, Config{BaseURL: fj.Srv.URL, Token: "pat-secret", Project: "OPS"})
+	b, _ := fetchBundle(t, Config{BaseURL: fj.Srv.URL, Token: "pat-secret", Project: "OPS"})
 
 	if fj.Hits["/rest/api/2/search"] != 2 {
 		t.Errorf("startAt pagination: %d search calls", fj.Hits["/rest/api/2/search"])
@@ -237,7 +237,7 @@ func TestJiraServerImport(t *testing.T) {
 	if len(b.Issues) != 3 {
 		t.Fatalf("issues: %d", len(b.Issues))
 	}
-	o1 := jiraIssueByKey(b, "OPS-1")
+	o1 := issueByKey(b, "OPS-1")
 	if o1.Estimate == nil || *o1.Estimate != 7.5 || o1.Priority != "highest" || o1.AssigneeID != "JIRAUSER10100" {
 		t.Errorf("OPS-1: %+v", o1)
 	}
@@ -261,13 +261,13 @@ func TestJiraServerImport(t *testing.T) {
 	if len(o1.Comments) != 1 || o1.Comments[0].Body != "Läuft, **fast** fertig" {
 		t.Errorf("comments: %+v", o1.Comments)
 	}
-	if jiraIssueByKey(b, "OPS-2").Estimate == nil || *jiraIssueByKey(b, "OPS-2").Estimate != 1 || jiraIssueByKey(b, "OPS-3").Estimate != nil {
+	if issueByKey(b, "OPS-2").Estimate == nil || *issueByKey(b, "OPS-2").Estimate != 1 || issueByKey(b, "OPS-3").Estimate != nil {
 		t.Error("hour estimates")
 	}
-	if jiraIssueByKey(b, "OPS-2").Rank != 0 || jiraIssueByKey(b, "OPS-1").Rank != 1 || jiraIssueByKey(b, "OPS-3").Rank != 2 {
+	if issueByKey(b, "OPS-2").Rank != 0 || issueByKey(b, "OPS-1").Rank != 1 || issueByKey(b, "OPS-3").Rank != 2 {
 		t.Error("rank order")
 	}
-	if jiraIssueByKey(b, "OPS-3").Description != "Nur nach Freigabe" {
+	if issueByKey(b, "OPS-3").Description != "Nur nach Freigabe" {
 		t.Error("plain wiki text")
 	}
 	if len(b.Users) != 1 || b.Users[0].Username != "dave" || b.Users[0].Email != "dave@example.com" {
@@ -281,14 +281,14 @@ func TestJiraErrors(t *testing.T) {
 	fj := jiratest.NewFake(t, "cloud", "Basic "+base64.StdEncoding.EncodeToString([]byte("a@b.c:right")))
 
 	src, _ := NewSource(Config{BaseURL: fj.Srv.URL, Email: "a@b.c", Token: "wrong", Project: "ABC"})
-	src.sleep = jiraNoSleep
+	src.sleep = noSleep
 	_, err := src.Fetch(context.Background(), nil)
 	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "authentication failed") || strings.Contains(err.Error(), "wrong") {
 		t.Errorf("401 error: %v", err)
 	}
 
 	src, _ = NewSource(Config{BaseURL: fj.Srv.URL, Email: "a@b.c", Token: "right", Project: "NOPE"})
-	src.sleep = jiraNoSleep
+	src.sleep = noSleep
 	_, err = src.Fetch(context.Background(), nil)
 	if err == nil || !strings.Contains(err.Error(), "404") || !strings.Contains(err.Error(), "No project could be found") {
 		t.Errorf("404 error: %v", err)
@@ -334,7 +334,7 @@ func TestJiraAttachmentHostGuard(t *testing.T) {
 	if _, err := src.attachmentFetcher(foreign.URL + "/a.txt")(context.Background()); err == nil {
 		t.Error("foreign attachment URL must be refused")
 	}
-	if jiraTrustedMediaHost("api.media.atlassian.com") != true || jiraTrustedMediaHost("evil-atlassian.com") {
+	if trustedMediaHost("api.media.atlassian.com") != true || trustedMediaHost("evil-atlassian.com") {
 		t.Error("media host check")
 	}
 }
@@ -360,9 +360,6 @@ func TestJiraRetryAfter(t *testing.T) {
 	if len(waits) != 2 || waits[0] != 7*time.Second {
 		t.Errorf("waits %v", waits)
 	}
-	if jiraRetryAfter("", 3) != 8*time.Second || jiraRetryAfter("999", 0) != 120*time.Second {
-		t.Error("retry-after parsing")
-	}
 }
 
 func TestJiraFlags(t *testing.T) {
@@ -373,7 +370,7 @@ func TestJiraFlags(t *testing.T) {
 	parse := func(args ...string) (*Source, error) {
 		fs := flag.NewFlagSet("jira", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
-		mk := jiraFlags(fs)
+		mk := registerFlags(fs)
 		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
@@ -385,11 +382,11 @@ func TestJiraFlags(t *testing.T) {
 	}
 	t.Setenv("JIRA_TOKEN", "from-env")
 	s, err := parse("--url", "https://x.atlassian.net", "--project", "ABC")
-	if err != nil || s.cfg.Token != "from-env" || s.auth != "Bearer from-env" {
+	if err != nil || s.cfg.Token != "from-env" || s.cfg.Email != "" {
 		t.Errorf("env token: %v %+v", err, s)
 	}
 	s, err = parse("--url", "https://x.atlassian.net", "--project", "ABC", "--token-file", tf, "--email", "me@x.de")
-	if err != nil || s.cfg.Token != "from-file" || !strings.HasPrefix(s.auth, "Basic ") {
+	if err != nil || s.cfg.Token != "from-file" || s.cfg.Email != "me@x.de" {
 		t.Errorf("file token: %v", err)
 	}
 	s, err = parse("--url", "https://x.atlassian.net", "--project", "ABC", "--token", "flag", "--jql", "type = Bug", "--since", "2026-01-01")
@@ -448,7 +445,7 @@ func TestJiraADFToMarkdown(t *testing.T) {
 			"| a\\|b |\n| --- |"},
 	}
 	for _, c := range cases {
-		if got := jiraADFToMarkdown(json.RawMessage(c.in)); got != c.want {
+		if got := adfToMarkdown(json.RawMessage(c.in)); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}
 	}
@@ -474,7 +471,7 @@ func TestJiraWikiToMarkdown(t *testing.T) {
 		{"unterminated code", "{code}\nx", "```\nx\n```"},
 	}
 	for _, c := range cases {
-		if got := jiraWikiToMarkdown(c.in); got != c.want {
+		if got := wikiToMarkdown(c.in); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}
 	}
@@ -483,34 +480,34 @@ func TestJiraWikiToMarkdown(t *testing.T) {
 func TestJiraHelpers(t *testing.T) {
 	for in, want := range map[string]string{"Highest": "highest", "Blocker": "highest", "critical": "highest", "High": "high", "Major": "high",
 		"Medium": "medium", "": "medium", "Low": "low", "Minor": "low", "Lowest": "lowest", "Trivial": "lowest"} {
-		if got, ok := jiraPriority(in); got != want || !ok {
+		if got, ok := mapPriority(in); got != want || !ok {
 			t.Errorf("priority %q → %s %v", in, got, ok)
 		}
 	}
-	if got, ok := jiraPriority("P1"); got != "medium" || ok {
+	if got, ok := mapPriority("P1"); got != "medium" || ok {
 		t.Error("unknown priority")
 	}
-	if jiraLinkType("Blocks", "blocks") != "blocks" || jiraLinkType("Duplicate", "duplicates") != "duplicates" ||
-		jiraLinkType("Cloners", "clones") != "relates" || jiraLinkType("Problem/Incident", "causes") != "relates" {
+	if mapLinkType("Blocks", "blocks") != "blocks" || mapLinkType("Duplicate", "duplicates") != "duplicates" ||
+		mapLinkType("Cloners", "clones") != "relates" || mapLinkType("Problem/Incident", "causes") != "relates" {
 		t.Error("link types")
 	}
-	if jiraKeyNumber("ABC-123") != 123 || jiraKeyNumber("A_B-7") != 7 || jiraKeyNumber("x") != 0 {
+	if keyNumber("ABC-123") != 123 || keyNumber("A_B-7") != 7 || keyNumber("x") != 0 {
 		t.Error("key numbers")
 	}
-	if jiraTime("2026-01-15T09:30:00.000+0100") != "2026-01-15T08:30:00Z" || jiraTime("<null>") != "" || jiraTime("garbage") != "" {
+	if normalizeTime("2026-01-15T09:30:00.000+0100") != "2026-01-15T08:30:00Z" || normalizeTime("<null>") != "" || normalizeTime("garbage") != "" {
 		t.Error("times")
 	}
-	if jiraDate("2026-03-01") != "2026-03-01" || jiraDate("2026-03-01T23:30:00.000-0500") != "2026-03-02" || jiraDate("") != "" {
+	if normalizeDate("2026-03-01") != "2026-03-01" || normalizeDate("2026-03-01T23:30:00.000-0500") != "2026-03-02" || normalizeDate("") != "" {
 		t.Error("dates")
 	}
-	vals := parseJiraSprints(json.RawMessage(`[{"id":1,"state":"closed","name":"a"},{"id":2,"state":"future","name":"b"},{"id":3,"state":"closed","name":"c"}]`))
-	if len(vals) != 3 || pickJiraSprint(vals).ID != "2" {
+	vals := parseSprints(json.RawMessage(`[{"id":1,"state":"closed","name":"a"},{"id":2,"state":"future","name":"b"},{"id":3,"state":"closed","name":"c"}]`))
+	if len(vals) != 3 || pickSprint(vals).ID != "2" {
 		t.Errorf("pick future over closed: %+v", vals)
 	}
-	if pickJiraSprint(vals[2:]).ID != "3" {
+	if pickSprint(vals[2:]).ID != "3" {
 		t.Error("last closed sprint")
 	}
-	if v, ok := parseLegacyJiraSprint("x@1[id=5,rapidViewId=1,state=FUTURE,name=S, mit Komma,goal=<null>,startDate=<null>]"); !ok || v.Name != "S, mit Komma" || v.Goal != "" || v.State != "planned" {
+	if v, ok := parseLegacySprint("x@1[id=5,rapidViewId=1,state=FUTURE,name=S, mit Komma,goal=<null>,startDate=<null>]"); !ok || v.Name != "S, mit Komma" || v.Goal != "" || v.State != "planned" {
 		t.Errorf("legacy sprint %+v", v)
 	}
 }

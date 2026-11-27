@@ -1,11 +1,26 @@
+// Package app wires the kanban server: it builds the feature services (auth, projects,
+// planning, issues, notify, gitlab, settings, import/export) on one database, mounts their
+// handlers on the router and runs the HTTP server and the command line.
 package app
 
 import (
 	"context"
 	"errors"
 	"io"
+	"kanban/internal/access"
+	"kanban/internal/auth"
+	"kanban/internal/blob"
+	"kanban/internal/clock"
+	"kanban/internal/gitlab"
+	"kanban/internal/importer/writer"
+	"kanban/internal/issues"
 	"kanban/internal/mail"
+	"kanban/internal/notify"
+	"kanban/internal/planning"
+	"kanban/internal/projects"
+	"kanban/internal/ratelimit"
 	"kanban/internal/realtime"
+	"kanban/internal/settings"
 	"kanban/internal/store"
 	"log"
 	"net/http"
@@ -17,14 +32,23 @@ import (
 	"time"
 )
 
-// App is the application: database, live-update hub, mailer, login limiter and the HTTP router.
+// App is the wired application: shared infrastructure plus one service per feature.
 type App struct {
-	cfg    Config
+	cfg    settings.Config
 	db     *store.DB
 	hub    *realtime.Hub
 	mailer *mail.Mailer
-	outbox mail.Outbox // where notification e-mails go (the mailer; tests record)
-	limit  *loginLimiter
+	clock  clock.Clock
+	authz  access.Authorizer
+
+	settings *settings.Service
+	auth     *auth.Service
+	projects *projects.Service
+	planning *planning.Service
+	issues   *issues.Service
+	notify   *notify.Service
+	gitlab   *gitlab.Service
+	imports  *writer.Writer
 
 	routerOnce    sync.Once
 	router        http.Handler
@@ -39,7 +63,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // runServer is the HTTP server (the default command).
 func runServer() {
-	cfg := loadConfig()
+	cfg := settings.LoadConfig()
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "attachments"), 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}
@@ -50,17 +74,17 @@ func runServer() {
 	defer db.Close()
 
 	app := newApp(cfg, db)
-	if _, err := app.secretKey(); err != nil { // create DATA_DIR/secret.key on first start
+	if _, err := app.settings.SecretKey(); err != nil { // create DATA_DIR/secret.key on first start
 		log.Fatalf("secret key: %v", err)
 	}
-	if needed, err := app.setupNeeded(); err == nil && needed {
+	if needed, err := app.auth.SetupNeeded(); err == nil && needed {
 		if cfg.SetupToken == "" {
 			log.Printf("WARNING: no users yet - the first visitor can create the admin account. Set SETUP_TOKEN to protect the setup page.")
 		} else {
 			log.Printf("setup pending: the setup page requires SETUP_TOKEN")
 		}
 	}
-	go app.mailer.Run()
+	app.mailer.Start()
 	go app.cleanupLoop()
 
 	srv := &http.Server{
@@ -73,7 +97,7 @@ func runServer() {
 	}
 
 	go func() {
-		log.Printf("%s listening on :%s (app url %s, smtp configured: %v)", app.appName(), cfg.Port, app.appURL(), app.mailer.Configured())
+		log.Printf("%s listening on :%s (app url %s, smtp configured: %v)", app.settings.AppName(), cfg.Port, app.settings.AppURL(), app.mailer.Configured())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server: %v", err)
 		}
@@ -90,20 +114,37 @@ func runServer() {
 	app.mailer.Stop()
 }
 
-// newApp wires an App; runtime settings (admin menu) are read through its accessors.
-func newApp(cfg Config, db *store.DB) *App {
-	a := &App{cfg: cfg, db: db, hub: realtime.New(), limit: newLoginLimiter()}
-	a.mailer = mail.New(a.smtpSettings)
-	a.outbox = a.mailer
+// newApp wires all services on db. Runtime settings (admin menu) are read through
+// the settings service on every use, so changes apply without a restart.
+func newApp(cfg settings.Config, db *store.DB) *App {
+	clk := clock.System{}
+	hub := realtime.New()
+	attachments := blob.Dir{Root: filepath.Join(cfg.DataDir, "attachments")}
+	branding := blob.Dir{Root: filepath.Join(cfg.DataDir, "branding")}
+	limiter := ratelimit.New(auth.LimiterWindow, clk)
+	authz := access.Checker{DB: db}
+
+	st := settings.New(cfg, db, branding)
+	mailer := mail.New(st.SMTP)
+
+	a := &App{cfg: cfg, db: db, hub: hub, mailer: mailer, clock: clk, authz: authz, settings: st}
+	a.notify = &notify.Service{DB: db, Auth: authz, Site: st, Outbox: mailer, Mailer: mailer, Events: hub, Clock: clk}
+	a.auth = &auth.Service{DB: db, Auth: authz, Site: st, Mailer: mailer, Events: hub, Clock: clk, Limiter: limiter}
+	a.projects = &projects.Service{DB: db, Auth: authz, Events: hub, Attachments: attachments}
+	a.planning = &planning.Service{DB: db, Auth: authz, Events: hub, Clock: clk}
+	a.issues = &issues.Service{DB: db, Auth: authz, Events: hub, Attachments: attachments, Limits: st, Notifier: a.notify}
+	a.gitlab = &gitlab.Service{DB: db, Auth: authz, Issues: a.issues, Site: st, Notifier: a.notify, Events: hub, Clock: clk, Limiter: limiter}
+	a.imports = &writer.Writer{DB: db, Auth: authz, Site: st, Events: hub, Attachments: attachments}
 	return a
 }
 
+// cleanupLoop removes expired sessions and old notifications, hourly.
 func (a *App) cleanupLoop() {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
-		_, _ = a.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, store.Now())
-		if err := pruneNotifications(a.db); err != nil {
+		_, _ = a.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, clock.Stamp(a.clock))
+		if err := notify.Prune(a.db, a.clock.Now()); err != nil {
 			log.Printf("prune notifications: %v", err)
 		}
 		<-t.C

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"io"
+	"kanban/internal/domain"
 	"reflect"
 	"sort"
 	"strings"
@@ -13,7 +14,7 @@ func TestComments(t *testing.T) {
 	f := newFixture(t)
 	is := f.createIssue(f.owner, map[string]any{"title": "x"})
 
-	var c Comment
+	var c domain.Comment
 	f.member.must("POST", "/api/issues/"+is.Key+"/comments", map[string]any{"body": "  hello @vic and @otto and @nobody  "}, 201, &c)
 	if c.Body != "hello @vic and @otto and @nobody" || c.UserName != "Mia" {
 		t.Fatalf("comment = %+v", c)
@@ -42,7 +43,7 @@ func TestComments(t *testing.T) {
 	if code, _ := f.member.do("PATCH", "/api/comments/"+itoa(c.ID), map[string]any{"body": ""}); code != 400 {
 		t.Fatalf("edit to empty: %d", code)
 	}
-	var c2 Comment
+	var c2 domain.Comment
 	f.owner.must("POST", "/api/issues/"+is.Key+"/comments", map[string]any{"body": "owner"}, 201, &c2)
 	if code, _ := f.member.do("DELETE", "/api/comments/"+itoa(c2.ID), nil); code != 403 {
 		t.Fatalf("member deletes owner's comment: %d", code)
@@ -72,7 +73,7 @@ func TestMentionParsing(t *testing.T) {
 		{"`code` @x", nil},                            // too short / unknown
 	}
 	for _, tc := range cases {
-		ids := f.app.mentionedUsers(f.pid, tc.body)
+		ids := f.app.issues.MentionedUsers(f.pid, tc.body)
 		var got []string
 		for _, id := range ids {
 			for name, uid := range f.uid {
@@ -101,12 +102,12 @@ func TestAttachments(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("upload: %d %s", code, data)
 	}
-	var ats []Attachment
+	var ats []domain.Attachment
 	mustJSON(t, data, &ats)
 	if len(ats) != 3 {
 		t.Fatalf("uploaded %d", len(ats))
 	}
-	byName := map[string]Attachment{}
+	byName := map[string]domain.Attachment{}
 	for _, a := range ats {
 		byName[a.Filename] = a
 		if strings.ContainsAny(a.Filename, `/\`) {

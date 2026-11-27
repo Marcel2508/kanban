@@ -1,6 +1,7 @@
 package app
 
 import (
+	"kanban/internal/domain"
 	"testing"
 )
 
@@ -77,20 +78,20 @@ func newRoleRes(t *testing.T) *roleRes {
 	f := newFixture(t)
 	r := &roleRes{f: f}
 	f.createIssue(f.admin, map[string]any{"title": "First"})
-	var lanes []Lane
+	var lanes []domain.Lane
 	f.admin.must("POST", "/api/projects/WEB/lanes", map[string]any{"name": "Extra"}, 201, &lanes)
 	r.extraLane = lanes[len(lanes)-1].ID
-	var s Sprint
+	var s domain.Sprint
 	f.admin.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &s)
 	r.sprint = s.ID
-	var cm Comment
+	var cm domain.Comment
 	f.admin.must("POST", "/api/issues/WEB-1/comments", map[string]any{"body": "admin comment"}, 201, &cm)
 	r.comment = cm.ID
 	code, data := f.admin.upload("/api/issues/WEB-1/attachments", map[string][]byte{"admin.txt": []byte("x")})
 	if code != 201 {
 		t.Fatalf("admin upload: %d %s", code, data)
 	}
-	var ats []Attachment
+	var ats []domain.Attachment
 	mustJSON(t, data, &ats)
 	r.attachment = ats[0].ID
 	return r
@@ -99,7 +100,7 @@ func newRoleRes(t *testing.T) *roleRes {
 func TestProjectCreateAndVisibility(t *testing.T) {
 	f := newFixture(t)
 
-	var p Project
+	var p domain.Project
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "ops", "name": "Operations", "use_sprints": true}, 201, &p)
 	if p.Key != "OPS" || !p.UseSprints || p.Role != "owner" {
 		t.Fatalf("created project = %+v", p)
@@ -121,7 +122,7 @@ func TestProjectCreateAndVisibility(t *testing.T) {
 	}
 
 	// Admin creator becomes owner; admin sees all projects; members only theirs.
-	var adminList, memberList, outsiderList []Project
+	var adminList, memberList, outsiderList []domain.Project
 	f.admin.must("GET", "/api/projects", nil, 200, &adminList)
 	f.member.must("GET", "/api/projects", nil, 200, &memberList)
 	f.outsider.must("GET", "/api/projects", nil, 200, &outsiderList)
@@ -137,7 +138,7 @@ func TestProjectCreateAndVisibility(t *testing.T) {
 
 func TestProjectUpdate(t *testing.T) {
 	f := newFixture(t)
-	var p Project
+	var p domain.Project
 	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"name": " Site ", "description": " d ", "use_sprints": true}, 200, &p)
 	if p.Name != "Site" || p.Description != "d" || !p.UseSprints {
 		t.Fatalf("updated = %+v", p)
@@ -151,7 +152,7 @@ func TestLanes(t *testing.T) {
 	f := newFixture(t)
 	todo, done := f.lanes[0], f.lanes[3]
 
-	var lanes []Lane
+	var lanes []domain.Lane
 	f.owner.must("POST", "/api/projects/WEB/lanes", map[string]any{"name": " QA ", "wip_limit": -3}, 201, &lanes)
 	qa := lanes[len(lanes)-1]
 	if qa.Name != "QA" || qa.WipLimit != 0 || qa.Position != 4 {
@@ -161,7 +162,7 @@ func TestLanes(t *testing.T) {
 		t.Fatalf("empty lane name: %d", code)
 	}
 
-	var l Lane
+	var l domain.Lane
 	f.owner.must("PATCH", "/api/lanes/"+itoa(qa.ID), map[string]any{"name": "Testing", "is_done": true, "wip_limit": 3}, 200, &l)
 	if l.Name != "Testing" || !l.IsDone || l.WipLimit != 3 {
 		t.Fatalf("patched lane = %+v", l)
@@ -178,7 +179,7 @@ func TestLanes(t *testing.T) {
 	}
 	// Foreign lane ids in the order list are ignored.
 	f2 := f.admin
-	var other Project
+	var other domain.Project
 	f2.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, &other)
 	var opsData projectData
 	f2.must("GET", "/api/projects/OPS", nil, 200, &opsData)
@@ -220,7 +221,7 @@ func TestLanes(t *testing.T) {
 func TestMembers(t *testing.T) {
 	f := newFixture(t)
 
-	var members []Member
+	var members []domain.Member
 	f.owner.must("PUT", "/api/projects/WEB/members/"+itoa(f.uid["otto"]), map[string]any{"role": "member"}, 200, &members)
 	if len(members) != 5 {
 		t.Fatalf("members after add = %d", len(members))
@@ -293,7 +294,7 @@ func TestCreateProjectNormalisesKey(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("create: %d %s", code, data)
 	}
-	var p Project
+	var p domain.Project
 	mustJSON(t, data, &p)
 	if p.Key != "OPS" {
 		t.Fatalf("key = %q", p.Key)

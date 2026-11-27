@@ -1,6 +1,7 @@
 package app
 
 import (
+	"kanban/internal/domain"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func TestIssueUpdateAndActivity(t *testing.T) {
 	f := newFixture(t)
 	is := f.createIssue(f.member, map[string]any{"title": "Old"})
 
-	var d IssueDetail
+	var d domain.IssueDetail
 	f.member.must("PATCH", "/api/issues/"+is.Key, map[string]any{
 		"title": "New", "description": "**md**", "priority": "highest",
 		"lane_id": f.lanes[1].ID, "assignee_id": f.uid["ollie"],
@@ -93,7 +94,7 @@ func TestIssueUpdateAndActivity(t *testing.T) {
 	if d.Title != "New" || d.Description != "**md**" || d.Priority != "highest" || d.LaneID != f.lanes[1].ID || d.AssigneeID == nil {
 		t.Fatalf("updated = %+v", d.IssueSummary)
 	}
-	byField := map[string]Activity{}
+	byField := map[string]domain.Activity{}
 	for _, a := range d.Activities {
 		if a.Action == "updated" {
 			byField[a.Field] = a
@@ -143,7 +144,7 @@ func TestIssueUpdateAndActivity(t *testing.T) {
 func TestSubtasks(t *testing.T) {
 	f := newFixture(t)
 	parent := f.createIssue(f.member, map[string]any{"title": "Parent"})
-	var sp Sprint
+	var sp domain.Sprint
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &sp)
 	f.member.must("PATCH", "/api/issues/"+parent.Key, map[string]any{"sprint_id": sp.ID}, 200, nil)
 
@@ -181,7 +182,7 @@ func TestSubtasks(t *testing.T) {
 	}
 
 	// Moving the parent to another sprint moves its subtasks; subtasks cannot move sprint on their own.
-	var sp2 Sprint
+	var sp2 domain.Sprint
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S2"}, 201, &sp2)
 	f.member.must("POST", "/api/issues/"+parent.Key+"/move", map[string]any{"sprint_id": sp2.ID}, 200, nil)
 	if s := f.issue(sub.Key); s.SprintID == nil || *s.SprintID != sp2.ID {
@@ -198,7 +199,7 @@ func TestSubtasks(t *testing.T) {
 
 	// Re-parenting an existing issue adopts the new parent's sprint.
 	f.member.must("PATCH", "/api/issues/"+parent.Key, map[string]any{"sprint_id": sp.ID}, 200, nil)
-	var od IssueDetail
+	var od domain.IssueDetail
 	f.member.must("PATCH", "/api/issues/"+other.Key, map[string]any{"parent_id": parent.ID}, 200, &od)
 	if od.SprintID == nil || *od.SprintID != sp.ID {
 		t.Fatalf("re-parented sprint = %v", od.SprintID)
@@ -250,7 +251,7 @@ func TestMoveRanking(t *testing.T) {
 		{"no neighbours keeps rank", c.Key, map[string]any{"lane_id": f.lanes[2].ID}, []string{b.Key, c.Key, a.Key}},
 	}
 	for _, tc := range cases {
-		var res IssueSummary
+		var res domain.IssueSummary
 		f.member.must("POST", "/api/issues/"+tc.move+"/move", tc.body, 200, &res)
 		if got := order(f); !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("%s: order %v, want %v", tc.name, got, tc.want)
@@ -262,7 +263,7 @@ func TestMoveRanking(t *testing.T) {
 
 	// Neighbours from another project are rejected.
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
-	var foreign IssueSummary
+	var foreign domain.IssueSummary
 	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "foreign"}, 201, &foreign)
 	if code, _ := f.member.do("POST", "/api/issues/"+a.Key+"/move", map[string]any{"prev_id": foreign.ID}); code != 400 {
 		t.Fatalf("foreign neighbour: %d", code)
@@ -300,7 +301,7 @@ func TestMoveManyIntoSameGap(t *testing.T) {
 	a := f.createIssue(f.member, map[string]any{"title": "A"})
 	b := f.createIssue(f.member, map[string]any{"title": "B"})
 	want := []string{a.Key}
-	var moved []IssueSummary
+	var moved []domain.IssueSummary
 	for i := 0; i < 60; i++ {
 		x := f.createIssue(f.member, map[string]any{"title": "X"})
 		// Always insert directly before B.
@@ -322,7 +323,7 @@ func TestMoveManyIntoSameGap(t *testing.T) {
 
 func TestListIssuesHidesClosedSprints(t *testing.T) {
 	f := newFixture(t)
-	var sp Sprint
+	var sp domain.Sprint
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{}, 201, &sp)
 	done := f.createIssue(f.member, map[string]any{"title": "Done", "sprint_id": sp.ID, "lane_id": f.lanes[3].ID})
 	f.createIssue(f.member, map[string]any{"title": "Backlog"})
@@ -362,7 +363,7 @@ func TestSearch(t *testing.T) {
 	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "Secret login"}, 201, nil)
 
 	search := func(c *client, q string) []string {
-		var res []IssueSummary
+		var res []domain.IssueSummary
 		c.must("GET", "/api/search?q="+q, nil, 200, &res)
 		return keysOf(res)
 	}

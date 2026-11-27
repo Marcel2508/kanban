@@ -1,15 +1,16 @@
 package app
 
 import (
+	"kanban/internal/domain"
 	"testing"
 )
 
 func TestEstimates(t *testing.T) {
 	f := newFixture(t)
 
-	var p Project
+	var p domain.Project
 	f.owner.must("GET", "/api/projects/WEB", nil, 200, &struct {
-		Project *Project `json:"project"`
+		Project *domain.Project `json:"project"`
 	}{&p})
 	if p.Estimation != "points" {
 		t.Fatalf("default estimation = %q", p.Estimation)
@@ -35,12 +36,12 @@ func TestEstimates(t *testing.T) {
 	}
 
 	// Rounded to 2 decimals, change is logged.
-	var d IssueDetail
+	var d domain.IssueDetail
 	f.member.must("PATCH", "/api/issues/"+is.Key, map[string]any{"estimate": 2.345678}, 200, &d)
 	if d.Estimate == nil || *d.Estimate != 2.35 {
 		t.Fatalf("rounded estimate = %v", d.Estimate)
 	}
-	var act *Activity
+	var act *domain.Activity
 	for i := range d.Activities {
 		if d.Activities[i].Field == "estimate" {
 			act = &d.Activities[i]

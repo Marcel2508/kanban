@@ -2,37 +2,41 @@ package app
 
 import (
 	"context"
+	"kanban/internal/access"
+	"kanban/internal/domain"
+	"kanban/internal/importer"
+	"kanban/internal/importer/writer"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func sampleImportBundle() *ImportBundle {
+func sampleImportBundle() *importer.Bundle {
 	est := 5.0
-	return &ImportBundle{
+	return &importer.Bundle{
 		Source: "test", SourceURL: "https://src.example",
-		Project: ImportProject{ExternalID: "p1", Key: "abc", Name: "Alpha Beta", UseSprints: true, Estimation: "points"},
-		Users: []ImportUser{
+		Project: importer.Project{ExternalID: "p1", Key: "abc", Name: "Alpha Beta", UseSprints: true, Estimation: "points"},
+		Users: []importer.User{
 			{ExternalID: "u-mia", Name: "Mia", Email: "MIA@example.com"},
 			{ExternalID: "u-ext", Name: "Eva Extern", Email: "eva@extern.test"},
 		},
-		Statuses: []ImportStatus{
+		Statuses: []importer.Status{
 			{ExternalID: "s-done", Name: "Closed", IsDone: true, Position: 2},
 			{ExternalID: "s-open", Name: "Open", Position: 0},
 			{ExternalID: "s-prog", Name: "In Progress", Position: 1},
 		},
-		Sprints: []ImportSprint{
+		Sprints: []importer.Sprint{
 			{ExternalID: "sp1", Name: "Sprint 1", State: "closed", StartDate: "2026-01-01", EndDate: "2026-01-14"},
 			{ExternalID: "sp2", Name: "Sprint 2", State: "active", StartDate: "2026-01-15", EndDate: "2026-01-28"},
 		},
-		Versions: []ImportVersion{{ExternalID: "v1", Name: "1.0", Released: true, ReleaseDate: "2026-01-31"}},
-		Issues: []ImportIssue{
+		Versions: []importer.Version{{ExternalID: "v1", Name: "1.0", Released: true, ReleaseDate: "2026-01-31"}},
+		Issues: []importer.Issue{
 			{
 				ExternalID: "i5", Key: "ABC-5", Number: 5, Title: "Five", Description: "see ABC-7", StatusID: "s-prog",
 				Priority: "high", AssigneeID: "u-mia", ReporterID: "u-ext", SprintID: "sp2", VersionID: "v1", Estimate: &est,
 				Labels: []string{"ui", "bug"}, Rank: 1, CreatedAt: "2025-12-01T10:00:00.000+0100", UpdatedAt: "2025-12-03T10:00:00Z",
-				Comments: []ImportComment{
+				Comments: []importer.Comment{
 					{ExternalID: "c1", AuthorID: "u-ext", Body: "hello", CreatedAt: "2025-12-02T10:00:00Z"},
 					{ExternalID: "c2", AuthorID: "u-mia", Body: "hi ABC-7"},
 				},
@@ -41,13 +45,13 @@ func sampleImportBundle() *ImportBundle {
 			{ExternalID: "i8", Key: "ABC-8", Number: 8, Title: "Sub of five", StatusID: "s-open", ParentID: "i5", Rank: 3},
 			{ExternalID: "i9", Key: "ABC-9", Number: 9, Title: "Sub of sub", StatusID: "s-open", ParentID: "i8", Rank: 4},
 		},
-		Links: []ImportLink{{Type: "blocks", SourceID: "i7", TargetID: "i5"}, {Type: "blocks", SourceID: "i7", TargetID: "i5"}},
+		Links: []importer.Link{{Type: "blocks", SourceID: "i7", TargetID: "i5"}, {Type: "blocks", SourceID: "i7", TargetID: "i5"}},
 	}
 }
 
-func mustImport(t *testing.T, a *App, b *ImportBundle, opt importOptions) *importReport {
+func mustImport(t *testing.T, a *App, b *importer.Bundle, opt writer.Options) *writer.Report {
 	t.Helper()
-	rep, err := a.applyImport(context.Background(), b, opt, nil)
+	rep, err := a.imports.Apply(context.Background(), b, opt, nil)
 	if err != nil {
 		t.Fatalf("applyImport: %v (warnings %v)", err, rep.Warnings)
 	}
@@ -56,7 +60,7 @@ func mustImport(t *testing.T, a *App, b *ImportBundle, opt importOptions) *impor
 
 func TestImportNewProject(t *testing.T) {
 	f := newFixture(t)
-	rep := mustImport(t, f.app, sampleImportBundle(), importOptions{})
+	rep := mustImport(t, f.app, sampleImportBundle(), writer.Options{})
 	if rep.ProjectKey != "ABC" || !rep.ProjectCreated {
 		t.Fatalf("project: %+v", rep)
 	}
@@ -65,7 +69,7 @@ func TestImportNewProject(t *testing.T) {
 	}
 	var pd struct {
 		projectData
-		Versions []Version `json:"versions"`
+		Versions []domain.Version `json:"versions"`
 	}
 	f.admin.must("GET", "/api/projects/ABC", nil, 200, &pd)
 	var names []string
@@ -118,7 +122,7 @@ func TestImportNewProject(t *testing.T) {
 		t.Fatalf("depth-2 subtask must not get a parent")
 	}
 	// numbering continues after the imported numbers
-	var created IssueSummary
+	var created domain.IssueSummary
 	f.admin.must("POST", "/api/projects/ABC/issues", map[string]any{"title": "new"}, 201, &created)
 	if created.Key != "ABC-10" {
 		t.Fatalf("next key %s", created.Key)
@@ -126,7 +130,7 @@ func TestImportNewProject(t *testing.T) {
 	if len(rep.KeyChanges) != 0 {
 		t.Fatalf("no key changes expected: %v", rep.KeyChanges)
 	}
-	var mia, eva *importUserRow
+	var mia, eva *writer.UserRow
 	for i := range rep.Users {
 		switch rep.Users[i].Email {
 		case "MIA@example.com":
@@ -145,9 +149,9 @@ func TestImportNewProject(t *testing.T) {
 	}
 }
 
-func (f *fixture) issueKey(key string) IssueDetail {
+func (f *fixture) issueKey(key string) domain.IssueDetail {
 	f.t.Helper()
-	var d IssueDetail
+	var d domain.IssueDetail
 	f.admin.must("GET", "/api/issues/"+key, nil, 200, &d)
 	return d
 }
@@ -155,18 +159,18 @@ func (f *fixture) issueKey(key string) IssueDetail {
 func TestImportIntoExistingProject(t *testing.T) {
 	f := newFixture(t)
 	f.createIssue(f.admin, map[string]any{"title": "existing"}) // WEB-1
-	b := &ImportBundle{
+	b := &importer.Bundle{
 		Source: "test", SourceURL: "https://src.example",
-		Project:  ImportProject{ExternalID: "old", Key: "OLD", Name: "Old"},
-		Statuses: []ImportStatus{{ExternalID: "a", Name: "to do"}, {ExternalID: "b", Name: "In Review", Position: 1}, {ExternalID: "c", Name: "Blocked", Position: 2}},
-		Issues: []ImportIssue{
+		Project:  importer.Project{ExternalID: "old", Key: "OLD", Name: "Old"},
+		Statuses: []importer.Status{{ExternalID: "a", Name: "to do"}, {ExternalID: "b", Name: "In Review", Position: 1}, {ExternalID: "c", Name: "Blocked", Position: 2}},
+		Issues: []importer.Issue{
 			{ExternalID: "1", Key: "OLD-1", Number: 1, Title: "collides", StatusID: "a"},
 			{ExternalID: "2", Key: "OLD-2", Number: 2, Title: "keeps number", Description: "fixes OLD-1 and OLD-2, not FOO-1", StatusID: "b",
-				Comments: []ImportComment{{Body: "dup of OLD-1"}}},
+				Comments: []importer.Comment{{Body: "dup of OLD-1"}}},
 			{ExternalID: "3", Key: "OLD-3", Number: 3, Title: "blocked", StatusID: "c"},
 		},
 	}
-	rep := mustImport(t, f.app, b, importOptions{Into: "web", StatusMap: map[string]string{"in review": "Review", "nope": "x"}})
+	rep := mustImport(t, f.app, b, writer.Options{Into: "web", StatusMap: map[string]string{"in review": "Review", "nope": "x"}})
 	if rep.ProjectCreated || rep.ProjectKey != "WEB" {
 		t.Fatalf("target %+v", rep)
 	}
@@ -212,16 +216,16 @@ func TestImportIntoExistingProject(t *testing.T) {
 func TestImportCreateUsers(t *testing.T) {
 	f := newFixture(t)
 	b := sampleImportBundle()
-	b.Users = append(b.Users, ImportUser{ExternalID: "u-noemail", Name: "No Mail"})
-	rep := mustImport(t, f.app, b, importOptions{CreateUsers: true})
+	b.Users = append(b.Users, importer.User{ExternalID: "u-noemail", Name: "No Mail"})
+	rep := mustImport(t, f.app, b, writer.Options{CreateUsers: true})
 	if rep.Counts["users"].Created != 1 {
 		t.Fatalf("users %+v", rep.Counts["users"])
 	}
-	var u User
+	var u domain.User
 	if err := f.app.db.QueryRow(`SELECT id FROM users WHERE email = 'eva@extern.test'`).Scan(&u.ID); err != nil {
 		t.Fatal("eva not created")
 	}
-	eva, _ := f.app.userByID(f.app.db, u.ID)
+	eva, _ := access.UserByID(f.app.db, u.ID)
 	if eva.Username != "eva" || eva.HasPassword || eva.IsAdmin || !eva.IsActive {
 		t.Fatalf("created user %+v", eva)
 	}
@@ -237,8 +241,8 @@ func TestImportCreateUsers(t *testing.T) {
 func TestImportSprintConflictAndPermissions(t *testing.T) {
 	f := newFixture(t)
 	b := sampleImportBundle()
-	b.Sprints = append(b.Sprints, ImportSprint{ExternalID: "sp3", Name: "Old active", State: "active", StartDate: "2025-06-01"})
-	rep := mustImport(t, f.app, b, importOptions{})
+	b.Sprints = append(b.Sprints, importer.Sprint{ExternalID: "sp3", Name: "Old active", State: "active", StartDate: "2025-06-01"})
+	rep := mustImport(t, f.app, b, writer.Options{})
 	var state string
 	f.app.db.QueryRow(`SELECT state FROM sprints WHERE name = 'Old active'`).Scan(&state)
 	if state != "closed" || len(rep.Warnings) == 0 {
@@ -246,24 +250,24 @@ func TestImportSprintConflictAndPermissions(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		opt  importOptions
+		opt  writer.Options
 		want string
 	}{
-		{importOptions{As: "mia"}, "only admins may create projects"},
-		{importOptions{As: "vic", Into: "WEB"}, "may not import into WEB"},
-		{importOptions{As: "nobody"}, "not found"},
-		{importOptions{Key: "WEB"}, "already exists"},
+		{writer.Options{As: "mia"}, "only admins may create projects"},
+		{writer.Options{As: "vic", Into: "WEB"}, "may not import into WEB"},
+		{writer.Options{As: "nobody"}, "not found"},
+		{writer.Options{Key: "WEB"}, "already exists"},
 	} {
 		b := sampleImportBundle()
 		b.SourceURL = "https://other.example"
-		if _, err := f.app.applyImport(context.Background(), b, tc.opt, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := f.app.imports.Apply(context.Background(), b, tc.opt, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%+v: err %v, want %q", tc.opt, err, tc.want)
 		}
 	}
 	// project owner may import into their project
 	b2 := sampleImportBundle()
 	b2.SourceURL = "https://third.example"
-	if _, err := f.app.applyImport(context.Background(), b2, importOptions{As: "ollie", Into: "WEB"}, nil); err != nil {
+	if _, err := f.app.imports.Apply(context.Background(), b2, writer.Options{As: "ollie", Into: "WEB"}, nil); err != nil {
 		t.Fatalf("owner import: %v", err)
 	}
 }
@@ -276,12 +280,12 @@ func TestImportAttachments(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "big.bin"), make([]byte, 1<<20+10), 0o644) // over the 1 MB test limit
 	b := sampleImportBundle()
 	b.Issues[1].Description = "Bild: ![shot](attachment:a1) und [nope](attachment:missing)"
-	b.Issues[1].Attachments = []ImportAttachment{
+	b.Issues[1].Attachments = []importer.Attachment{
 		{ExternalID: "a1", Filename: "../../shot.png", Path: filepath.Join(dir, "shot.png"), AuthorID: "u-mia"},
 		{ExternalID: "a2", Filename: "big.bin", Path: filepath.Join(dir, "big.bin")},
 	}
 	b.Issues[0].Comments[1].Body = "siehe ![x](attachment:a1)"
-	rep := mustImport(t, f.app, b, importOptions{})
+	rep := mustImport(t, f.app, b, writer.Options{})
 	if rep.Counts["attachments"].Created != 1 || rep.Counts["attachments"].Skipped != 1 {
 		t.Fatalf("attachments %+v warnings %v", rep.Counts["attachments"], rep.Warnings)
 	}
@@ -302,7 +306,7 @@ func TestImportAttachments(t *testing.T) {
 	}
 	resp.Body.Close()
 	// re-run: attachment not downloaded again
-	rep2 := mustImport(t, f.app, b, importOptions{})
+	rep2 := mustImport(t, f.app, b, writer.Options{})
 	if rep2.Counts["attachments"].Created != 0 || len(f.issueKey("ABC-7").Attachments) != 1 {
 		t.Fatalf("re-run attachments %+v", rep2.Counts["attachments"])
 	}
@@ -310,12 +314,12 @@ func TestImportAttachments(t *testing.T) {
 
 func TestImportIdempotentRerun(t *testing.T) {
 	f := newFixture(t)
-	mustImport(t, f.app, sampleImportBundle(), importOptions{})
+	mustImport(t, f.app, sampleImportBundle(), writer.Options{})
 	b := sampleImportBundle()
 	b.Issues[1].Title = "Seven (renamed)"
-	b.Issues[1].Comments = []ImportComment{{ExternalID: "c9", Body: "new comment"}}
-	b.Links = append(b.Links, ImportLink{Type: "relates", SourceID: "i5", TargetID: "i7"})
-	rep := mustImport(t, f.app, b, importOptions{})
+	b.Issues[1].Comments = []importer.Comment{{ExternalID: "c9", Body: "new comment"}}
+	b.Links = append(b.Links, importer.Link{Type: "relates", SourceID: "i5", TargetID: "i7"})
+	rep := mustImport(t, f.app, b, writer.Options{})
 	if rep.ProjectCreated || rep.Counts["issues"].Created != 0 || rep.Counts["issues"].Updated != 4 {
 		t.Fatalf("issues %+v", rep.Counts["issues"])
 	}
@@ -350,8 +354,8 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 	}
 	before.users, before.projects, before.issues, before.maps = count()
 	b := sampleImportBundle()
-	b.Issues[0].Attachments = []ImportAttachment{{ExternalID: "x", Filename: "x.txt", Path: "/does/not/exist"}}
-	rep := mustImport(t, f.app, b, importOptions{DryRun: true, CreateUsers: true})
+	b.Issues[0].Attachments = []importer.Attachment{{ExternalID: "x", Filename: "x.txt", Path: "/does/not/exist"}}
+	rep := mustImport(t, f.app, b, writer.Options{DryRun: true, CreateUsers: true})
 	if !rep.DryRun || rep.Counts["issues"].Created != 4 || rep.Counts["users"].Created != 1 || rep.Counts["attachments"].Created != 1 {
 		t.Fatalf("dry-run report %+v", rep.Counts)
 	}
@@ -361,13 +365,5 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 	}
 	if code, _ := f.admin.do("GET", "/api/projects/ABC", nil); code != 404 {
 		t.Fatalf("project exists after dry run: %d", code)
-	}
-}
-
-func TestNormalizeProjectKey(t *testing.T) {
-	for in, want := range map[string]string{"abc": "ABC", "my-project": "MYPROJECT", "42web": "WEB", "x": "XP", "website-relaunch-2026": "WEBSITEREL"} {
-		if got := normalizeProjectKey(in); got != want {
-			t.Errorf("%q → %q, want %q", in, got, want)
-		}
 	}
 }

@@ -17,12 +17,13 @@ import (
 	_ "kanban/internal/importer/jira"        // registers the "jira" source
 	_ "kanban/internal/importer/jsonfile"    // registers the "json" source
 	_ "kanban/internal/importer/openproject" // registers the "openproject" source
+	"kanban/internal/importer/writer"
+	"kanban/internal/settings"
 	"kanban/internal/store"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
-	"sort"
 	"strings"
 	"syscall"
 )
@@ -87,7 +88,7 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // openStore opens the database of a data directory for CLI use (runs migrations).
 func openStore(dataDir string) (*App, func(), error) {
-	cfg := loadConfig()
+	cfg := settings.LoadConfig()
 	if dataDir != "" {
 		cfg.DataDir = dataDir
 	}
@@ -125,7 +126,7 @@ type importCLIFlags struct {
 
 func registerCommonImportFlags(fs *flag.FlagSet) *importCLIFlags {
 	c := &importCLIFlags{}
-	fs.StringVar(&c.dataDir, "data-dir", env("DATA_DIR", "./data"), "Kanban data directory")
+	fs.StringVar(&c.dataDir, "data-dir", settings.Env("DATA_DIR", "./data"), "Kanban data directory")
 	fs.StringVar(&c.into, "into", "", "import into an existing project (key, e.g. WEB)")
 	fs.StringVar(&c.key, "key", "", "key for the new project (default: the source's key)")
 	fs.BoolVar(&c.createUsers, "create-users", false, "create missing users (without password: they sign in via SSO or an admin sets one)")
@@ -235,7 +236,7 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Error reading the source:", err)
 		return 1
 	}
-	opts := importOptions{
+	opts := writer.Options{
 		Into: common.into, Key: common.key, CreateUsers: common.createUsers, As: common.as,
 		DryRun: common.dryRun, NoAttachments: common.noAttachments, StatusMap: statusMap,
 	}
@@ -245,7 +246,7 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			target = opts.Key
 		}
 		if target == "" {
-			target = normalizeProjectKey(bundle.Project.Key)
+			target = writer.NormalizeProjectKey(bundle.Project.Key)
 		}
 		fmt.Fprintf(stdout, "Import %d issues into %s? [y/N] ", len(bundle.Issues), strings.ToUpper(target))
 		line, _ := bufio.NewReader(stdin).ReadString('\n')
@@ -256,11 +257,11 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	rep, err := app.applyImport(ctx, bundle, opts, logf)
+	rep, err := app.imports.Apply(ctx, bundle, opts, logf)
 	if err != nil {
 		fmt.Fprintln(stderr, "Import failed:", err)
-		if rep != nil && rep.written() > 0 && !rep.DryRun {
-			fmt.Fprintf(stderr, "%d items were written before the error; re-running the import is safe.\n", rep.written())
+		if rep != nil && rep.Written() > 0 && !rep.DryRun {
+			fmt.Fprintf(stderr, "%d items were written before the error; re-running the import is safe.\n", rep.Written())
 		}
 		return 1
 	}
@@ -269,7 +270,7 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(rep)
 	} else {
-		rep.print(stdout)
+		rep.Print(stdout)
 	}
 	return 0
 }
@@ -299,7 +300,7 @@ func cmdExport(args []string, stdout, stderr io.Writer) int {
 	}
 	fs := flag.NewFlagSet("kanban export json", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dataDir := fs.String("data-dir", env("DATA_DIR", "./data"), "Kanban data directory")
+	dataDir := fs.String("data-dir", settings.Env("DATA_DIR", "./data"), "Kanban data directory")
 	project := fs.String("project", "", "project key (required)")
 	out := fs.String("out", "", "output file (required; - for stdout)")
 	attDir := fs.String("with-attachments", "", "copy attachments into this directory and reference them in the JSON")
@@ -327,7 +328,7 @@ func cmdExport(args []string, stdout, stderr io.Writer) int {
 	if *out != "-" {
 		jsonDir = filepath.Dir(*out)
 	}
-	b, err := app.exportBundle(*project, *attDir, jsonDir)
+	b, err := app.imports.Export(*project, *attDir, jsonDir)
 	if err != nil {
 		fmt.Fprintln(stderr, "Export failed:", err)
 		return 1
@@ -353,79 +354,8 @@ func cmdExport(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// ---------- report output ----------
-
-func (r *importReport) print(w io.Writer) {
-	title := fmt.Sprintf("Import from %s", r.Source)
-	if r.SourceURL != "" {
-		title += " (" + r.SourceURL + ")"
-	}
-	state := "existing project"
-	if r.ProjectCreated {
-		state = "new project"
-	}
-	fmt.Fprintf(w, "\n%s → %s (%s)\n", title, r.ProjectKey, state)
-	if r.DryRun {
-		fmt.Fprintln(w, "DRY-RUN: nothing was saved, attachments were not downloaded.")
-	}
-	fmt.Fprintf(w, "\n%-16s %8s %13s %13s\n", "", "created", "updated", "skipped")
-	for _, k := range importKinds {
-		c := r.Counts[k.key]
-		if c == nil {
-			continue
-		}
-		fmt.Fprintf(w, "%-16s %8d %13d %13d\n", k.label, c.Created, c.Updated, c.Skipped)
-	}
-	if len(r.Users) > 0 {
-		fmt.Fprintln(w, "\nUsers:")
-		for _, u := range r.Users {
-			who := u.Name
-			if u.Email != "" {
-				who += " <" + u.Email + ">"
-			}
-			switch u.Result {
-			case "matched":
-				fmt.Fprintf(w, "  %-44s matched → %s\n", who, u.Local)
-			case "created":
-				fmt.Fprintf(w, "  %-44s created → %s\n", who, u.Local)
-			default:
-				fmt.Fprintf(w, "  %-44s unmapped\n", who)
-			}
-		}
-	}
-	if len(r.Statuses) > 0 {
-		fmt.Fprintln(w, "\nStatus → Lane:")
-		for _, s := range r.Statuses {
-			suffix := ""
-			if s.Created {
-				suffix = " (new)"
-			}
-			fmt.Fprintf(w, "  %-28s → %s%s\n", s.Source, s.Lane, suffix)
-		}
-	}
-	if len(r.KeyChanges) > 0 {
-		fmt.Fprintf(w, "\nChanged issue keys (%d; references in texts were rewritten):\n", len(r.KeyChanges))
-		for i, k := range r.KeyChanges {
-			if i == 20 {
-				fmt.Fprintf(w, "  … and %d more\n", len(r.KeyChanges)-20)
-				break
-			}
-			fmt.Fprintf(w, "  %s → %s\n", k.Old, k.New)
-		}
-	}
-	if len(r.Warnings) > 0 {
-		fmt.Fprintf(w, "\nWarnings (%d):\n", len(r.Warnings))
-		ws := append([]string(nil), r.Warnings...)
-		sort.Strings(ws)
-		for i, m := range ws {
-			if i == 50 {
-				fmt.Fprintf(w, "  … and %d more (--json shows all)\n", len(ws)-50)
-				break
-			}
-			fmt.Fprintf(w, "  - %s\n", m)
-		}
-	}
-	if !r.DryRun {
-		fmt.Fprintln(w, "\nDone. If Kanban is open in a browser, reload the page.")
-	}
+// mustSource returns a registered source factory (names come from importer.SourceNames).
+func mustSource(name string) importer.SourceFactory {
+	f, _ := importer.Lookup(name)
+	return f
 }

@@ -1,15 +1,18 @@
 package app
 
-import "testing"
+import (
+	"kanban/internal/domain"
+	"testing"
+)
 
 type versionData struct {
-	Versions []*Version `json:"versions"`
+	Versions []*domain.Version `json:"versions"`
 }
 
 func TestVersions(t *testing.T) {
 	f := newFixture(t)
 
-	var v1, v2 Version
+	var v1, v2 domain.Version
 	f.member.must("POST", "/api/projects/WEB/versions", map[string]any{"name": "  1.0   beta ", "release_date": "2030-03-01", "description": " first "}, 201, &v1)
 	if v1.Name != "1.0 beta" || v1.Description != "first" || v1.ReleaseDate == nil || v1.Released {
 		t.Fatalf("created = %+v", v1)
@@ -38,7 +41,7 @@ func TestVersions(t *testing.T) {
 	}
 
 	// Update: partial, release, rename conflict.
-	var up Version
+	var up domain.Version
 	f.member.must("PATCH", "/api/versions/"+itoa(v1.ID), map[string]any{"released": true, "release_date": nil}, 200, &up)
 	if !up.Released || up.ReleaseDate != nil || up.Name != "1.0 beta" {
 		t.Fatalf("updated = %+v", up)
@@ -61,7 +64,7 @@ func TestVersions(t *testing.T) {
 		t.Fatalf("issue version = %v", is.VersionID)
 	}
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
-	var foreign Version
+	var foreign domain.Version
 	f.admin.must("POST", "/api/projects/OPS/versions", map[string]any{"name": "9"}, 201, &foreign)
 	if code, _ := f.member.do("PATCH", "/api/issues/"+is.Key, map[string]any{"version_id": foreign.ID}); code != 400 {
 		t.Fatalf("foreign version: %d", code)
@@ -69,7 +72,7 @@ func TestVersions(t *testing.T) {
 	if code, _ := f.member.do("POST", "/api/projects/WEB/issues", map[string]any{"title": "y", "version_id": foreign.ID}); code != 400 {
 		t.Fatalf("create with foreign version: %d", code)
 	}
-	var d IssueDetail
+	var d domain.IssueDetail
 	f.member.must("PATCH", "/api/issues/"+is.Key, map[string]any{"version_id": v1.ID}, 200, &d)
 	var logged bool
 	for _, a := range d.Activities {

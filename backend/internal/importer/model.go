@@ -1,29 +1,28 @@
 // Package importer defines the intermediate model every import source maps into, and the
-// registry of sources. Adapters (jira, openproject, jsonfile) only fetch and map; the
-// writer in the app package validates and writes a Bundle to the database.
-package importer
-
-// Intermediate import model shared by all importers.
+// registry of sources.
 //
-//   source adapter (Jira, OpenProject, JSON file, …)  ──►  *Bundle  ──►  applyImport (writer)
+//	source adapter (Jira, OpenProject, JSON file, …)  ──►  *Bundle  ──►  import writer (internal/app)
 //
-// Adapters only FETCH and MAP into this model; they never touch the database.
-// The writer validates, maps users/statuses and writes everything in one place.
-// All cross references inside a bundle use the source's external IDs (strings).
+// Adapters only fetch and map into this model; they never touch the database. The writer
+// validates, maps users and statuses and writes everything in one place. All cross references
+// inside a bundle use the source's external IDs (strings).
 //
-// Conventions for adapters (implemented by the writer, import_writer.go):
-//   - Inline attachments: in Description / comment Body, use `attachment:<Attachment.ExternalID>` as the
-//     Markdown link target, e.g. `![screenshot](attachment:10042)`. After the files are stored the writer
-//     rewrites it to `/api/attachments/<id>` (images: `?inline=1`). Unknown ids are left unchanged.
-//   - Issue references like `ABC-12` in texts are rewritten automatically when keys/numbers change.
-//   - CLI flag names reserved by the common import flags (import_cli.go) — do not register them in a source:
+// Conventions for adapters (implemented by the writer):
+//   - Inline attachments: in Description / comment Body, use `attachment:<Attachment.ExternalID>`
+//     as the Markdown link target, e.g. `![screenshot](attachment:10042)`. After the files are
+//     stored the writer rewrites it to `/api/attachments/<id>` (images: `?inline=1`).
+//   - Issue references like `ABC-12` in texts are rewritten automatically when keys or numbers change.
+//   - Texts are Markdown; adapters must not emit raw HTML (the UI does not render it anyway).
+//   - CLI flag names reserved by the common import flags — do not register them in a source:
 //     data-dir, into, key, create-users, as, dry-run, no-attachments, status-map, yes, json.
+package importer
 
 import (
 	"context"
 	"flag"
 	"io"
 	"sort"
+	"sync"
 )
 
 type Bundle struct {
@@ -150,20 +149,40 @@ type SourceFactory struct {
 	Flags func(fs *flag.FlagSet) func() (Source, error)
 }
 
-var sources = map[string]SourceFactory{}
+// registry holds the sources registered by the adapter packages' init functions.
+var registry = struct {
+	sync.RWMutex
+	m map[string]SourceFactory
+}{m: map[string]SourceFactory{}}
 
-// Register is called from init() of each adapter file.
-func Register(f SourceFactory) { sources[f.Name] = f }
+// Register adds a source; adapters call it from init(). Registering an empty or already
+// used name is a programming error and panics (like database/sql.Register).
+func Register(f SourceFactory) {
+	if f.Name == "" || f.Flags == nil {
+		panic("importer: Register needs a name and a flag function")
+	}
+	registry.Lock()
+	defer registry.Unlock()
+	if _, dup := registry.m[f.Name]; dup {
+		panic("importer: source " + f.Name + " registered twice")
+	}
+	registry.m[f.Name] = f
+}
 
 // Lookup returns the registered source factory with the given name.
 func Lookup(name string) (SourceFactory, bool) {
-	f, ok := sources[name]
+	registry.RLock()
+	defer registry.RUnlock()
+	f, ok := registry.m[name]
 	return f, ok
 }
 
+// SourceNames lists the registered source names in alphabetical order.
 func SourceNames() []string {
-	names := make([]string, 0, len(sources))
-	for n := range sources {
+	registry.RLock()
+	defer registry.RUnlock()
+	names := make([]string, 0, len(registry.m))
+	for n := range registry.m {
 		names = append(names, n)
 	}
 	sort.Strings(names)

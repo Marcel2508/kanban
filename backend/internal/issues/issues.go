@@ -1,0 +1,866 @@
+// Package issues manages issues: CRUD, drag & drop ranking, search, comments with @mentions,
+// attachments, links and the activity history. It notifies involved users via a Notifier and
+// publishes live updates.
+package issues
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"kanban/internal/access"
+	"kanban/internal/domain"
+	"kanban/internal/httpx"
+	"kanban/internal/notify"
+	"kanban/internal/planning"
+	"kanban/internal/projects"
+	"kanban/internal/realtime"
+	"kanban/internal/store"
+	"kanban/internal/textx"
+	"math"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var priorities = map[string]bool{"highest": true, "high": true, "medium": true, "low": true, "lowest": true}
+
+// ValidPriority reports whether p is one of highest, high, medium, low, lowest.
+func ValidPriority(p string) bool { return priorities[p] }
+
+const issueSelect = `SELECT i.id, i.project_id, i.number, p.key || '-' || i.number, i.title, i.lane_id, i.sprint_id, i.parent_id,
+	(SELECT p.key || '-' || x.number FROM issues x WHERE x.id = i.parent_id),
+	i.priority, i.assignee_id, i.reporter_id, i.rank, i.created_at, i.updated_at,
+	(SELECT COUNT(*) FROM issues c WHERE c.parent_id = i.id),
+	(SELECT COUNT(*) FROM issues c JOIN lanes l ON l.id = c.lane_id WHERE c.parent_id = i.id AND l.is_done = 1),
+	(SELECT COUNT(*) FROM comments WHERE issue_id = i.id),
+	(SELECT COUNT(*) FROM attachments WHERE issue_id = i.id),
+	i.estimate, i.version_id
+FROM issues i JOIN projects p ON p.id = i.project_id `
+
+func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.IssueSummary, error) {
+	var s domain.IssueSummary
+	var sprint, parent, assignee, reporter sql.NullInt64
+	var parentKey sql.NullString
+	var estimate sql.NullFloat64
+	var version sql.NullInt64
+	dest := append([]any{&s.ID, &s.ProjectID, &s.Number, &s.Key, &s.Title, &s.LaneID, &sprint, &parent, &parentKey,
+		&s.Priority, &assignee, &reporter, &s.Rank, &s.CreatedAt, &s.UpdatedAt,
+		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version}, extra...)
+	if err := row.Scan(dest...); err != nil {
+		return nil, err
+	}
+	s.SprintID, s.ParentID, s.AssigneeID, s.ReporterID = store.NullInt(sprint), store.NullInt(parent), store.NullInt(assignee), store.NullInt(reporter)
+	s.ParentKey = store.NullStr(parentKey)
+	s.VersionID = store.NullInt(version)
+	if estimate.Valid {
+		v := estimate.Float64
+		s.Estimate = &v
+	}
+	return &s, nil
+}
+
+func queryIssues(q store.Querier, where string, args ...any) ([]domain.IssueSummary, error) {
+	rows, err := q.Query(issueSelect+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.IssueSummary{}
+	for rows.Next() {
+		s, err := scanIssue(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *s)
+	}
+	return out, rows.Err()
+}
+
+var issueKeyRe = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9]{1,9})-(\d+)$`)
+
+// ForUser resolves "KEY-12" and enforces read access; it returns the issue and the user's role.
+func (svc *Service) ForUser(u *domain.User, key string) (*domain.IssueSummary, string, error) {
+	m := issueKeyRe.FindStringSubmatch(key)
+	if m == nil {
+		return nil, "", httpx.ErrNotFound
+	}
+	num, _ := strconv.ParseInt(m[2], 10, 64)
+	s, err := scanIssue(svc.DB.QueryRow(issueSelect+`WHERE p.key = ? AND i.number = ?`, strings.ToUpper(m[1]), num))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", httpx.ErrNotFound
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	role, err := svc.Auth.Role(u, s.ProjectID)
+	if err != nil {
+		return nil, "", err
+	}
+	if role == "" {
+		return nil, "", httpx.ErrNotFound
+	}
+	return s, role, nil
+}
+
+// IssueByID loads an issue summary by id (httpx.ErrNotFound when missing).
+func IssueByID(q store.Querier, id int64) (*domain.IssueSummary, error) {
+	s, err := scanIssue(q.QueryRow(issueSelect+`WHERE i.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, httpx.ErrNotFound
+	}
+	return s, err
+}
+
+// List serves GET /api/projects/{key}/issues (closed sprints only with ?include_closed=1).
+func (svc *Service) List(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	p, err := svc.Auth.Project(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	where := `WHERE i.project_id = ?`
+	if r.URL.Query().Get("include_closed") != "1" {
+		where += ` AND (i.sprint_id IS NULL OR i.sprint_id NOT IN (SELECT id FROM sprints WHERE project_id = i.project_id AND state = 'closed'))`
+	}
+	issues, err := queryIssues(svc.DB, where+` ORDER BY i.rank, i.id`, p.ID)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, issues)
+	return nil
+}
+
+// ---------- helpers for names in activity log ----------
+
+func sprintName(q store.Querier, id *int64) string {
+	return store.ScalarString(q, `SELECT name FROM sprints WHERE id = ?`, id)
+}
+func issueKeyOf(q store.Querier, id *int64) string {
+	return store.ScalarString(q, `SELECT p.key || '-' || i.number FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, id)
+}
+
+// AddActivity records an entry in an issue's history.
+func AddActivity(q store.Querier, issueID, userID int64, action, field, oldV, newV string) error {
+	_, err := q.Exec(`INSERT INTO activities (issue_id, user_id, action, field, old_value, new_value, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		issueID, userID, action, field, oldV, newV, store.Now())
+	return err
+}
+
+// AddWatcher subscribes a user to an issue's notifications (idempotent).
+func AddWatcher(q store.Querier, issueID, userID int64) error {
+	_, err := q.Exec(`INSERT OR IGNORE INTO watchers (issue_id, user_id) VALUES (?, ?)`, issueID, userID)
+	return err
+}
+
+func eqPtr(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// validation helpers (all scoped to the issue's project)
+
+func checkSprint(q store.Querier, pid int64, sprintID *int64) error {
+	if sprintID == nil {
+		return nil
+	}
+	var n int
+	if err := q.QueryRow(`SELECT COUNT(*) FROM sprints WHERE id = ? AND project_id = ? AND state != 'closed'`, *sprintID, pid).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return httpx.BadRequest("invalid sprint")
+	}
+	return nil
+}
+
+func (svc *Service) checkAssignee(pid int64, uid *int64) error {
+	if uid == nil {
+		return nil
+	}
+	u, err := access.UserByID(svc.DB, *uid)
+	if err != nil {
+		return httpx.BadRequest("invalid assignee")
+	}
+	role, err := svc.Auth.Role(u, pid)
+	if err != nil {
+		return err
+	}
+	if role == "" || !u.IsActive {
+		return httpx.BadRequest("assignee has no access to this project")
+	}
+	return nil
+}
+
+// checkParent validates a parent for issueID (0 for new issues) and returns the parent's sprint.
+func checkParent(q store.Querier, pid, issueID, parentID int64) (*int64, error) {
+	var ppid int64
+	var grand, sprint sql.NullInt64
+	err := q.QueryRow(`SELECT project_id, parent_id, sprint_id FROM issues WHERE id = ?`, parentID).Scan(&ppid, &grand, &sprint)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && ppid != pid) {
+		return nil, httpx.BadRequest("invalid parent")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if parentID == issueID {
+		return nil, httpx.BadRequest("an issue cannot be its own parent")
+	}
+	if grand.Valid {
+		return nil, httpx.NewError(400, "nested_subtask", "subtasks cannot have subtasks")
+	}
+	if issueID != 0 {
+		var children int
+		if err := q.QueryRow(`SELECT COUNT(*) FROM issues WHERE parent_id = ?`, issueID).Scan(&children); err != nil {
+			return nil, err
+		}
+		if children > 0 {
+			return nil, httpx.NewError(400, "nested_subtask", "an issue with subtasks cannot become a subtask")
+		}
+	}
+	return store.NullInt(sprint), nil
+}
+
+// ---------- ranking ----------
+
+// ---------- create ----------
+
+// Create serves POST /api/projects/{key}/issues.
+func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	p, err := svc.Auth.Project(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	if !access.CanEdit(p.Role) {
+		return httpx.ErrForbidden
+	}
+	var in struct {
+		Title       string   `json:"title"`
+		Description string   `json:"description"`
+		LaneID      *int64   `json:"lane_id"`
+		SprintID    *int64   `json:"sprint_id"`
+		ParentID    *int64   `json:"parent_id"`
+		Priority    string   `json:"priority"`
+		AssigneeID  *int64   `json:"assignee_id"`
+		Position    string   `json:"position"` // "top" | "bottom"
+		Estimate    *float64 `json:"estimate"`
+		VersionID   *int64   `json:"version_id"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	in.Title = textx.CleanTitle(in.Title)
+	if in.Title == "" {
+		return httpx.BadRequest("title required")
+	}
+	if err := textx.TooLong(in.Description, textx.MaxDescription, "description"); err != nil {
+		return err
+	}
+	if in.Priority == "" {
+		in.Priority = "medium"
+	}
+	if !priorities[in.Priority] {
+		return httpx.BadRequest("invalid priority")
+	}
+	if err := svc.checkAssignee(p.ID, in.AssigneeID); err != nil {
+		return err
+	}
+
+	tx, err := svc.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if in.LaneID == nil {
+		var first int64
+		if err := tx.QueryRow(`SELECT id FROM lanes WHERE project_id = ? ORDER BY position, id LIMIT 1`, p.ID).Scan(&first); err != nil {
+			return err
+		}
+		in.LaneID = &first
+	} else if err := projects.CheckLane(tx, p.ID, *in.LaneID); err != nil {
+		return err
+	}
+	if in.ParentID != nil {
+		ps, err := checkParent(tx, p.ID, 0, *in.ParentID)
+		if err != nil {
+			return err
+		}
+		in.SprintID = ps
+	} else if err := checkSprint(tx, p.ID, in.SprintID); err != nil {
+		return err
+	}
+
+	var num int64
+	if err := tx.QueryRow(`UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1`, p.ID).Scan(&num); err != nil {
+		return err
+	}
+	var rank float64
+	if err := ValidEstimate(in.Estimate); err != nil {
+		return err
+	}
+	if err := planning.CheckVersion(tx, p.ID, in.VersionID); err != nil {
+		return err
+	}
+	if in.Position == "top" {
+		var m sql.NullFloat64
+		_ = tx.QueryRow(`SELECT MIN(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
+		rank = m.Float64 - RankStep
+	} else {
+		var m sql.NullFloat64
+		_ = tx.QueryRow(`SELECT MAX(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
+		rank = m.Float64 + RankStep
+	}
+	now := store.Now()
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, num, in.Title, in.Description, *in.LaneID, in.SprintID, in.ParentID, in.Priority, in.AssigneeID, u.ID, rank, now, now, in.Estimate, in.VersionID)
+	if err != nil {
+		return err
+	}
+	id, _ := res.LastInsertId()
+	if err := AddActivity(tx, id, u.ID, "created", "", "", ""); err != nil {
+		return err
+	}
+	if err := AddWatcher(tx, id, u.ID); err != nil {
+		return err
+	}
+	if in.AssigneeID != nil {
+		if err := AddWatcher(tx, id, *in.AssigneeID); err != nil {
+			return err
+		}
+	}
+	if in.ParentID != nil {
+		_ = AddActivity(tx, *in.ParentID, u.ID, "subtask_added", "", "", p.Key+"-"+strconv.FormatInt(num, 10))
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	issue, err := IssueByID(svc.DB, id)
+	if err != nil {
+		return err
+	}
+	svc.Events.Publish(p.ID, realtime.Event{Type: realtime.TypeIssue, IssueKey: issue.Key, ActorID: u.ID})
+	if in.AssigneeID != nil {
+		svc.Notifier.Notify(notify.Notification{Kind: "assigned", IssueID: id, ActorID: u.ID, Recipients: []int64{*in.AssigneeID}})
+	}
+	httpx.WriteJSON(w, 201, issue)
+	return nil
+}
+
+// ---------- detail ----------
+
+func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.IssueDetail, error) {
+	d := &domain.IssueDetail{IssueSummary: *s, Role: role}
+	if err := svc.DB.QueryRow(`SELECT i.description, p.key FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, s.ID).Scan(&d.Description, &d.ProjectKey); err != nil {
+		return nil, err
+	}
+	var err error
+	if d.Subtasks, err = queryIssues(svc.DB, `WHERE i.parent_id = ? ORDER BY i.rank, i.id`, s.ID); err != nil {
+		return nil, err
+	}
+
+	d.Comments = []domain.Comment{}
+	rows, err := svc.DB.Query(`SELECT c.id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.issue_id = ? ORDER BY c.created_at, c.id`, s.ID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var c domain.Comment
+		var uid sql.NullInt64
+		if err := rows.Scan(&c.ID, &uid, &c.UserName, &c.Body, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		c.UserID = store.NullInt(uid)
+		d.Comments = append(d.Comments, c)
+	}
+	rows.Close()
+
+	d.Attachments = []domain.Attachment{}
+	rows, err = svc.DB.Query(`SELECT a.id, a.user_id, COALESCE(u.name, ''), a.filename, a.mime, a.size, a.created_at FROM attachments a LEFT JOIN users u ON u.id = a.user_id WHERE a.issue_id = ? ORDER BY a.created_at, a.id`, s.ID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var at domain.Attachment
+		var uid sql.NullInt64
+		if err := rows.Scan(&at.ID, &uid, &at.UserName, &at.Filename, &at.Mime, &at.Size, &at.CreatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		at.UserID = store.NullInt(uid)
+		d.Attachments = append(d.Attachments, at)
+	}
+	rows.Close()
+
+	d.Activities = []domain.Activity{}
+	rows, err = svc.DB.Query(`SELECT a.id, a.user_id, COALESCE(u.name, ''), a.action, a.field, a.old_value, a.new_value, a.created_at FROM activities a LEFT JOIN users u ON u.id = a.user_id WHERE a.issue_id = ? ORDER BY a.created_at DESC, a.id DESC LIMIT 200`, s.ID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var ac domain.Activity
+		var uid sql.NullInt64
+		if err := rows.Scan(&ac.ID, &uid, &ac.UserName, &ac.Action, &ac.Field, &ac.OldValue, &ac.NewValue, &ac.CreatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ac.UserID = store.NullInt(uid)
+		d.Activities = append(d.Activities, ac)
+	}
+	rows.Close()
+
+	d.WatcherIDs = []int64{}
+	rows, err = svc.DB.Query(`SELECT user_id FROM watchers WHERE issue_id = ?`, s.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		d.WatcherIDs = append(d.WatcherIDs, id)
+	}
+	return d, rows.Err()
+}
+
+// Get serves GET /api/issues/{key} with subtasks, comments, attachments, activity and watchers.
+func (svc *Service) Get(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	s, role, err := svc.ForUser(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	d, err := svc.issueDetail(s, role)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, d)
+	return nil
+}
+
+// ---------- update ----------
+
+// Update serves PATCH /api/issues/{key}; only the sent fields change.
+func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	s, role, err := svc.ForUser(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	if !access.CanEdit(role) {
+		return httpx.ErrForbidden
+	}
+	var raw map[string]json.RawMessage
+	if err := httpx.Decode(r, &raw); err != nil {
+		return err
+	}
+	// Validate the assignee before opening the write transaction: checkAssignee reads via
+	// a.db, and doing that while holding a tx can exhaust the connection pool under load.
+	var newAssignee *int64
+	if v, ok := raw["assignee_id"]; ok {
+		if newAssignee, err = httpx.NullableInt(v); err != nil {
+			return err
+		}
+		if !eqPtr(newAssignee, s.AssigneeID) {
+			if err := svc.checkAssignee(s.ProjectID, newAssignee); err != nil {
+				return err
+			}
+		}
+	}
+
+	tx, err := svc.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var notes []notify.Notification
+	sets := []string{}
+	args := []any{}
+	set := func(col string, v any) {
+		sets = append(sets, col+" = ?")
+		args = append(args, v)
+	}
+
+	if v, ok := raw["title"]; ok {
+		var t string
+		if json.Unmarshal(v, &t) != nil || strings.TrimSpace(t) == "" {
+			return httpx.BadRequest("title required")
+		}
+		t = textx.CleanTitle(t)
+		if t != s.Title {
+			set("title", t)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "title", s.Title, t); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["description"]; ok {
+		var d string
+		if json.Unmarshal(v, &d) != nil {
+			return httpx.BadRequest("invalid description")
+		}
+		if err := textx.TooLong(d, textx.MaxDescription, "description"); err != nil {
+			return err
+		}
+		set("description", d)
+		if err := AddActivity(tx, s.ID, u.ID, "updated", "description", "", ""); err != nil {
+			return err
+		}
+	}
+	if v, ok := raw["priority"]; ok {
+		var pr string
+		if json.Unmarshal(v, &pr) != nil || !priorities[pr] {
+			return httpx.BadRequest("invalid priority")
+		}
+		if pr != s.Priority {
+			set("priority", pr)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "priority", s.Priority, pr); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["version_id"]; ok {
+		vid, err := httpx.NullableInt(v)
+		if err != nil {
+			return err
+		}
+		if !eqPtr(vid, s.VersionID) {
+			if err := planning.CheckVersion(tx, s.ProjectID, vid); err != nil {
+				return err
+			}
+			set("version_id", vid)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "version", planning.VersionName(tx, s.VersionID), planning.VersionName(tx, vid)); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["estimate"]; ok {
+		var est *float64
+		if json.Unmarshal(v, &est) != nil {
+			return httpx.BadRequest("estimate must be a number or null")
+		}
+		if err := ValidEstimate(est); err != nil {
+			return err
+		}
+		if !eqFloatPtr(est, s.Estimate) {
+			set("estimate", est)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "estimate", fmtEstimate(s.Estimate), fmtEstimate(est)); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["lane_id"]; ok {
+		var l int64
+		if json.Unmarshal(v, &l) != nil {
+			return httpx.BadRequest("invalid lane")
+		}
+		if l != s.LaneID {
+			if err := projects.CheckLane(tx, s.ProjectID, l); err != nil {
+				return err
+			}
+			set("lane_id", l)
+			oldN, newN := projects.LaneName(tx, s.LaneID), projects.LaneName(tx, l)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "lane", oldN, newN); err != nil {
+				return err
+			}
+			notes = append(notes, notify.Notification{Kind: "status", IssueID: s.ID, ActorID: u.ID, Detail: oldN + " → " + newN})
+		}
+	}
+	if _, ok := raw["assignee_id"]; ok {
+		as := newAssignee
+		if !eqPtr(as, s.AssigneeID) {
+			set("assignee_id", as)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "assignee", access.UserName(tx, s.AssigneeID), access.UserName(tx, as)); err != nil {
+				return err
+			}
+			if as != nil {
+				if err := AddWatcher(tx, s.ID, *as); err != nil {
+					return err
+				}
+				notes = append(notes, notify.Notification{Kind: "assigned", IssueID: s.ID, ActorID: u.ID, Recipients: []int64{*as}})
+			}
+		}
+	}
+	newSprint := s.SprintID
+	sprintChanged := false
+	effectiveParent := s.ParentID
+	if v, ok := raw["parent_id"]; ok {
+		pid, err := httpx.NullableInt(v)
+		if err != nil {
+			return err
+		}
+		effectiveParent = pid
+		if !eqPtr(pid, s.ParentID) {
+			if pid != nil {
+				ps, err := checkParent(tx, s.ProjectID, s.ID, *pid)
+				if err != nil {
+					return err
+				}
+				if !eqPtr(ps, s.SprintID) {
+					newSprint, sprintChanged = ps, true
+				}
+			}
+			set("parent_id", pid)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "parent", issueKeyOf(tx, s.ParentID), issueKeyOf(tx, pid)); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["sprint_id"]; ok && !sprintChanged {
+		sp, err := httpx.NullableInt(v)
+		if err != nil {
+			return err
+		}
+		if !eqPtr(sp, s.SprintID) {
+			if effectiveParent != nil {
+				return httpx.NewError(400, "subtask_sprint", "subtasks follow their parent's sprint")
+			}
+			if err := checkSprint(tx, s.ProjectID, sp); err != nil {
+				return err
+			}
+			newSprint, sprintChanged = sp, true
+		}
+	}
+	if sprintChanged {
+		set("sprint_id", newSprint)
+		if err := AddActivity(tx, s.ID, u.ID, "updated", "sprint", sprintName(tx, s.SprintID), sprintName(tx, newSprint)); err != nil {
+			return err
+		}
+		// Subtasks follow their parent.
+		if _, err := tx.Exec(`UPDATE issues SET sprint_id = ? WHERE parent_id = ?`, newSprint, s.ID); err != nil {
+			return err
+		}
+	}
+
+	if len(sets) > 0 {
+		set("updated_at", store.Now())
+		args = append(args, s.ID)
+		if _, err := tx.Exec(`UPDATE issues SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if len(sets) > 0 {
+		svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: s.Key, ActorID: u.ID})
+		for _, n := range notes {
+			svc.Notifier.Notify(n)
+		}
+	}
+	ns, err := IssueByID(svc.DB, s.ID)
+	if err != nil {
+		return err
+	}
+	d, err := svc.issueDetail(ns, role)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, d)
+	return nil
+}
+
+// moveIssue handles drag & drop: optional lane change, optional sprint change, new rank.
+// Move serves POST /api/issues/{key}/move (drag & drop: lane, sprint and rank).
+func (svc *Service) Move(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	s, role, err := svc.ForUser(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	if !access.CanEdit(role) {
+		return httpx.ErrForbidden
+	}
+	var raw map[string]json.RawMessage
+	if err := httpx.Decode(r, &raw); err != nil {
+		return err
+	}
+	var prevID, nextID *int64
+	if v, ok := raw["prev_id"]; ok {
+		if prevID, err = httpx.NullableInt(v); err != nil {
+			return err
+		}
+	}
+	if v, ok := raw["next_id"]; ok {
+		if nextID, err = httpx.NullableInt(v); err != nil {
+			return err
+		}
+	}
+
+	tx, err := svc.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var notes []notify.Notification
+	lane := s.LaneID
+	if v, ok := raw["lane_id"]; ok {
+		if json.Unmarshal(v, &lane) != nil {
+			return httpx.BadRequest("invalid lane")
+		}
+		if lane != s.LaneID {
+			if err := projects.CheckLane(tx, s.ProjectID, lane); err != nil {
+				return err
+			}
+			oldN, newN := projects.LaneName(tx, s.LaneID), projects.LaneName(tx, lane)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "lane", oldN, newN); err != nil {
+				return err
+			}
+			notes = append(notes, notify.Notification{Kind: "status", IssueID: s.ID, ActorID: u.ID, Detail: oldN + " → " + newN})
+		}
+	}
+	sprint := s.SprintID
+	if v, ok := raw["sprint_id"]; ok {
+		sp, err := httpx.NullableInt(v)
+		if err != nil {
+			return err
+		}
+		if !eqPtr(sp, s.SprintID) {
+			if s.ParentID != nil {
+				return httpx.NewError(400, "subtask_sprint", "subtasks follow their parent's sprint")
+			}
+			if err := checkSprint(tx, s.ProjectID, sp); err != nil {
+				return err
+			}
+			sprint = sp
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "sprint", sprintName(tx, s.SprintID), sprintName(tx, sp)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE issues SET sprint_id = ? WHERE parent_id = ?`, sp, s.ID); err != nil {
+				return err
+			}
+		}
+	}
+	rank, err := rankBetween(tx, s.ProjectID, prevID, nextID, s.Rank)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE issues SET lane_id = ?, sprint_id = ?, rank = ?, updated_at = ? WHERE id = ?`, lane, sprint, rank, store.Now(), s.ID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: s.Key, ActorID: u.ID})
+	for _, n := range notes {
+		svc.Notifier.Notify(n)
+	}
+	ns, err := IssueByID(svc.DB, s.ID)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, ns)
+	return nil
+}
+
+// Delete serves DELETE /api/issues/{key}, including subtasks and attachment files.
+func (svc *Service) Delete(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	s, role, err := svc.ForUser(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	if !access.CanEdit(role) {
+		return httpx.ErrForbidden
+	}
+	files, err := storedNames(svc.DB, `SELECT stored_name FROM attachments WHERE issue_id = ? OR issue_id IN (SELECT id FROM issues WHERE parent_id = ?)`, s.ID, s.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := svc.DB.Exec(`DELETE FROM issues WHERE id = ?`, s.ID); err != nil {
+		return err
+	}
+	svc.removeFiles(files)
+	if s.ParentID != nil {
+		_ = AddActivity(svc.DB, *s.ParentID, u.ID, "subtask_deleted", "", s.Key, "")
+	}
+	svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssueDeleted, IssueKey: s.Key, ActorID: u.ID})
+	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
+	return nil
+}
+
+// Watch subscribes the current user to the issue.
+func (svc *Service) Watch(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	s, _, err := svc.ForUser(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	if err := AddWatcher(svc.DB, s.ID, u.ID); err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, map[string]any{"watching": true})
+	return nil
+}
+
+// Unwatch unsubscribes the current user.
+func (svc *Service) Unwatch(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	s, _, err := svc.ForUser(u, r.PathValue("key"))
+	if err != nil {
+		return err
+	}
+	if _, err := svc.DB.Exec(`DELETE FROM watchers WHERE issue_id = ? AND user_id = ?`, s.ID, u.ID); err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, map[string]any{"watching": false})
+	return nil
+}
+
+// ---------- search ----------
+
+// Search serves GET /api/search?q=…&project=KEY across visible projects.
+func (svc *Service) Search(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(q) < 2 {
+		httpx.WriteJSON(w, 200, []domain.IssueSummary{})
+		return nil
+	}
+	like := textx.LikeContains(q)
+	where := `WHERE (i.title LIKE ? ESCAPE '\' OR i.description LIKE ? ESCAPE '\' OR (p.key || '-' || i.number) = ? COLLATE NOCASE)`
+	args := []any{like, like, q}
+	if !u.IsAdmin {
+		where += ` AND i.project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)`
+		args = append(args, u.ID)
+	}
+	if pk := r.URL.Query().Get("project"); pk != "" {
+		where += ` AND p.key = ?`
+		args = append(args, strings.ToUpper(pk))
+	}
+	res, err := queryIssues(svc.DB, where+` ORDER BY (p.key || '-' || i.number) = ? COLLATE NOCASE DESC, i.updated_at DESC LIMIT 30`, append(args, q)...)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, res)
+	return nil
+}
+
+// ---------- estimates (story points / hours) ----------
+
+// ValidEstimate checks 0 ≤ v ≤ 9999 and rounds to two decimals (nil is valid).
+func ValidEstimate(v *float64) error {
+	if v == nil {
+		return nil
+	}
+	if *v < 0 || *v > 9999 || *v != *v {
+		return httpx.NewError(400, "invalid_estimate", "estimate must be between 0 and 9999")
+	}
+	*v = math.Round(*v*100) / 100
+	return nil
+}
+
+func eqFloatPtr(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func fmtEstimate(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*v, 'f', -1, 64)
+}
