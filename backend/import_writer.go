@@ -1,0 +1,1399 @@
+package main
+
+// Import writer: turns an *ImportBundle (from any source adapter) into projects, lanes, users,
+// sprints, versions, issues, comments, attachments and links.
+//
+// - External IDs are recorded in import_map, so re-running an import updates instead of duplicating.
+// - Writes happen in short transactions (batches) so a running server stays responsive.
+//   A dry run executes everything in ONE transaction that is rolled back (exact preview, nothing stored).
+// - Attachments are downloaded outside of transactions.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+type importOptions struct {
+	Into          string            // existing project key
+	Key           string            // key for a new project
+	CreateUsers   bool              // create missing users (no local password)
+	As            string            // acting admin/owner (username or email); default: first active admin
+	DryRun        bool              // roll everything back
+	NoAttachments bool              // skip attachment downloads
+	StatusMap     map[string]string // lower(source status name) → lane name
+}
+
+type importCount struct {
+	Created int `json:"created"`
+	Updated int `json:"updated"`
+	Skipped int `json:"skipped"`
+}
+
+type importUserRow struct {
+	Name   string `json:"name"`
+	Email  string `json:"email,omitempty"`
+	Result string `json:"result"` // matched | created | unmapped
+	Local  string `json:"local,omitempty"`
+}
+
+type importStatusRow struct {
+	Source  string `json:"source"`
+	Lane    string `json:"lane"`
+	Created bool   `json:"created"`
+}
+
+type importKeyChange struct {
+	Old string `json:"old"`
+	New string `json:"new"`
+}
+
+type importReport struct {
+	Source         string                  `json:"source"`
+	SourceURL      string                  `json:"source_url,omitempty"`
+	DryRun         bool                    `json:"dry_run"`
+	ProjectKey     string                  `json:"project_key"`
+	ProjectCreated bool                    `json:"project_created"`
+	Counts         map[string]*importCount `json:"counts"`
+	Users          []importUserRow         `json:"users"`
+	Statuses       []importStatusRow       `json:"statuses"`
+	KeyChanges     []importKeyChange       `json:"key_changes"`
+	Warnings       []string                `json:"warnings"`
+}
+
+// importKinds defines the report rows (and their order in the printed report).
+var importKinds = []struct{ key, label string }{
+	{"lanes", "Lanes"},
+	{"users", "Benutzer"},
+	{"sprints", "Sprints"},
+	{"versions", "Versionen"},
+	{"issues", "Tickets"},
+	{"comments", "Kommentare"},
+	{"attachments", "Anhänge"},
+	{"links", "Verknüpfungen"},
+}
+
+func (r *importReport) count(kind string) *importCount {
+	c := r.Counts[kind]
+	if c == nil {
+		c = &importCount{}
+		r.Counts[kind] = c
+	}
+	return c
+}
+
+func (r *importReport) warn(format string, args ...any) {
+	r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...))
+}
+
+const importBatchSize = 200
+
+type importWriter struct {
+	a    *App
+	ctx  context.Context
+	b    *ImportBundle
+	opt  importOptions
+	rep  *importReport
+	logf func(string, ...any)
+
+	source, sourceURL string
+	dryTx             *sql.Tx
+	maps              map[string]map[string]int64 // kind → external id → local id
+
+	actor      *User
+	pid        int64
+	newProject bool
+	projectKey string
+	srcKey     string // source project key (for old issue keys)
+	useSprints bool
+
+	users     map[string]int64 // ImportUser.ExternalID → local user id (absent/0 = unmapped)
+	userNames map[string]string
+	lanes     map[string]int64 // ImportStatus.ExternalID → lane id
+	firstLane int64
+	sprints   map[string]int64
+	versions  map[string]int64
+
+	byExt      map[string]*ImportIssue
+	issues     map[string]int64 // ImportIssue.ExternalID → local issue id
+	numbers    map[string]int64 // ImportIssue.ExternalID → local number
+	existing   map[string]bool  // issue was already imported before (update path)
+	keyChanges map[string]string
+	keyRe      *regexp.Regexp
+
+	touchedIssues   map[int64]bool // issues whose description may need attachment ref rewriting
+	createdComments []int64
+	attachments     map[string]struct {
+		id    int64
+		image bool
+	}
+}
+
+// applyImport writes a bundle. The returned report is filled even when an error occurs midway.
+func (a *App) applyImport(ctx context.Context, b *ImportBundle, opt importOptions, logf func(string, ...any)) (*importReport, error) {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	if opt.StatusMap == nil {
+		opt.StatusMap = map[string]string{}
+	}
+	rep := &importReport{Counts: map[string]*importCount{}, DryRun: opt.DryRun, Users: []importUserRow{}, Statuses: []importStatusRow{}, KeyChanges: []importKeyChange{}, Warnings: []string{}}
+	if err := normalizeBundle(b); err != nil {
+		return rep, err
+	}
+	rep.Source, rep.SourceURL = b.Source, b.SourceURL
+	rep.Warnings = append(rep.Warnings, b.Warnings...)
+	w := &importWriter{
+		a: a, ctx: ctx, b: b, opt: opt, rep: rep, logf: logf,
+		source: b.Source, sourceURL: strings.TrimRight(b.SourceURL, "/"),
+		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{},
+		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{},
+		byExt: map[string]*ImportIssue{}, issues: map[string]int64{}, numbers: map[string]int64{},
+		existing: map[string]bool{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
+		attachments: map[string]struct {
+			id    int64
+			image bool
+		}{},
+	}
+	for i := range b.Issues {
+		w.byExt[b.Issues[i].ExternalID] = &b.Issues[i]
+	}
+	maxBytes := a.maxUploadMB() << 20
+
+	// Reads before any transaction.
+	if err := w.resolveActor(); err != nil {
+		return rep, err
+	}
+	if err := w.loadMaps(); err != nil {
+		return rep, err
+	}
+	if err := w.resolveTarget(); err != nil {
+		return rep, err
+	}
+	rep.ProjectKey, rep.ProjectCreated = w.projectKey, w.newProject
+
+	if opt.DryRun {
+		tx, err := a.db.Begin()
+		if err != nil {
+			return rep, err
+		}
+		w.dryTx = tx
+		defer tx.Rollback()
+	}
+
+	steps := []struct {
+		name string
+		fn   func() error
+	}{
+		{"Projekt, Lanes, Benutzer, Sprints, Versionen", func() error { return w.batch(w.setup) }},
+		{"Tickets", w.writeIssues},
+		{"Subtickets", func() error { return w.batch(w.writeParents) }},
+		{"Kommentare", w.writeComments},
+		{"Verknüpfungen", func() error { return w.batch(w.writeLinks) }},
+		{"Anhänge", func() error { return w.writeAttachments(maxBytes) }},
+		{"Abschluss", func() error { return w.batch(w.finish) }},
+	}
+	for _, s := range steps {
+		if err := ctx.Err(); err != nil {
+			return rep, err
+		}
+		logf("· %s …", s.name)
+		if err := s.fn(); err != nil {
+			return rep, fmt.Errorf("%s: %w", s.name, err)
+		}
+	}
+	if !opt.DryRun {
+		a.hub.publish(w.pid, Event{Type: "project", ActorID: w.actor.ID})
+	}
+	return rep, nil
+}
+
+// batch runs fn in its own transaction (or inside the single dry-run transaction).
+func (w *importWriter) batch(fn func(tx *sql.Tx) error) error {
+	if w.dryTx != nil {
+		return fn(w.dryTx)
+	}
+	tx, err := w.a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ---------- preparation ----------
+
+func normalizeBundle(b *ImportBundle) error {
+	if b == nil {
+		return errors.New("leerer Import")
+	}
+	b.Source = strings.ToLower(strings.TrimSpace(b.Source))
+	if b.Source == "" {
+		b.Source = "import"
+	}
+	seen := map[string]bool{}
+	for i := range b.Issues {
+		is := &b.Issues[i]
+		is.ExternalID = strings.TrimSpace(is.ExternalID)
+		if is.ExternalID == "" {
+			return fmt.Errorf("Ticket %d (%q) hat keine external_id", i+1, is.Title)
+		}
+		if seen[is.ExternalID] {
+			return fmt.Errorf("doppelte external_id %q bei Tickets", is.ExternalID)
+		}
+		seen[is.ExternalID] = true
+	}
+	sort.SliceStable(b.Statuses, func(i, j int) bool { return b.Statuses[i].Position < b.Statuses[j].Position })
+	return nil
+}
+
+// normalizeProjectKey turns a source key/identifier into a valid project key (2-10 A-Z0-9, letter first).
+func normalizeProjectKey(s string) string {
+	var sb strings.Builder
+	for _, r := range strings.ToUpper(s) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			sb.WriteRune(r)
+		}
+	}
+	k := sb.String()
+	for k != "" && (k[0] < 'A' || k[0] > 'Z') {
+		k = k[1:]
+	}
+	if len(k) > 10 {
+		k = k[:10]
+	}
+	if len(k) < 2 {
+		k = (k + "PX")[:2]
+	}
+	return k
+}
+
+func (w *importWriter) resolveActor() error {
+	var row *sql.Row
+	if w.opt.As != "" {
+		row = w.a.db.QueryRow(`SELECT `+userCols+` FROM users WHERE username = ? OR email = ?`, w.opt.As, w.opt.As)
+	} else {
+		row = w.a.db.QueryRow(`SELECT ` + userCols + ` FROM users WHERE is_admin = 1 AND is_active = 1 ORDER BY id LIMIT 1`)
+	}
+	u, err := scanUser(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		if w.opt.As != "" {
+			return fmt.Errorf("Benutzer %q nicht gefunden", w.opt.As)
+		}
+		return errors.New("kein aktiver Admin vorhanden – zuerst die Ersteinrichtung im Browser abschließen")
+	}
+	if err != nil {
+		return err
+	}
+	if !u.IsActive {
+		return fmt.Errorf("Benutzer %q ist deaktiviert", u.Username)
+	}
+	w.actor = u
+	return nil
+}
+
+func (w *importWriter) loadMaps() error {
+	rows, err := w.a.db.Query(`SELECT kind, external_id, local_id FROM import_map WHERE source = ? AND source_url = ?`, w.source, w.sourceURL)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, ext string
+		var id int64
+		if err := rows.Scan(&kind, &ext, &id); err != nil {
+			return err
+		}
+		if w.maps[kind] == nil {
+			w.maps[kind] = map[string]int64{}
+		}
+		w.maps[kind][ext] = id
+	}
+	return rows.Err()
+}
+
+func (w *importWriter) mapped(kind, ext string) (int64, bool) {
+	id, ok := w.maps[kind][ext]
+	return id, ok
+}
+
+func (w *importWriter) setMap(q querier, kind, ext string, id int64) error {
+	if w.maps[kind] == nil {
+		w.maps[kind] = map[string]int64{}
+	}
+	w.maps[kind][ext] = id
+	_, err := q.Exec(`INSERT INTO import_map (source, source_url, kind, external_id, local_id) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(source, source_url, kind, external_id) DO UPDATE SET local_id = excluded.local_id`,
+		w.source, w.sourceURL, kind, ext, id)
+	return err
+}
+
+func (w *importWriter) projectExt() string {
+	if w.b.Project.ExternalID != "" {
+		return w.b.Project.ExternalID
+	}
+	return strings.ToUpper(w.b.Project.Key)
+}
+
+func (w *importWriter) resolveTarget() error {
+	w.srcKey = strings.ToUpper(strings.TrimSpace(w.b.Project.Key))
+	useExisting := func(key string) error {
+		p, err := w.a.projectForUser(w.actor, key)
+		if err != nil {
+			return fmt.Errorf("Projekt %s nicht gefunden oder kein Zugriff für %s", strings.ToUpper(key), w.actor.Username)
+		}
+		if !canManage(p.Role) {
+			return fmt.Errorf("%s darf in %s nicht importieren (Owner- oder Admin-Rechte nötig)", w.actor.Username, p.Key)
+		}
+		w.pid, w.projectKey, w.useSprints = p.ID, p.Key, p.UseSprints
+		return nil
+	}
+	if w.opt.Into != "" {
+		return useExisting(w.opt.Into)
+	}
+	// Re-run of an earlier import into a new project → continue in that project.
+	if pid, ok := w.mapped("project", w.projectExt()); ok {
+		var key string
+		if err := w.a.db.QueryRow(`SELECT key FROM projects WHERE id = ?`, pid).Scan(&key); err == nil &&
+			(w.opt.Key == "" || normalizeProjectKey(w.opt.Key) == key) { // an explicit different --key means: new project
+			w.rep.warn("Erneuter Import: Projekt %s aus einem früheren Lauf wird aktualisiert", key)
+			return useExisting(key)
+		}
+	}
+	if !w.actor.IsAdmin {
+		return fmt.Errorf("nur Admins dürfen neue Projekte anlegen (%s ist kein Admin) – oder mit --into in ein Projekt importieren, dessen Owner du bist", w.actor.Username)
+	}
+	key := w.opt.Key
+	if key == "" {
+		key = w.b.Project.Key
+	}
+	if key == "" {
+		key = w.b.Project.Name
+	}
+	key = normalizeProjectKey(key)
+	if !projectKeyRe.MatchString(key) {
+		return fmt.Errorf("ungültiger Projektschlüssel %q – mit --key angeben", key)
+	}
+	var n int
+	if err := w.a.db.QueryRow(`SELECT COUNT(*) FROM projects WHERE key = ?`, key).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("Projekt %s existiert bereits – mit --into %s hineinimportieren oder mit --key einen anderen Schlüssel wählen", key, key)
+	}
+	w.newProject, w.projectKey = true, key
+	w.useSprints = w.b.Project.UseSprints || len(w.b.Sprints) > 0
+	return nil
+}
+
+// ---------- setup: project, lanes, users, members, sprints, versions ----------
+
+func (w *importWriter) setup(tx *sql.Tx) error {
+	if w.newProject {
+		name := cleanName(w.b.Project.Name)
+		if name == "" {
+			name = w.projectKey
+		}
+		desc := cutRunes(strings.TrimSpace(w.b.Project.Description), maxMediumText)
+		est := w.b.Project.Estimation
+		if !estimationModes[est] {
+			est = "points"
+		}
+		res, err := tx.Exec(`INSERT INTO projects (key, name, description, use_sprints, estimation, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			w.projectKey, name, desc, w.useSprints, est, nowStr())
+		if err != nil {
+			if isUniqueErr(err) {
+				return fmt.Errorf("Projekt %s existiert bereits", w.projectKey)
+			}
+			return err
+		}
+		w.pid, _ = res.LastInsertId()
+		if _, err := tx.Exec(`INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'owner')`, w.pid, w.actor.ID); err != nil {
+			return err
+		}
+		if err := w.setMap(tx, "project", w.projectExt(), w.pid); err != nil {
+			return err
+		}
+	} else if len(w.b.Sprints) > 0 && !w.useSprints {
+		w.rep.warn("Projekt %s nutzt keine Sprints – die Sprints wurden übernommen, sind aber erst sichtbar, wenn Sprints in den Projekteinstellungen aktiviert werden", w.projectKey)
+	}
+	if err := w.setupLanes(tx); err != nil {
+		return err
+	}
+	if err := w.setupUsers(tx); err != nil {
+		return err
+	}
+	if err := w.setupMembers(tx); err != nil {
+		return err
+	}
+	if err := w.setupSprints(tx); err != nil {
+		return err
+	}
+	return w.setupVersions(tx)
+}
+
+func (w *importWriter) setupLanes(tx *sql.Tx) error {
+	type lane struct {
+		id     int64
+		name   string
+		isDone bool
+	}
+	var lanes []*lane
+	rows, err := tx.Query(`SELECT id, name, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, w.pid)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		l := &lane{}
+		if err := rows.Scan(&l.id, &l.name, &l.isDone); err != nil {
+			rows.Close()
+			return err
+		}
+		lanes = append(lanes, l)
+	}
+	rows.Close()
+	find := func(name string) *lane {
+		for _, l := range lanes {
+			if strings.EqualFold(l.name, name) {
+				return l
+			}
+		}
+		return nil
+	}
+	usedMap := map[string]bool{}
+	created := 0
+	for _, st := range w.b.Statuses {
+		target := cleanName(st.Name)
+		if m, ok := w.opt.StatusMap[strings.ToLower(strings.TrimSpace(st.Name))]; ok {
+			target = cleanName(m)
+			usedMap[strings.ToLower(strings.TrimSpace(st.Name))] = true
+		}
+		if target == "" {
+			target = "Status"
+		}
+		target = cutRunes(target, maxShortText)
+		l := find(target)
+		isNew := false
+		if l == nil {
+			res, err := tx.Exec(`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM lanes WHERE project_id = ?), ?)`,
+				w.pid, target, w.pid, st.IsDone)
+			if err != nil {
+				return err
+			}
+			id, _ := res.LastInsertId()
+			l = &lane{id: id, name: target, isDone: st.IsDone}
+			lanes = append(lanes, l)
+			isNew = true
+			created++
+		} else if w.newProject && st.IsDone && !l.isDone {
+			// several source statuses merged into one new lane: done if any of them is done
+			if _, err := tx.Exec(`UPDATE lanes SET is_done = 1 WHERE id = ?`, l.id); err != nil {
+				return err
+			}
+			l.isDone = true
+		}
+		w.lanes[st.ExternalID] = l.id
+		w.rep.Statuses = append(w.rep.Statuses, importStatusRow{Source: st.Name, Lane: l.name, Created: isNew && !w.newProject})
+	}
+	for k := range w.opt.StatusMap {
+		if !usedMap[k] {
+			w.rep.warn("--status-map: Status %q kommt in der Quelle nicht vor", k)
+		}
+	}
+	if len(lanes) == 0 { // new project without statuses: sensible defaults
+		for i, name := range []string{"Zu erledigen", "In Arbeit", "Erledigt"} {
+			res, err := tx.Exec(`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`, w.pid, name, i, i == 2)
+			if err != nil {
+				return err
+			}
+			id, _ := res.LastInsertId()
+			lanes = append(lanes, &lane{id: id, name: name, isDone: i == 2})
+			created++
+		}
+	}
+	if w.newProject {
+		hasDone := false
+		for _, l := range lanes {
+			hasDone = hasDone || l.isDone
+		}
+		if !hasDone {
+			last := lanes[len(lanes)-1]
+			if _, err := tx.Exec(`UPDATE lanes SET is_done = 1 WHERE id = ?`, last.id); err != nil {
+				return err
+			}
+			w.rep.warn("Kein Erledigt-Status in der Quelle – %q wurde als Erledigt-Lane markiert", last.name)
+		}
+		created = len(lanes)
+	}
+	w.firstLane = lanes[0].id
+	w.rep.count("lanes").Created += created
+	return nil
+}
+
+var importUsernameClean = regexp.MustCompile(`[^a-zA-Z0-9_.-]+`)
+
+func (w *importWriter) setupUsers(tx *sql.Tx) error {
+	byEmail, byUsername := map[string]int64{}, map[string]int64{}
+	usernames := map[int64]string{}
+	rows, err := tx.Query(`SELECT id, email, username FROM users`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var email, username string
+		if err := rows.Scan(&id, &email, &username); err != nil {
+			rows.Close()
+			return err
+		}
+		byEmail[strings.ToLower(email)] = id
+		byUsername[strings.ToLower(username)] = id
+		usernames[id] = username
+	}
+	rows.Close()
+
+	for _, iu := range w.b.Users {
+		name := cleanName(iu.Name)
+		email := strings.TrimSpace(iu.Email)
+		if name == "" {
+			name = firstNonEmpty(iu.Username, email, iu.ExternalID)
+		}
+		w.userNames[iu.ExternalID] = name
+		row := importUserRow{Name: name, Email: email}
+		var id int64
+		if mid, ok := w.mapped("user", iu.ExternalID); ok && usernames[mid] != "" {
+			id, row.Result = mid, "matched"
+		} else if mid := byEmail[strings.ToLower(email)]; email != "" && mid != 0 {
+			id, row.Result = mid, "matched"
+		} else if mid := byUsername[strings.ToLower(strings.TrimSpace(iu.Username))]; iu.Username != "" && mid != 0 {
+			id, row.Result = mid, "matched"
+		} else if w.opt.CreateUsers && validEmail(email) {
+			uname := w.uniqueUsername(firstNonEmpty(iu.Username, strings.Split(email, "@")[0], name), byUsername)
+			res, err := tx.Exec(`INSERT INTO users (email, username, name, password_hash, lang, created_at) VALUES (?, ?, ?, ?, 'de', ?)`,
+				email, uname, name, "!import", nowStr())
+			if err != nil {
+				return fmt.Errorf("Benutzer %s anlegen: %w", email, err)
+			}
+			id, _ = res.LastInsertId()
+			byEmail[strings.ToLower(email)], byUsername[strings.ToLower(uname)], usernames[id] = id, id, uname
+			row.Result = "created"
+			w.rep.count("users").Created++
+		} else {
+			row.Result = "unmapped"
+			if w.opt.CreateUsers && email == "" {
+				w.rep.warn("Benutzer %s hat keine E-Mail-Adresse in der Quelle und konnte nicht angelegt werden", name)
+			}
+			w.rep.count("users").Skipped++
+		}
+		if id != 0 {
+			w.users[iu.ExternalID] = id
+			row.Local = usernames[id]
+			if err := w.setMap(tx, "user", iu.ExternalID, id); err != nil {
+				return err
+			}
+		}
+		w.rep.Users = append(w.rep.Users, row)
+	}
+	return nil
+}
+
+func (w *importWriter) uniqueUsername(base string, taken map[string]int64) string {
+	base = strings.Trim(importUsernameClean.ReplaceAllString(base, "."), ".-_")
+	if len(base) > 28 {
+		base = base[:28]
+	}
+	if len(base) < 2 {
+		base = "user"
+	}
+	name := base
+	for i := 2; taken[strings.ToLower(name)] != 0; i++ {
+		name = base + strconv.Itoa(i)
+	}
+	return name
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// setupMembers gives every mapped user that appears in the import read/write access (role member).
+// Existing memberships (and roles) are never changed.
+func (w *importWriter) setupMembers(tx *sql.Tx) error {
+	ref := map[int64]bool{}
+	add := func(ext string) {
+		if id := w.users[ext]; id != 0 {
+			ref[id] = true
+		}
+	}
+	for _, is := range w.b.Issues {
+		add(is.AssigneeID)
+		add(is.ReporterID)
+		for _, c := range is.Comments {
+			add(c.AuthorID)
+		}
+		for _, at := range is.Attachments {
+			add(at.AuthorID)
+		}
+	}
+	for id := range ref {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, ?, 'member')`, w.pid, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validDay(s string) any {
+	s = strings.TrimSpace(s)
+	if len(s) >= 10 {
+		s = s[:10]
+	}
+	if _, err := time.Parse("2006-01-02", s); err != nil {
+		return nil
+	}
+	return s
+}
+
+// importTime normalises a source timestamp to RFC3339 UTC (falls back to def).
+func importTime(s, def string) string {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.000-0700", "2006-01-02T15:04:05-0700", "2006-01-02 15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return def
+}
+
+func (w *importWriter) setupSprints(tx *sql.Tx) error {
+	// Only one sprint per project may be active: keep the one that started last.
+	winner := -1
+	for i, s := range w.b.Sprints {
+		if s.State == "active" && (winner < 0 || s.StartDate >= w.b.Sprints[winner].StartDate) {
+			winner = i
+		}
+	}
+	var activeID int64
+	_ = tx.QueryRow(`SELECT id FROM sprints WHERE project_id = ? AND state = 'active'`, w.pid).Scan(&activeID)
+	for i, s := range w.b.Sprints {
+		state := s.State
+		if state != "planned" && state != "active" && state != "closed" {
+			state = "planned"
+		}
+		if state == "active" && i != winner {
+			state = "closed"
+			w.rep.warn("Sprint %q war ebenfalls aktiv – nur ein Sprint kann aktiv sein, er wurde als abgeschlossen übernommen", s.Name)
+		}
+		name := cutRunes(cleanName(s.Name), maxShortText)
+		if name == "" {
+			name = "Sprint " + strconv.Itoa(i+1)
+		}
+		goal := cutRunes(strings.TrimSpace(s.Goal), maxMediumText)
+		var closedAt any
+		if state == "closed" {
+			closedAt = importTime(s.ClosedAt, importTime(s.EndDate, nowStr()))
+		}
+		id, ok := w.mapped("sprint", s.ExternalID)
+		if ok {
+			var n int
+			_ = tx.QueryRow(`SELECT COUNT(*) FROM sprints WHERE id = ? AND project_id = ?`, id, w.pid).Scan(&n)
+			ok = n == 1
+		}
+		if state == "active" && activeID != 0 && activeID != id {
+			state = "planned"
+			closedAt = nil
+			w.rep.warn("Sprint %q ist in der Quelle aktiv, im Projekt läuft aber schon ein Sprint – er wurde als geplant übernommen", name)
+		}
+		if ok {
+			if _, err := tx.Exec(`UPDATE sprints SET name = ?, goal = ?, state = ?, start_date = ?, end_date = ?, closed_at = ? WHERE id = ?`,
+				name, goal, state, validDay(s.StartDate), validDay(s.EndDate), closedAt, id); err != nil {
+				return err
+			}
+			w.rep.count("sprints").Updated++
+		} else {
+			res, err := tx.Exec(`INSERT INTO sprints (project_id, name, goal, state, start_date, end_date, created_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				w.pid, name, goal, state, validDay(s.StartDate), validDay(s.EndDate), nowStr(), closedAt)
+			if err != nil {
+				return err
+			}
+			id, _ = res.LastInsertId()
+			w.rep.count("sprints").Created++
+			if err := w.setMap(tx, "sprint", s.ExternalID, id); err != nil {
+				return err
+			}
+		}
+		if state == "active" {
+			activeID = id
+		}
+		w.sprints[s.ExternalID] = id
+	}
+	return nil
+}
+
+func (w *importWriter) setupVersions(tx *sql.Tx) error {
+	for _, v := range w.b.Versions {
+		name, err := cleanVersionName(v.Name)
+		if err != nil {
+			w.rep.warn("Version %q übersprungen: ungültiger Name", v.Name)
+			w.rep.count("versions").Skipped++
+			continue
+		}
+		desc := cutRunes(strings.TrimSpace(v.Description), maxMediumText)
+		id, ok := w.mapped("version", v.ExternalID)
+		if ok {
+			var n int
+			_ = tx.QueryRow(`SELECT COUNT(*) FROM versions WHERE id = ? AND project_id = ?`, id, w.pid).Scan(&n)
+			ok = n == 1
+		}
+		if !ok { // match by name (e.g. --into a project that already has this version)
+			if err := tx.QueryRow(`SELECT id FROM versions WHERE project_id = ? AND name = ? COLLATE NOCASE`, w.pid, name).Scan(&id); err == nil {
+				ok = true
+				if err := w.setMap(tx, "version", v.ExternalID, id); err != nil {
+					return err
+				}
+			}
+		}
+		if ok {
+			if _, err := tx.Exec(`UPDATE versions SET description = ?, release_date = ?, released = ? WHERE id = ?`, desc, validDay(v.ReleaseDate), v.Released, id); err != nil {
+				return err
+			}
+			w.rep.count("versions").Updated++
+		} else {
+			res, err := tx.Exec(`INSERT INTO versions (project_id, name, description, release_date, released, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				w.pid, name, desc, validDay(v.ReleaseDate), v.Released, nowStr())
+			if err != nil {
+				return err
+			}
+			id, _ = res.LastInsertId()
+			w.rep.count("versions").Created++
+			if err := w.setMap(tx, "version", v.ExternalID, id); err != nil {
+				return err
+			}
+		}
+		w.versions[v.ExternalID] = id
+	}
+	return nil
+}
+
+// ---------- issues ----------
+
+var issueRefRe = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9]{1,9}-\d+\b`)
+
+func (w *importWriter) oldKey(is *ImportIssue) string {
+	if is.Key != "" {
+		return strings.ToUpper(is.Key)
+	}
+	if w.srcKey != "" && is.Number > 0 {
+		return w.srcKey + "-" + strconv.FormatInt(is.Number, 10)
+	}
+	return ""
+}
+
+// rewriteKeys replaces references to renumbered/re-keyed issues of this import.
+func (w *importWriter) rewriteKeys(s string) string {
+	if len(w.keyChanges) == 0 || s == "" {
+		return s
+	}
+	return issueRefRe.ReplaceAllStringFunc(s, func(m string) string {
+		if nk, ok := w.keyChanges[strings.ToUpper(m)]; ok {
+			return nk
+		}
+		return m
+	})
+}
+
+func (w *importWriter) writeIssues() error {
+	order := make([]*ImportIssue, 0, len(w.b.Issues))
+	for i := range w.b.Issues {
+		order = append(order, &w.b.Issues[i])
+	}
+	sort.SliceStable(order, func(i, j int) bool { return order[i].Rank < order[j].Rank })
+
+	// Plan numbers and existing rows in one read transaction.
+	if err := w.batch(func(tx *sql.Tx) error { return w.planIssues(tx, order) }); err != nil {
+		return err
+	}
+	var maxRank float64
+	if err := w.batch(func(tx *sql.Tx) error {
+		var m sql.NullFloat64
+		err := tx.QueryRow(`SELECT MAX(rank) FROM issues WHERE project_id = ?`, w.pid).Scan(&m)
+		maxRank = m.Float64
+		return err
+	}); err != nil {
+		return err
+	}
+	pos := 0
+	for start := 0; start < len(order); start += importBatchSize {
+		if err := w.ctx.Err(); err != nil {
+			return err
+		}
+		end := min(start+importBatchSize, len(order))
+		chunk := order[start:end]
+		if err := w.batch(func(tx *sql.Tx) error {
+			for _, is := range chunk {
+				pos++
+				if err := w.writeIssue(tx, is, maxRank+float64(pos)*rankStep); err != nil {
+					return fmt.Errorf("%s: %w", firstNonEmpty(is.Key, is.ExternalID), err)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if len(order) > importBatchSize {
+			w.logf("  %d/%d Tickets", end, len(order))
+		}
+	}
+	return nil
+}
+
+func (w *importWriter) planIssues(tx *sql.Tx, order []*ImportIssue) error {
+	used := map[int64]bool{}
+	var maxNum int64
+	rows, err := tx.Query(`SELECT number FROM issues WHERE project_id = ?`, w.pid)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var n int64
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return err
+		}
+		used[n] = true
+		maxNum = max(maxNum, n)
+	}
+	rows.Close()
+	var next int64
+	_ = tx.QueryRow(`SELECT next_number FROM projects WHERE id = ?`, w.pid).Scan(&next)
+	maxNum = max(maxNum, next-1)
+
+	var needNumber []*ImportIssue
+	for _, is := range order {
+		if id, ok := w.mapped("issue", is.ExternalID); ok {
+			var num int64
+			if err := tx.QueryRow(`SELECT number FROM issues WHERE id = ? AND project_id = ?`, id, w.pid).Scan(&num); err == nil {
+				w.issues[is.ExternalID], w.numbers[is.ExternalID], w.existing[is.ExternalID] = id, num, true
+				continue
+			}
+		}
+		if is.Number > 0 && !used[is.Number] {
+			used[is.Number] = true
+			w.numbers[is.ExternalID] = is.Number
+			maxNum = max(maxNum, is.Number)
+		} else {
+			needNumber = append(needNumber, is)
+		}
+	}
+	for _, is := range needNumber {
+		maxNum++
+		used[maxNum] = true
+		w.numbers[is.ExternalID] = maxNum
+	}
+	for _, is := range order {
+		old := w.oldKey(is)
+		nk := w.projectKey + "-" + strconv.FormatInt(w.numbers[is.ExternalID], 10)
+		if old != "" && !strings.EqualFold(old, nk) {
+			w.keyChanges[old] = nk
+			w.rep.KeyChanges = append(w.rep.KeyChanges, importKeyChange{Old: old, New: nk})
+		}
+	}
+	return nil
+}
+
+func (w *importWriter) writeIssue(tx *sql.Tx, is *ImportIssue, rank float64) error {
+	title := cleanTitle(is.Title)
+	if title == "" {
+		title = "(ohne Titel)"
+	}
+	desc := strings.TrimSpace(w.rewriteKeys(is.Description))
+	if len(is.Labels) > 0 {
+		var labels []string
+		for _, l := range is.Labels {
+			if l = strings.TrimSpace(l); l != "" {
+				labels = append(labels, l)
+			}
+		}
+		if len(labels) > 0 {
+			if desc != "" {
+				desc += "\n\n"
+			}
+			desc += "Labels: " + strings.Join(labels, ", ")
+		}
+	}
+	if runeLen(desc) > maxDescription {
+		desc = cutRunes(desc, maxDescription)
+		w.rep.warn("%s: Beschreibung gekürzt (zu lang)", firstNonEmpty(is.Key, is.ExternalID))
+	}
+	prio := strings.ToLower(strings.TrimSpace(is.Priority))
+	if !priorities[prio] {
+		prio = "medium"
+	}
+	lane := w.lanes[is.StatusID]
+	if lane == 0 {
+		lane = w.firstLane
+		if is.StatusID != "" {
+			w.rep.warn("%s: unbekannter Status %q – in die erste Lane gelegt", firstNonEmpty(is.Key, is.ExternalID), is.StatusID)
+		}
+	}
+	var assignee, sprint, version any
+	if id := w.users[is.AssigneeID]; id != 0 {
+		assignee = id
+	}
+	reporter := w.actor.ID
+	if id := w.users[is.ReporterID]; id != 0 {
+		reporter = id
+	}
+	if id := w.sprints[is.SprintID]; id != 0 {
+		sprint = id
+	}
+	if id := w.versions[is.VersionID]; id != 0 {
+		version = id
+	}
+	var estimate any
+	if is.Estimate != nil {
+		e := *is.Estimate
+		if err := validEstimate(&e); err != nil {
+			w.rep.warn("%s: Schätzung %v ungültig, ignoriert", firstNonEmpty(is.Key, is.ExternalID), *is.Estimate)
+		} else {
+			estimate = e
+		}
+	}
+	now := nowStr()
+	created := importTime(is.CreatedAt, now)
+	updated := importTime(is.UpdatedAt, created)
+
+	if w.existing[is.ExternalID] {
+		id := w.issues[is.ExternalID]
+		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, updated_at = ? WHERE id = ?`,
+			title, desc, lane, assignee, prio, estimate, sprint, version, updated, id); err != nil {
+			return err
+		}
+		w.rep.count("issues").Updated++
+		w.touchedIssues[id] = true
+		return nil
+	}
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version)
+	if err != nil {
+		return err
+	}
+	id, _ := res.LastInsertId()
+	w.issues[is.ExternalID] = id
+	w.touchedIssues[id] = true
+	if err := w.setMap(tx, "issue", is.ExternalID, id); err != nil {
+		return err
+	}
+	if err := addActivity(tx, id, w.actor.ID, "imported", "", "", strings.TrimSpace(w.source+" "+w.oldKey(is))); err != nil {
+		return err
+	}
+	if err := addWatcher(tx, id, reporter); err != nil {
+		return err
+	}
+	if a, ok := assignee.(int64); ok {
+		if err := addWatcher(tx, id, a); err != nil {
+			return err
+		}
+	}
+	w.rep.count("issues").Created++
+	return nil
+}
+
+// writeParents sets subtask parents (one level). Deeper hierarchies become "relates" links.
+func (w *importWriter) writeParents(tx *sql.Tx) error {
+	for i := range w.b.Issues {
+		is := &w.b.Issues[i]
+		id := w.issues[is.ExternalID]
+		if id == 0 {
+			continue
+		}
+		var parent any
+		if is.ParentID != "" && is.ParentID != is.ExternalID {
+			pid := w.issues[is.ParentID]
+			p := w.byExt[is.ParentID]
+			switch {
+			case pid == 0:
+				if mid, ok := w.mapped("issue", is.ParentID); ok {
+					pid = mid
+				} else {
+					w.rep.warn("%s: übergeordnetes Ticket %s ist nicht im Import enthalten", firstNonEmpty(is.Key, is.ExternalID), is.ParentID)
+				}
+			case p != nil && p.ParentID != "" && p.ParentID != p.ExternalID:
+				// parent is itself a subtask → keep the relation as a link
+				w.b.Links = append(w.b.Links, ImportLink{Type: "relates", SourceID: is.ParentID, TargetID: is.ExternalID})
+				w.rep.warn("%s: mehrstufige Hierarchie – als Verknüpfung „verwandt mit“ %s übernommen", firstNonEmpty(is.Key, is.ExternalID), firstNonEmpty(p.Key, p.ExternalID))
+				pid = 0
+			}
+			if pid != 0 && pid != id {
+				parent = pid
+			}
+		}
+		if parent == nil {
+			if w.existing[is.ExternalID] {
+				if _, err := tx.Exec(`UPDATE issues SET parent_id = NULL WHERE id = ? AND parent_id IS NOT NULL`, id); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		// a subtask follows its parent's sprint (same rule as the UI)
+		if _, err := tx.Exec(`UPDATE issues SET parent_id = ?, sprint_id = (SELECT sprint_id FROM issues WHERE id = ?) WHERE id = ?`, parent, parent, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---------- comments ----------
+
+func commentExt(is *ImportIssue, i int, c ImportComment) string {
+	if c.ExternalID != "" {
+		return c.ExternalID
+	}
+	return is.ExternalID + "#c" + strconv.Itoa(i)
+}
+
+func (w *importWriter) writeComments() error {
+	for start := 0; start < len(w.b.Issues); start += importBatchSize {
+		if err := w.ctx.Err(); err != nil {
+			return err
+		}
+		chunk := w.b.Issues[start:min(start+importBatchSize, len(w.b.Issues))]
+		if err := w.batch(func(tx *sql.Tx) error {
+			for ci := range chunk {
+				is := &chunk[ci]
+				issueID := w.issues[is.ExternalID]
+				if issueID == 0 {
+					continue
+				}
+				for i, c := range is.Comments {
+					ext := commentExt(is, i, c)
+					if id, ok := w.mapped("comment", ext); ok {
+						var n int
+						if tx.QueryRow(`SELECT COUNT(*) FROM comments WHERE id = ?`, id).Scan(&n); n == 1 {
+							w.rep.count("comments").Skipped++
+							continue
+						}
+					}
+					body := strings.TrimSpace(w.rewriteKeys(c.Body))
+					if body == "" {
+						continue
+					}
+					var author any
+					if uid := w.users[c.AuthorID]; uid != 0 {
+						author = uid
+					} else {
+						name := firstNonEmpty(c.AuthorName, w.userNames[c.AuthorID], "Unbekannt")
+						body = "**" + cleanName(name) + "** (importiert):\n\n" + body
+					}
+					if runeLen(body) > maxComment {
+						body = cutRunes(body, maxComment)
+						w.rep.warn("%s: Kommentar gekürzt (zu lang)", firstNonEmpty(is.Key, is.ExternalID))
+					}
+					created := importTime(c.CreatedAt, nowStr())
+					res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+						issueID, author, body, created, importTime(c.UpdatedAt, created))
+					if err != nil {
+						return err
+					}
+					cid, _ := res.LastInsertId()
+					w.createdComments = append(w.createdComments, cid)
+					if err := w.setMap(tx, "comment", ext, cid); err != nil {
+						return err
+					}
+					w.rep.count("comments").Created++
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---------- links ----------
+
+var importLinkTypes = map[string]bool{"blocks": true, "duplicates": true, "relates": true}
+
+func (w *importWriter) writeLinks(tx *sql.Tx) error {
+	for _, l := range w.b.Links {
+		typ := strings.ToLower(strings.TrimSpace(l.Type))
+		ext := typ + "|" + l.SourceID + "|" + l.TargetID
+		src, tgt := w.issues[l.SourceID], w.issues[l.TargetID]
+		if !importLinkTypes[typ] {
+			w.rep.warn("Verknüpfung %s → %s: unbekannter Typ %q", l.SourceID, l.TargetID, l.Type)
+			w.rep.count("links").Skipped++
+			continue
+		}
+		if src == 0 || tgt == 0 || src == tgt {
+			w.rep.count("links").Skipped++
+			continue
+		}
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM issue_links WHERE (source_id = ? AND target_id = ? AND type = ?) OR (type = 'relates' AND ? = 'relates' AND source_id = ? AND target_id = ?)`,
+			src, tgt, typ, typ, tgt, src).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			w.rep.count("links").Skipped++
+			continue
+		}
+		res, err := tx.Exec(`INSERT INTO issue_links (source_id, target_id, type, created_by, created_at) VALUES (?, ?, ?, ?, ?)`, src, tgt, typ, w.actor.ID, nowStr())
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		if err := w.setMap(tx, "link", ext, id); err != nil {
+			return err
+		}
+		w.rep.count("links").Created++
+	}
+	return nil
+}
+
+// ---------- attachments ----------
+
+func attachmentExt(is *ImportIssue, i int, at ImportAttachment) string {
+	if at.ExternalID != "" {
+		return at.ExternalID
+	}
+	return is.ExternalID + "#a" + strconv.Itoa(i)
+}
+
+func sanitizeFilename(name string) string {
+	name = filepath.Base(strings.ReplaceAll(name, `\`, "/"))
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name)
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[len(r)-200:])
+	}
+	if name == "" || name == "." || name == "/" {
+		name = "file"
+	}
+	return name
+}
+
+func (w *importWriter) writeAttachments(maxBytes int64) error {
+	total := 0
+	for _, is := range w.b.Issues {
+		total += len(is.Attachments)
+	}
+	if total == 0 {
+		return nil
+	}
+	if w.opt.DryRun || w.opt.NoAttachments {
+		for i := range w.b.Issues {
+			is := &w.b.Issues[i]
+			for j, at := range is.Attachments {
+				if _, ok := w.mapped("attachment", attachmentExt(is, j, at)); ok {
+					w.rep.count("attachments").Skipped++
+				} else if w.opt.NoAttachments {
+					w.rep.count("attachments").Skipped++
+				} else {
+					w.rep.count("attachments").Created++ // would be downloaded
+				}
+			}
+		}
+		return nil
+	}
+	done := 0
+	for i := range w.b.Issues {
+		is := &w.b.Issues[i]
+		issueID := w.issues[is.ExternalID]
+		for j, at := range is.Attachments {
+			if err := w.ctx.Err(); err != nil {
+				return err
+			}
+			done++
+			ext := attachmentExt(is, j, at)
+			if id, ok := w.mapped("attachment", ext); ok {
+				var mt string
+				if err := w.a.db.QueryRow(`SELECT mime FROM attachments WHERE id = ?`, id).Scan(&mt); err == nil {
+					w.attachments[ext] = struct {
+						id    int64
+						image bool
+					}{id, strings.HasPrefix(mt, "image/")}
+					w.rep.count("attachments").Skipped++
+					continue
+				}
+			}
+			if issueID == 0 {
+				continue
+			}
+			id, mt, err := w.storeAttachment(issueID, at, maxBytes)
+			if err != nil {
+				w.rep.warn("%s: Anhang %q übersprungen: %v", firstNonEmpty(is.Key, is.ExternalID), at.Filename, err)
+				w.rep.count("attachments").Skipped++
+				continue
+			}
+			if _, err := w.a.db.Exec(`INSERT INTO import_map (source, source_url, kind, external_id, local_id) VALUES (?, ?, 'attachment', ?, ?)
+				ON CONFLICT(source, source_url, kind, external_id) DO UPDATE SET local_id = excluded.local_id`, w.source, w.sourceURL, ext, id); err != nil {
+				return err
+			}
+			w.attachments[ext] = struct {
+				id    int64
+				image bool
+			}{id, strings.HasPrefix(mt, "image/")}
+			w.rep.count("attachments").Created++
+			if done%25 == 0 {
+				w.logf("  %d/%d Anhänge", done, total)
+			}
+		}
+	}
+	return nil
+}
+
+func (w *importWriter) storeAttachment(issueID int64, at ImportAttachment, maxBytes int64) (int64, string, error) {
+	if at.Size > maxBytes {
+		return 0, "", fmt.Errorf("größer als %d MB (Upload-Limit)", maxBytes>>20)
+	}
+	var rc io.ReadCloser
+	var err error
+	switch {
+	case at.Fetch != nil:
+		rc, err = at.Fetch(w.ctx)
+	case at.Path != "":
+		rc, err = os.Open(at.Path)
+	default:
+		return 0, "", errors.New("keine Quelle für den Inhalt")
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	defer rc.Close()
+
+	filename := sanitizeFilename(at.Filename)
+	stored := randomHex(16)
+	path := w.a.attachmentPath(stored)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+	if err != nil {
+		return 0, "", err
+	}
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(rc, head)
+	head = head[:n]
+	written, err := io.Copy(f, io.MultiReader(strings.NewReader(string(head)), io.LimitReader(rc, maxBytes-int64(n)+1)))
+	f.Close()
+	if err != nil {
+		os.Remove(path)
+		return 0, "", err
+	}
+	if written > maxBytes {
+		os.Remove(path)
+		return 0, "", fmt.Errorf("größer als %d MB (Upload-Limit)", maxBytes>>20)
+	}
+	mt := strings.TrimSpace(at.Mime)
+	if mt == "" || mt == "application/octet-stream" {
+		if byExt := mime.TypeByExtension(filepath.Ext(filename)); byExt != "" {
+			mt = byExt
+		} else {
+			mt = http.DetectContentType(head)
+		}
+	}
+	if base, _, err := mime.ParseMediaType(mt); err == nil {
+		mt = base
+	} else {
+		mt = "application/octet-stream"
+	}
+	author := w.actor.ID
+	if id := w.users[at.AuthorID]; id != 0 {
+		author = id
+	}
+	res, err := w.a.db.Exec(`INSERT INTO attachments (issue_id, user_id, filename, mime, size, stored_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		issueID, author, filename, mt, written, stored, importTime(at.CreatedAt, nowStr()))
+	if err != nil {
+		os.Remove(path)
+		return 0, "", err
+	}
+	id, _ := res.LastInsertId()
+	return id, mt, nil
+}
+
+// ---------- finish: attachment references, numbering ----------
+
+// attachmentRefRe matches the adapter convention `attachment:<ImportAttachment.ExternalID>` in Markdown.
+var attachmentRefRe = regexp.MustCompile(`attachment:([^\s)\]"'<>]+)`)
+
+func (w *importWriter) rewriteAttachmentRefs(s string) string {
+	if !strings.Contains(s, "attachment:") {
+		return s
+	}
+	return attachmentRefRe.ReplaceAllStringFunc(s, func(m string) string {
+		ext := strings.TrimPrefix(m, "attachment:")
+		if at, ok := w.attachments[ext]; ok {
+			u := "/api/attachments/" + strconv.FormatInt(at.id, 10)
+			if at.image {
+				u += "?inline=1"
+			}
+			return u
+		}
+		return m
+	})
+}
+
+func (w *importWriter) finish(tx *sql.Tx) error {
+	if len(w.attachments) > 0 {
+		for id := range w.touchedIssues {
+			var desc string
+			if err := tx.QueryRow(`SELECT description FROM issues WHERE id = ?`, id).Scan(&desc); err != nil {
+				continue
+			}
+			if nd := w.rewriteAttachmentRefs(desc); nd != desc {
+				if _, err := tx.Exec(`UPDATE issues SET description = ? WHERE id = ?`, nd, id); err != nil {
+					return err
+				}
+			}
+		}
+		for _, id := range w.createdComments {
+			var body string
+			if err := tx.QueryRow(`SELECT body FROM comments WHERE id = ?`, id).Scan(&body); err != nil {
+				continue
+			}
+			if nb := w.rewriteAttachmentRefs(body); nb != body {
+				if _, err := tx.Exec(`UPDATE comments SET body = ? WHERE id = ?`, nb, id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	_, err := tx.Exec(`UPDATE projects SET next_number = MAX(next_number, (SELECT COALESCE(MAX(number), 0) + 1 FROM issues WHERE project_id = ?)) WHERE id = ?`, w.pid, w.pid)
+	return err
+}
+
+// ---------- small helpers ----------
+
+func runeLen(s string) int { return len([]rune(s)) }
+
+func cutRunes(s string, n int) string { // like truncateRunes (notifications.go), without ellipsis
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return strings.TrimRightFunc(string(r[:n]), unicode.IsSpace)
+}

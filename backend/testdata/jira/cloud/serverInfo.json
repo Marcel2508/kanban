@@ -1,0 +1,6 @@
+{
+ "baseUrl": "{{BASE}}",
+ "version": "1001.0.0-SNAPSHOT",
+ "deploymentType": "Cloud",
+ "serverTitle": "Jira"
+}

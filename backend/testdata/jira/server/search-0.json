@@ -1,0 +1,125 @@
+{
+ "startAt": 0,
+ "maxResults": 2,
+ "total": 3,
+ "issues": [
+  {
+   "id": "30001",
+   "key": "OPS-1",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [
+      {
+       "id": "1",
+       "author": {
+        "key": "JIRAUSER10100",
+        "name": "dave",
+        "displayName": "Dave Kunz",
+        "emailAddress": "dave@example.com",
+        "active": true
+       },
+       "body": "Läuft, *fast* fertig",
+       "created": "2026-11-20T08:00:00.000+0100",
+       "updated": "2026-11-20T08:00:00.000+0100"
+      }
+     ],
+     "maxResults": 1,
+     "total": 1,
+     "startAt": 0
+    },
+    "summary": "PostgreSQL 17 Upgrade",
+    "description": "h2. Ablauf\n\n*Wichtig:* Backup vor dem _Update_ prüfen, siehe [Runbook|https://wiki.example.com/runbook] und {{pg_dump}}.\n\n* Server stoppen\n** Dienste prüfen\n# Paket installieren\n\n{code:language=bash}\napt upgrade -y\n{code}\n\n||Host||Rolle||\n|db1|primary|\n|db2|[Replica|https://db2.example.com]|\n\nbq. Nicht am Freitag!\n\nFragen an [~dave], Log: [^upgrade.log]",
+    "status": {
+     "self": "x",
+     "id": "3",
+     "name": "In Progress",
+     "statusCategory": {
+      "id": 1,
+      "key": "indeterminate",
+      "name": "indeterminate"
+     }
+    },
+    "priority": {
+     "name": "Critical"
+    },
+    "issuetype": {
+     "name": "Task",
+     "subtask": false
+    },
+    "assignee": {
+     "key": "JIRAUSER10100",
+     "name": "dave",
+     "displayName": "Dave Kunz",
+     "emailAddress": "dave@example.com",
+     "active": true
+    },
+    "reporter": {
+     "key": "JIRAUSER10100",
+     "name": "dave",
+     "displayName": "Dave Kunz",
+     "emailAddress": "dave@example.com",
+     "active": true
+    },
+    "created": "2026-10-01T08:00:00.000+0200",
+    "updated": "2026-11-20T08:00:00.000+0100",
+    "timeoriginalestimate": 27000,
+    "customfield_10104": [
+     "com.atlassian.greenhopper.service.sprint.Sprint@6f1b2c[id=7,rapidViewId=3,state=ACTIVE,name=OPS Sprint 7, Wartung,goal=Patchen,startDate=2026-11-16T09:00:00.000+01:00,endDate=2026-11-30T17:00:00.000+01:00,completeDate=<null>,activatedDate=2026-11-16T09:05:00.000+01:00,sequence=7,goal=Patchen,autoStartStop=false,synced=false]"
+    ],
+    "customfield_10200": "0|hzzzzz:"
+   }
+  },
+  {
+   "id": "30002",
+   "key": "OPS-2",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "summary": "Zertifikate erneuern",
+    "description": null,
+    "status": {
+     "self": "x",
+     "id": "1",
+     "name": "Open",
+     "statusCategory": {
+      "id": 1,
+      "key": "new",
+      "name": "new"
+     }
+    },
+    "priority": {
+     "name": "Major"
+    },
+    "issuetype": {
+     "name": "Task",
+     "subtask": false
+    },
+    "assignee": null,
+    "reporter": {
+     "key": "JIRAUSER10100",
+     "name": "dave",
+     "displayName": "Dave Kunz",
+     "emailAddress": "dave@example.com",
+     "active": true
+    },
+    "created": "2026-10-02T08:00:00.000+0200",
+    "updated": "2026-10-02T08:00:00.000+0200",
+    "timeoriginalestimate": 3600,
+    "customfield_10104": null,
+    "customfield_10200": "0|hzzzzy:"
+   }
+  }
+ ]
+}

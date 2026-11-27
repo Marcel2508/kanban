@@ -1,0 +1,158 @@
+{
+  "_comment": "Shapes follow the OpenProject API v3 (HAL+JSON). {{FOREIGN}} is replaced by a second test server (object storage).",
+  "closed_status_ids": [12, 13],
+  "work_packages": [
+    {
+      "_type": "WorkPackage", "id": 101, "lockVersion": 3, "subject": "Startseite neu gestalten",
+      "description": { "format": "markdown", "raw": "Konzept von <mention class=\"mention\" data-id=\"4\" data-type=\"user\" data-text=\"@Ben Berger\">@Ben Berger</mention>, siehe <mention class=\"mention\" data-id=\"102\" data-type=\"work_package\" data-text=\"#102\">#102</mention>.<br>Zweite Zeile\n\n<figure class=\"image\"><img src=\"/api/v3/attachments/501/content\" alt=\"Entwurf\"></figure>\n\n```html\n<br> bleibt im Code\n```", "html": "" },
+      "storyPoints": null, "estimatedTime": null,
+      "createdAt": "2026-10-01T08:00:00Z", "updatedAt": "2026-11-20T10:00:00Z",
+      "_links": {
+        "self": { "href": "/api/v3/work_packages/101", "title": "Startseite neu gestalten" },
+        "type": { "href": "/api/v3/types/5", "title": "Epic" },
+        "status": { "href": "/api/v3/statuses/1", "title": "New" },
+        "priority": { "href": "/api/v3/priorities/9", "title": "High" },
+        "author": { "href": "/api/v3/users/3", "title": "Anna Schneider" },
+        "assignee": { "href": null },
+        "responsible": { "href": null },
+        "parent": { "href": null },
+        "version": { "href": null },
+        "project": { "href": "/api/v3/projects/7", "title": "Website Relaunch" }
+      }
+    },
+    {
+      "_type": "WorkPackage", "id": 102, "lockVersion": 1, "subject": "Hero-Bereich umsetzen",
+      "description": { "format": "markdown", "raw": "- [ ] Bilder\n- [x] Text" },
+      "storyPoints": 5, "estimatedTime": "PT6H30M",
+      "createdAt": "2026-10-02T08:00:00Z", "updatedAt": "2026-11-21T10:00:00Z",
+      "_links": {
+        "type": { "href": "/api/v3/types/2", "title": "Feature" },
+        "status": { "href": "/api/v3/statuses/7", "title": "In progress" },
+        "priority": { "href": "/api/v3/priorities/8", "title": "Normal" },
+        "author": { "href": "/api/v3/users/3", "title": "Anna Schneider" },
+        "assignee": { "href": "/api/v3/users/3", "title": "Anna Schneider" },
+        "responsible": { "href": null },
+        "parent": { "href": "/api/v3/work_packages/101", "title": "Startseite neu gestalten" },
+        "version": { "href": "/api/v3/versions/2", "title": "Sprint 2" }
+      }
+    },
+    {
+      "_type": "WorkPackage", "id": 103, "lockVersion": 0, "subject": "Bilder optimieren",
+      "description": { "format": "markdown", "raw": "" },
+      "storyPoints": null, "estimatedTime": "P1DT2H",
+      "createdAt": "2026-10-03T08:00:00Z", "updatedAt": "2026-11-22T10:00:00Z",
+      "_links": {
+        "type": { "href": "/api/v3/types/1", "title": "Task" },
+        "status": { "href": "/api/v3/statuses/1", "title": "New" },
+        "priority": { "href": "/api/v3/priorities/7", "title": "Low" },
+        "author": { "href": "/api/v3/users/4", "title": "Ben Berger" },
+        "assignee": { "href": "/api/v3/groups/20", "title": "Frontend-Team" },
+        "responsible": { "href": null },
+        "parent": { "href": "/api/v3/work_packages/102", "title": "Hero-Bereich umsetzen" },
+        "version": { "href": null }
+      }
+    },
+    {
+      "_type": "WorkPackage", "id": 104, "lockVersion": 2, "subject": "Kontaktformular sendet nicht",
+      "description": { "format": "markdown", "raw": "Fehler **500** beim Absenden." },
+      "storyPoints": 3, "estimatedTime": null,
+      "createdAt": "2026-10-04T08:00:00Z", "updatedAt": "2026-11-10T10:00:00Z",
+      "_links": {
+        "type": { "href": "/api/v3/types/3", "title": "Bug" },
+        "status": { "href": "/api/v3/statuses/12", "title": "Closed" },
+        "priority": { "href": "/api/v3/priorities/10", "title": "Immediate" },
+        "author": { "href": "/api/v3/users/4", "title": "Ben Berger" },
+        "assignee": { "href": "/api/v3/placeholder_users/30", "title": "Externe Agentur" },
+        "responsible": { "href": null },
+        "parent": { "href": null },
+        "version": { "href": "/api/v3/versions/1", "title": "Sprint 1" }
+      }
+    },
+    {
+      "_type": "WorkPackage", "id": 105, "lockVersion": 0, "subject": "Impressum aktualisieren",
+      "description": { "format": "markdown", "raw": "Rechtstexte prüfen." },
+      "storyPoints": null, "estimatedTime": null,
+      "createdAt": "2025-03-01T08:00:00Z", "updatedAt": "2025-03-02T10:00:00Z",
+      "_links": {
+        "type": { "href": "/api/v3/types/1", "title": "Task" },
+        "status": { "href": "/api/v3/statuses/1", "title": "New" },
+        "priority": { "href": "/api/v3/priorities/8", "title": "Normal" },
+        "author": { "href": "/api/v3/users/3", "title": "Anna Schneider" },
+        "assignee": { "href": "/api/v3/users/4", "title": "Ben Berger" },
+        "responsible": { "href": "/api/v3/users/3", "title": "Anna Schneider" },
+        "parent": { "href": null },
+        "version": { "href": "/api/v3/versions/3", "title": "1.0" }
+      }
+    }
+  ],
+  "routes": {
+    "/api/v3/projects/website-relaunch": {
+      "_type": "Project", "id": 7, "identifier": "website-relaunch", "name": "Website Relaunch", "active": true,
+      "description": { "format": "markdown", "raw": "Neuer Webauftritt 2027" },
+      "_links": { "self": { "href": "/api/v3/projects/7" } }
+    },
+    "/api/v3/statuses": {
+      "_type": "Collection", "total": 4, "count": 4,
+      "_embedded": { "elements": [
+        { "_type": "Status", "id": 12, "name": "Closed", "position": 12, "isClosed": true, "isDefault": false },
+        { "_type": "Status", "id": 1, "name": "New", "position": 1, "isClosed": false, "isDefault": true },
+        { "_type": "Status", "id": 7, "name": "In progress", "position": 7, "isClosed": false },
+        { "_type": "Status", "id": 13, "name": "Rejected", "position": 13, "isClosed": true }
+      ] }
+    },
+    "/api/v3/priorities": {
+      "_type": "Collection", "total": 4, "count": 4,
+      "_embedded": { "elements": [
+        { "_type": "Priority", "id": 7, "name": "Low", "position": 1 },
+        { "_type": "Priority", "id": 8, "name": "Normal", "position": 2, "isDefault": true },
+        { "_type": "Priority", "id": 9, "name": "High", "position": 3 },
+        { "_type": "Priority", "id": 10, "name": "Immediate", "position": 4 }
+      ] }
+    },
+    "/api/v3/projects/7/versions": {
+      "_type": "Collection", "total": 2, "count": 2,
+      "_embedded": { "elements": [
+        { "_type": "Version", "id": 1, "name": "Sprint 1", "description": { "raw": "" }, "startDate": "2026-11-01", "endDate": "2026-11-14", "status": "closed" },
+        { "_type": "Version", "id": 2, "name": "Sprint 2", "description": { "raw": "Hero fertig" }, "startDate": "2026-11-15", "endDate": "2026-11-30", "status": "open" }
+      ] }
+    },
+    "/api/v3/versions/3": { "_type": "Version", "id": 3, "name": "1.0", "description": { "raw": "Go-Live" }, "startDate": null, "endDate": "2026-12-20", "status": "open" },
+    "/api/v3/users/3": { "_type": "User", "id": 3, "name": "Anna Schneider", "login": "anna", "email": "anna@example.com", "status": "active" },
+    "/api/v3/users/4": { "_type": "User", "id": 4, "name": "Ben Berger", "login": "ben", "status": "locked" },
+    "/api/v3/work_packages/101/activities": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Activity", "id": 9001, "comment": { "raw": "" }, "details": [{ "raw": "Status set to New" }], "createdAt": "2026-10-01T08:00:00Z", "_links": { "user": { "href": "/api/v3/users/3", "title": "Anna Schneider" } } }
+    ] } },
+    "/api/v3/work_packages/102/activities": { "_type": "Collection", "total": 2, "count": 2, "_embedded": { "elements": [
+      { "_type": "Activity::Comment", "id": 9101, "comment": { "raw": "Bitte prüfen <mention class=\"mention\" data-id=\"4\" data-type=\"user\" data-text=\"@Ben Berger\">@Ben Berger</mention>" }, "createdAt": "2026-11-21T09:00:00Z", "updatedAt": "2026-11-21T09:05:00Z", "_links": { "user": { "href": "/api/v3/users/3", "title": "Anna Schneider" } } },
+      { "_type": "Activity", "id": 9102, "comment": { "raw": "" }, "details": [{ "raw": "Status changed" }], "createdAt": "2026-11-21T10:00:00Z", "_links": { "user": { "href": "/api/v3/users/3", "title": "Anna Schneider" } } }
+    ] } },
+    "/api/v3/work_packages/104/activities": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Activity::Comment", "id": 9401, "comment": { "raw": "Behoben in 2.3" }, "createdAt": "2026-11-09T09:00:00Z", "_links": { "user": { "href": "/api/v3/users/4", "title": "Ben Berger" } } }
+    ] } },
+    "/api/v3/work_packages/102/attachments": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Attachment", "id": 501, "fileName": "entwurf.png", "fileSize": 9, "contentType": "image/png", "createdAt": "2026-11-21T08:00:00Z",
+        "_links": { "author": { "href": "/api/v3/users/3", "title": "Anna Schneider" }, "downloadLocation": { "href": "/api/v3/attachments/501/content" } } }
+    ] } },
+    "/api/v3/work_packages/104/attachments": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Attachment", "id": 502, "fileName": "log.txt", "fileSize": 11, "contentType": "text/plain", "createdAt": "2026-11-09T08:00:00Z",
+        "_links": { "author": { "href": "/api/v3/users/4", "title": "Ben Berger" }, "downloadLocation": { "href": "{{FOREIGN}}/bucket/log.txt?X-Amz-Signature=abc" } } }
+    ] } },
+    "/api/v3/work_packages/102/relations": { "_type": "Collection", "total": 2, "count": 2, "_embedded": { "elements": [
+      { "_type": "Relation", "id": 701, "type": "blocks", "reverseType": "blocked", "_links": { "from": { "href": "/api/v3/work_packages/104" }, "to": { "href": "/api/v3/work_packages/102" } } },
+      { "_type": "Relation", "id": 704, "type": "relates", "reverseType": "relates", "_links": { "from": { "href": "/api/v3/work_packages/102" }, "to": { "href": "/api/v3/work_packages/999" } } }
+    ] } },
+    "/api/v3/work_packages/104/relations": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Relation", "id": 701, "type": "blocks", "reverseType": "blocked", "_links": { "from": { "href": "/api/v3/work_packages/104" }, "to": { "href": "/api/v3/work_packages/102" } } }
+    ] } },
+    "/api/v3/work_packages/105/relations": { "_type": "Collection", "total": 2, "count": 2, "_embedded": { "elements": [
+      { "_type": "Relation", "id": 702, "type": "blocked", "reverseType": "blocks", "_links": { "from": { "href": "/api/v3/work_packages/105" }, "to": { "href": "/api/v3/work_packages/101" } } },
+      { "_type": "Relation", "id": 703, "type": "follows", "reverseType": "precedes", "_links": { "from": { "href": "/api/v3/work_packages/103" }, "to": { "href": "/api/v3/work_packages/105" } } }
+    ] } },
+    "/api/v3/work_packages/103/relations": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Relation", "id": 703, "type": "follows", "reverseType": "precedes", "_links": { "from": { "href": "/api/v3/work_packages/103" }, "to": { "href": "/api/v3/work_packages/105" } } }
+    ] } },
+    "/api/v3/work_packages/101/relations": { "_type": "Collection", "total": 1, "count": 1, "_embedded": { "elements": [
+      { "_type": "Relation", "id": 702, "type": "blocked", "reverseType": "blocks", "_links": { "from": { "href": "/api/v3/work_packages/105" }, "to": { "href": "/api/v3/work_packages/101" } } }
+    ] } }
+  }
+}

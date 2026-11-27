@@ -1,0 +1,39 @@
+[
+ {
+  "id": "1",
+  "name": "Task",
+  "subtask": false,
+  "statuses": [
+   {
+    "self": "x",
+    "id": "1",
+    "name": "Open",
+    "statusCategory": {
+     "id": 1,
+     "key": "new",
+     "name": "new"
+    }
+   },
+   {
+    "self": "x",
+    "id": "3",
+    "name": "In Progress",
+    "statusCategory": {
+     "id": 1,
+     "key": "indeterminate",
+     "name": "indeterminate"
+    }
+   },
+   {
+    "self": "x",
+    "id": "6",
+    "name": "Closed",
+    "statusCategory": {
+     "id": 1,
+     "key": "done",
+     "name": "done"
+    }
+   }
+  ]
+ }
+]

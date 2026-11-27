@@ -1,0 +1,23 @@
+[
+ {
+  "id": "customfield_10104",
+  "name": "Sprint",
+  "custom": true,
+  "schema": {
+   "type": "array",
+   "items": "string",
+   "custom": "com.pyxis.greenhopper.jira:gh-sprint",
+   "customId": 10104
+  }
+ },
+ {
+  "id": "customfield_10200",
+  "name": "Rank",
+  "custom": true,
+  "schema": {
+   "type": "any",
+   "custom": "com.pyxis.greenhopper.jira:gh-lexo-rank",
+   "customId": 10200
+  }
+ }
+]

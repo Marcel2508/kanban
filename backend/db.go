@@ -244,6 +244,17 @@ CREATE TABLE app_settings (
 	value TEXT NOT NULL
 );
 `,
+	// 10: importer bookkeeping — maps external IDs (Jira, OpenProject, JSON, …) to local rows so re-runs update instead of duplicating
+	`
+CREATE TABLE import_map (
+	source      TEXT NOT NULL,
+	source_url  TEXT NOT NULL,
+	kind        TEXT NOT NULL,
+	external_id TEXT NOT NULL,
+	local_id    INTEGER NOT NULL,
+	PRIMARY KEY (source, source_url, kind, external_id)
+);
+`,
 }
 
 func openDB(path string) (*DB, error) {

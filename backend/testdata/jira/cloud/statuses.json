@@ -1,0 +1,113 @@
+[
+ {
+  "id": "10001",
+  "name": "Story",
+  "subtask": false,
+  "statuses": [
+   {
+    "self": "x",
+    "id": "10000",
+    "name": "To Do",
+    "statusCategory": {
+     "id": 1,
+     "key": "new",
+     "name": "new"
+    }
+   },
+   {
+    "self": "x",
+    "id": "10001",
+    "name": "In Progress",
+    "statusCategory": {
+     "id": 1,
+     "key": "indeterminate",
+     "name": "indeterminate"
+    }
+   },
+   {
+    "self": "x",
+    "id": "10002",
+    "name": "Done",
+    "statusCategory": {
+     "id": 1,
+     "key": "done",
+     "name": "done"
+    }
+   }
+  ]
+ },
+ {
+  "id": "10004",
+  "name": "Bug",
+  "subtask": false,
+  "statuses": [
+   {
+    "self": "x",
+    "id": "10000",
+    "name": "To Do",
+    "statusCategory": {
+     "id": 1,
+     "key": "new",
+     "name": "new"
+    }
+   },
+   {
+    "self": "x",
+    "id": "10003",
+    "name": "In Review",
+    "statusCategory": {
+     "id": 1,
+     "key": "indeterminate",
+     "name": "indeterminate"
+    }
+   },
+   {
+    "self": "x",
+    "id": "10002",
+    "name": "Done",
+    "statusCategory": {
+     "id": 1,
+     "key": "done",
+     "name": "done"
+    }
+   }
+  ]
+ },
+ {
+  "id": "10003",
+  "name": "Sub-task",
+  "subtask": true,
+  "statuses": [
+   {
+    "self": "x",
+    "id": "10000",
+    "name": "To Do",
+    "statusCategory": {
+     "id": 1,
+     "key": "new",
+     "name": "new"
+    }
+   },
+   {
+    "self": "x",
+    "id": "10001",
+    "name": "In Progress",
+    "statusCategory": {
+     "id": 1,
+     "key": "indeterminate",
+     "name": "indeterminate"
+    }
+   },
+   {
+    "self": "x",
+    "id": "10002",
+    "name": "Done",
+    "statusCategory": {
+     "id": 1,
+     "key": "done",
+     "name": "done"
+    }
+   }
+  ]
+ }
+]

@@ -1,0 +1,8 @@
+{
+ "id": "10000",
+ "key": "ABC",
+ "name": "Website Relaunch",
+ "description": "Relaunch der Firmenwebsite",
+ "projectTypeKey": "software",
+ "style": "classic"
+}

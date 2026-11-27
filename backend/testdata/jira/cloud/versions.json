@@ -1,0 +1,26 @@
+[
+ {
+  "id": "10100",
+  "name": "1.0",
+  "description": "Beta",
+  "releaseDate": "2026-12-15",
+  "released": false,
+  "archived": false,
+  "projectId": 10000
+ },
+ {
+  "id": "10101",
+  "name": "1.1",
+  "released": false,
+  "archived": false,
+  "projectId": 10000
+ },
+ {
+  "id": "10102",
+  "name": "0.9",
+  "releaseDate": "2026-10-01",
+  "released": true,
+  "archived": false,
+  "projectId": 10000
+ }
+]

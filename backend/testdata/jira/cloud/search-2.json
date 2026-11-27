@@ -1,0 +1,217 @@
+{
+ "issues": [
+  {
+   "id": "10004",
+   "key": "ABC-4",
+   "self": "{{BASE}}/rest/api/3/issue/10004",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Hero-Bild optimieren",
+    "description": null,
+    "status": {
+     "self": "x",
+     "id": "10000",
+     "name": "To Do",
+     "statusCategory": {
+      "id": 1,
+      "key": "new",
+      "name": "new"
+     }
+    },
+    "priority": {
+     "name": "Medium"
+    },
+    "issuetype": {
+     "name": "Sub-task",
+     "subtask": true
+    },
+    "assignee": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "reporter": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "parent": {
+     "id": "10001",
+     "key": "ABC-1"
+    },
+    "created": "2026-11-06T09:00:00.000+0100",
+    "updated": "2026-11-06T09:00:00.000+0100",
+    "customfield_10020": [
+     {
+      "id": 2,
+      "name": "ABC Sprint 2",
+      "state": "active",
+      "boardId": 1,
+      "goal": "Beta fertig",
+      "startDate": "2026-11-16T09:00:00.000Z",
+      "endDate": "2026-11-30T09:00:00.000Z"
+     }
+    ],
+    "customfield_10016": 1,
+    "customfield_10019": "0|i0000d:"
+   }
+  },
+  {
+   "id": "10005",
+   "key": "ABC-5",
+   "self": "{{BASE}}/rest/api/3/issue/10005",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Waise",
+    "description": null,
+    "status": {
+     "self": "x",
+     "id": "10000",
+     "name": "To Do",
+     "statusCategory": {
+      "id": 1,
+      "key": "new",
+      "name": "new"
+     }
+    },
+    "priority": {
+     "name": "Low"
+    },
+    "issuetype": {
+     "name": "Sub-task",
+     "subtask": true
+    },
+    "assignee": null,
+    "reporter": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "parent": {
+     "id": "88888",
+     "key": "ABC-88"
+    },
+    "created": "2026-11-07T09:00:00.000+0100",
+    "updated": "2026-11-07T09:00:00.000+0100",
+    "customfield_10019": "0|i0000e:"
+   }
+  },
+  {
+   "id": "10006",
+   "key": "ABC-6",
+   "self": "{{BASE}}/rest/api/3/issue/10006",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Epic: Relaunch",
+    "description": null,
+    "status": {
+     "self": "x",
+     "id": "10000",
+     "name": "To Do",
+     "statusCategory": {
+      "id": 1,
+      "key": "new",
+      "name": "new"
+     }
+    },
+    "priority": {
+     "name": "Lowest"
+    },
+    "issuetype": {
+     "name": "Epic",
+     "subtask": false
+    },
+    "assignee": null,
+    "reporter": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "created": "2026-11-01T09:00:00.000+0100",
+    "updated": "2026-11-01T09:00:00.000+0100"
+   }
+  },
+  {
+   "id": "10007",
+   "key": "ABC-7",
+   "self": "{{BASE}}/rest/api/3/issue/10007",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Alter Epic-Link",
+    "description": null,
+    "status": {
+     "self": "x",
+     "id": "10003",
+     "name": "In Review",
+     "statusCategory": {
+      "id": 1,
+      "key": "indeterminate",
+      "name": "indeterminate"
+     }
+    },
+    "priority": {
+     "name": "Trivial"
+    },
+    "issuetype": {
+     "name": "Story",
+     "subtask": false
+    },
+    "assignee": null,
+    "reporter": null,
+    "created": "2026-11-08T09:00:00.000+0100",
+    "updated": "2026-11-08T09:00:00.000+0100",
+    "customfield_10014": "ABC-6",
+    "customfield_10019": "0|i0000f:"
+   }
+  }
+ ],
+ "isLast": true
+}

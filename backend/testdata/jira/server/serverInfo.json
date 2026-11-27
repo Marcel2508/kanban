@@ -1,0 +1,6 @@
+{
+ "baseUrl": "{{BASE}}",
+ "version": "9.12.4",
+ "deploymentType": "Server",
+ "serverTitle": "Firmen-Jira"
+}

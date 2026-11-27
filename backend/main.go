@@ -139,6 +139,12 @@ type App struct {
 }
 
 func main() {
+	// `kanban` / `kanban serve` start the server; other subcommands (import, export, …) live in import_cli.go.
+	os.Exit(runCommand(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// runServer is the HTTP server (the default command).
+func runServer() {
 	cfg := loadConfig()
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "attachments"), 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)

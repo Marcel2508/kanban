@@ -1,0 +1,640 @@
+{
+ "issues": [
+  {
+   "id": "10001",
+   "key": "ABC-1",
+   "self": "{{BASE}}/rest/api/3/issue/10001",
+   "fields": {
+    "labels": [
+     "frontend",
+     "ux"
+    ],
+    "fixVersions": [
+     {
+      "id": "10100",
+      "name": "1.0"
+     },
+     {
+      "id": "10101",
+      "name": "1.1"
+     }
+    ],
+    "issuelinks": [
+     {
+      "id": "1",
+      "type": {
+       "id": "10000",
+       "name": "Blocks",
+       "inward": "is blocked by",
+       "outward": "blocks"
+      },
+      "outwardIssue": {
+       "id": "10002",
+       "key": "ABC-2"
+      }
+     },
+     {
+      "id": "2",
+      "type": {
+       "id": "10003",
+       "name": "Relates",
+       "inward": "relates to",
+       "outward": "relates to"
+      },
+      "outwardIssue": {
+       "id": "99999",
+       "key": "XYZ-1"
+      }
+     }
+    ],
+    "attachment": [
+     {
+      "id": "20001",
+      "filename": "screen.png",
+      "author": {
+       "accountId": "acc-anna",
+       "displayName": "Anna Schneider",
+       "emailAddress": "anna@example.com",
+       "active": true,
+       "accountType": "atlassian"
+      },
+      "created": "2026-11-04T10:00:00.000+0100",
+      "size": 9,
+      "mimeType": "image/png",
+      "content": "{{BASE}}/rest/api/3/attachment/content/20001"
+     }
+    ],
+    "comment": {
+     "comments": [
+      {
+       "id": "30001",
+       "author": {
+        "accountId": "acc-ben",
+        "displayName": "Ben Hoffmann",
+        "active": true,
+        "accountType": "atlassian"
+       },
+       "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Erster Entwurf ist fertig"
+           }
+          ]
+         }
+        ]
+       },
+       "created": "2026-11-05T10:00:00.000+0100",
+       "updated": "2026-11-05T10:00:00.000+0100"
+      },
+      {
+       "id": "30002",
+       "author": {
+        "accountId": "acc-anna",
+        "displayName": "Anna Schneider",
+        "emailAddress": "anna@example.com",
+        "active": true,
+        "accountType": "atlassian"
+       },
+       "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Sieht gut aus"
+           }
+          ]
+         }
+        ]
+       },
+       "created": "2026-11-05T11:00:00.000+0100",
+       "updated": "2026-11-05T11:00:00.000+0100"
+      }
+     ],
+     "maxResults": 2,
+     "total": 3,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Startseite: Hero-Bereich neu gestalten",
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "heading",
+       "attrs": {
+        "level": 2
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Ziel"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Neue "
+        },
+        {
+         "type": "text",
+         "text": "Startseite",
+         "marks": [
+          {
+           "type": "strong"
+          }
+         ]
+        },
+        {
+         "type": "text",
+         "text": " mit "
+        },
+        {
+         "type": "text",
+         "text": "Hero",
+         "marks": [
+          {
+           "type": "code"
+          }
+         ]
+        },
+        {
+         "type": "text",
+         "text": ", siehe "
+        },
+        {
+         "type": "text",
+         "text": "Figma",
+         "marks": [
+          {
+           "type": "link",
+           "attrs": {
+            "href": "https://figma.com/file/x"
+           }
+          }
+         ]
+        },
+        {
+         "type": "text",
+         "text": ". Frage an "
+        },
+        {
+         "type": "mention",
+         "attrs": {
+          "id": "acc-ben",
+          "text": "@Ben Hoffmann"
+         }
+        },
+        {
+         "type": "text",
+         "text": " "
+        },
+        {
+         "type": "emoji",
+         "attrs": {
+          "shortName": ":rocket:",
+          "text": "🚀"
+         }
+        }
+       ]
+      },
+      {
+       "type": "bulletList",
+       "content": [
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Desktop"
+            }
+           ]
+          },
+          {
+           "type": "bulletList",
+           "content": [
+            {
+             "type": "listItem",
+             "content": [
+              {
+               "type": "paragraph",
+               "content": [
+                {
+                 "type": "text",
+                 "text": "1440px"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Mobil"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "taskList",
+       "attrs": {
+        "localId": "tl"
+       },
+       "content": [
+        {
+         "type": "taskItem",
+         "attrs": {
+          "localId": "a",
+          "state": "DONE"
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Entwurf"
+          }
+         ]
+        },
+        {
+         "type": "taskItem",
+         "attrs": {
+          "localId": "b",
+          "state": "TODO"
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Review"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "codeBlock",
+       "attrs": {
+        "language": "css"
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": ".hero { height: 60vh; }"
+        }
+       ]
+      },
+      {
+       "type": "table",
+       "attrs": {
+        "isNumberColumnEnabled": false,
+        "layout": "default"
+       },
+       "content": [
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableHeader",
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Breakpoint"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableHeader",
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Spalten"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "md"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableCell",
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "2"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "mediaSingle",
+       "attrs": {
+        "layout": "center"
+       },
+       "content": [
+        {
+         "type": "media",
+         "attrs": {
+          "id": "4f1c",
+          "type": "file",
+          "collection": "",
+          "alt": "screen.png"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "status": {
+     "self": "x",
+     "id": "10001",
+     "name": "In Progress",
+     "statusCategory": {
+      "id": 1,
+      "key": "indeterminate",
+      "name": "indeterminate"
+     }
+    },
+    "priority": {
+     "name": "High"
+    },
+    "issuetype": {
+     "name": "Story",
+     "subtask": false
+    },
+    "assignee": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "reporter": {
+     "accountId": "acc-ben",
+     "displayName": "Ben Hoffmann",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "parent": {
+     "id": "10006",
+     "key": "ABC-6",
+     "fields": {
+      "issuetype": {
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "created": "2026-11-03T09:30:00.000+0100",
+    "updated": "2026-11-20T14:05:10.123+0100",
+    "customfield_10020": [
+     {
+      "id": 1,
+      "name": "ABC Sprint 1",
+      "state": "closed",
+      "boardId": 1,
+      "goal": "",
+      "startDate": "2026-11-02T09:00:00.000Z",
+      "endDate": "2026-11-16T09:00:00.000Z",
+      "completeDate": "2026-11-16T10:00:00.000Z"
+     },
+     {
+      "id": 2,
+      "name": "ABC Sprint 2",
+      "state": "active",
+      "boardId": 1,
+      "goal": "Beta fertig",
+      "startDate": "2026-11-16T09:00:00.000Z",
+      "endDate": "2026-11-30T09:00:00.000Z"
+     }
+    ],
+    "customfield_10016": 5,
+    "customfield_10019": "0|i0000b:"
+   }
+  },
+  {
+   "id": "10002",
+   "key": "ABC-2",
+   "self": "{{BASE}}/rest/api/3/issue/10002",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [
+     {
+      "id": "1",
+      "type": {
+       "id": "10000",
+       "name": "Blocks",
+       "inward": "is blocked by",
+       "outward": "blocks"
+      },
+      "inwardIssue": {
+       "id": "10001",
+       "key": "ABC-1"
+      }
+     },
+     {
+      "id": "3",
+      "type": {
+       "id": "10002",
+       "name": "Duplicate",
+       "inward": "is duplicated by",
+       "outward": "duplicates"
+      },
+      "outwardIssue": {
+       "id": "10003",
+       "key": "ABC-3"
+      }
+     }
+    ],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Kontaktformular mit Spam-Schutz",
+    "description": null,
+    "status": {
+     "self": "x",
+     "id": "10000",
+     "name": "To Do",
+     "statusCategory": {
+      "id": 1,
+      "key": "new",
+      "name": "new"
+     }
+    },
+    "priority": {
+     "name": "Blocker"
+    },
+    "issuetype": {
+     "name": "Bug",
+     "subtask": false
+    },
+    "assignee": null,
+    "reporter": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "created": "2026-11-03T10:00:00.000+0100",
+    "updated": "2026-11-10T10:00:00.000+0100",
+    "customfield_10020": [
+     {
+      "id": 2,
+      "name": "ABC Sprint 2",
+      "state": "active",
+      "boardId": 1,
+      "goal": "Beta fertig",
+      "startDate": "2026-11-16T09:00:00.000Z",
+      "endDate": "2026-11-30T09:00:00.000Z"
+     },
+     {
+      "id": 3,
+      "name": "ABC Sprint 3",
+      "state": "future",
+      "boardId": 1,
+      "goal": ""
+     }
+    ],
+    "customfield_10016": 3,
+    "customfield_10019": "0|i0000a:"
+   }
+  },
+  {
+   "id": "10003",
+   "key": "ABC-3",
+   "self": "{{BASE}}/rest/api/3/issue/10003",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "timeoriginalestimate": null,
+    "summary": "Impressum aktualisieren",
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Text vom Anwalt"
+        }
+       ]
+      }
+     ]
+    },
+    "status": {
+     "self": "x",
+     "id": "10002",
+     "name": "Done",
+     "statusCategory": {
+      "id": 1,
+      "key": "done",
+      "name": "done"
+     }
+    },
+    "priority": {
+     "name": "Wichtig"
+    },
+    "issuetype": {
+     "name": "Task",
+     "subtask": false
+    },
+    "assignee": {
+     "accountId": "acc-clara",
+     "displayName": "Clara Weber",
+     "emailAddress": "clara@example.com",
+     "active": false
+    },
+    "reporter": {
+     "accountId": "acc-anna",
+     "displayName": "Anna Schneider",
+     "emailAddress": "anna@example.com",
+     "active": true,
+     "accountType": "atlassian"
+    },
+    "created": "2026-11-03T11:00:00.000+0100",
+    "updated": "2026-11-11T10:00:00.000+0100",
+    "customfield_10020": null,
+    "customfield_10016": null,
+    "customfield_10019": "0|i0000c:"
+   }
+  }
+ ],
+ "nextPageToken": "page-2",
+ "isLast": false
+}

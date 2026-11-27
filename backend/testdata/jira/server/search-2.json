@@ -1,0 +1,54 @@
+{
+ "startAt": 2,
+ "maxResults": 2,
+ "total": 3,
+ "issues": [
+  {
+   "id": "30003",
+   "key": "OPS-3",
+   "fields": {
+    "labels": [],
+    "fixVersions": [],
+    "issuelinks": [],
+    "attachment": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 0,
+     "total": 0,
+     "startAt": 0
+    },
+    "summary": "Alte VMs abschalten",
+    "description": "Nur nach Freigabe",
+    "status": {
+     "self": "x",
+     "id": "6",
+     "name": "Closed",
+     "statusCategory": {
+      "id": 1,
+      "key": "done",
+      "name": "done"
+     }
+    },
+    "priority": {
+     "name": "Minor"
+    },
+    "issuetype": {
+     "name": "Task",
+     "subtask": false
+    },
+    "assignee": null,
+    "reporter": {
+     "key": "JIRAUSER10100",
+     "name": "dave",
+     "displayName": "Dave Kunz",
+     "emailAddress": "dave@example.com",
+     "active": true
+    },
+    "created": "2026-10-03T08:00:00.000+0200",
+    "updated": "2026-10-04T08:00:00.000+0200",
+    "timeoriginalestimate": null,
+    "customfield_10104": null
+   }
+  }
+ ]
+}
