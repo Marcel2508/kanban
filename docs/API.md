@@ -101,6 +101,12 @@ Fehler kommen als `{"error":"<code>","message":"…"}` mit passendem HTTP-Status
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Lanes verwalten (Owner); Löschen mit `?move_to=<laneId>` |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Mitglied/Rolle setzen (`role`: owner, member, viewer) · entfernen |
 | GET | `/projects/{key}/events` | Server-Sent Events für Live-Updates |
+| GET · PUT | `/admin/settings/general` | Admin: öffentliche Adresse (`app_url`), `max_upload_mb` |
+| GET · PUT | `/admin/settings/email` | Admin: SMTP (`host`, `port`, `security`, `user`, `from`, `password` nur schreibend, `password_remove`) |
+| GET · PUT | `/admin/settings/sso` | Admin: OIDC (`enabled`, `issuer`, `client_id`, `client_secret` nur schreibend, …) |
+| POST | `/admin/settings/sso/test` | Admin: OIDC-Discovery gegen `issuer` testen |
+| GET · PUT | `/admin/settings/security` | Admin: `trust_proxy` (Reverse Proxy) |
+| POST | `/admin/test-email` | Admin: Test-E-Mail mit den gespeicherten SMTP-Einstellungen |
 
 Prioritäten: `highest`, `high`, `medium`, `low`, `lowest`. Schätzung (`estimate`): Zahl 0–9999 oder `null`, Einheit pro Projekt (Story Points oder Stunden).
 

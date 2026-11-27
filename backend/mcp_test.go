@@ -247,7 +247,7 @@ func TestMCPToolsList(t *testing.T) {
 	}
 	sort.Strings(names)
 	want := []string{"add_comment", "complete_sprint", "create_issue", "create_sprint", "create_version", "delete_issue", "get_issue", "get_project",
-		"list_issues", "list_projects", "rank_issue", "search_issues", "start_sprint", "update_issue", "update_version", "whoami"}
+		"link_issues", "list_issues", "list_projects", "rank_issue", "search_issues", "start_sprint", "unlink_issues", "update_issue", "update_version", "whoami"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools = %v\nwant %v", names, want)
 	}

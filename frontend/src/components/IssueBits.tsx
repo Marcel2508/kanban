@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { BlockedBadge } from '../features/links/BlockedBadge'
+import { useEffect, useRef, useState } from 'react'
+import MarkdownEditor from '../features/editor/MarkdownEditor'
+import { flushDeferredUploads } from '../features/editor/uploads'
 import { useQueryClient } from '@tanstack/react-query'
-import { post, type Estimation, type Issue, type Member, type Priority, type ProjectData, type Version } from '../api'
+import { patch, post, type Estimation, type Issue, type Member, type Priority, type ProjectData, type Version } from '../api'
 import { EstimateChip, EstimatePicker, VersionChip, VersionPicker } from './Fields'
 import { useMeData } from '../hooks'
 import { errorText, useT } from '../i18n'
@@ -177,16 +180,17 @@ export function SubtaskProgress({ done, total }: { done: number; total: number }
   )
 }
 
-export function IssueCard({ issue, members, versions = [], estimation = 'none', onOpen, dragging }: { issue: Issue; members: Member[]; versions?: Version[]; estimation?: Estimation; onOpen: () => void; dragging?: boolean }) {
+export function IssueCard({ issue, members, versions = [], estimation = 'none', onOpen, dragging, blockedBy }: { issue: Issue; members: Member[]; versions?: Version[]; estimation?: Estimation; onOpen: () => void; dragging?: boolean; blockedBy?: string[] }) {
   return (
     <div
-      className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''}`}
+      className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
     >
       <div className="card-top">
         <span className="issue-key">{issue.key}</span>
         {issue.parent_key && <span className="parent-ref" title={issue.parent_key}><IconSub />{issue.parent_key}</span>}
+        <BlockedBadge blockedBy={blockedBy} />
         <PriorityIcon p={issue.priority} />
       </div>
       <div className="card-title">{issue.title}</div>
@@ -266,6 +270,8 @@ export function CreateIssueModal({ data, defaults, onClose, onCreated }: {
   const [another, setAnother] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Images pasted before the issue exists are uploaded right after creation.
+  const pendingUploads = useRef(new Map<string, File>())
 
   const lane = lanes.find((l) => l.id === f.lane_id)
   const assignee = members.find((m) => String(m.user_id) === f.assignee_id)
@@ -288,6 +294,12 @@ export function CreateIssueModal({ data, defaults, onClose, onCreated }: {
         estimate: f.estimate,
         version_id: f.version_id,
       })
+      if (pendingUploads.current.size > 0) {
+        const r = await flushDeferredUploads(issue.key, f.description, pendingUploads.current)
+        pendingUploads.current.clear()
+        if (r.text !== f.description) await patch(`/issues/${issue.key}`, { description: r.text }).catch(() => undefined)
+        if (r.failed) toast(t('editor.uploadFailed', { m: issue.key }), 'err')
+      }
       qc.invalidateQueries({ queryKey: ['issues', project.key] })
       toast(`${issue.key} ✓`)
       onCreated?.(issue)
@@ -304,7 +316,17 @@ export function CreateIssueModal({ data, defaults, onClose, onCreated }: {
     <Modal title={<span className="row-gap" style={{ gap: 8 }}><span className="project-badge project-badge-sm">{project.key.slice(0, 2)}</span>{t('issue.new')}</span>} onClose={onClose} width={640}>
       <form onSubmit={submit} className="stack" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit() }}>
         <input className="input create-title" autoFocus value={f.title} placeholder={t('issue.titlePlaceholder')} aria-label={t('issue.title')} onChange={(e) => setF({ ...f, title: e.target.value })} required />
-        <textarea className="input create-desc" rows={4} value={f.description} placeholder={t('issue.descriptionPlaceholder')} aria-label={t('issue.description')} onChange={(e) => setF({ ...f, description: e.target.value })} />
+        <MarkdownEditor
+          variant="plain"
+          value={f.description}
+          onChange={(description) => setF((prev) => ({ ...prev, description }))}
+          members={members}
+          minRows={4}
+          maxRows={14}
+          placeholder={t('issue.descriptionPlaceholder')}
+          ariaLabel={t('issue.description')}
+          upload={{ defer: (token, file) => pendingUploads.current.set(token, file) }}
+        />
         <div className="create-props">
           <Picker className="pill" ariaLabel={t('issue.status')} value={String(f.lane_id)} options={statusOptions(lanes)} onChange={(v) => setF({ ...f, lane_id: Number(v) })}>
             {lane && <StatusDot tone={laneTone(lane, lanes)} />}<span className="label">{lane?.name}</span>

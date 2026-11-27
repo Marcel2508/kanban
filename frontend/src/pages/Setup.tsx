@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { post } from '../api'
 import { browserLang, errorText, useT } from '../i18n'
 import { ErrorNote, Field } from '../components/ui'
+import { Brand } from '../features/theme/Brand'
 
 export default function Setup({ appName, tokenRequired = false }: { appName: string; tokenRequired?: boolean }) {
   const t = useT()
@@ -18,7 +19,7 @@ export default function Setup({ appName, tokenRequired = false }: { appName: str
     setBusy(true)
     setError(null)
     try {
-      await post('/setup', { ...f, lang: browserLang() })
+      await post('/setup', { ...f, lang: browserLang(), app_url: window.location.origin })
       await qc.invalidateQueries({ queryKey: ['me'] })
     } catch (err) {
       setError(errorText(t, err))
@@ -30,7 +31,7 @@ export default function Setup({ appName, tokenRequired = false }: { appName: str
   return (
     <div className="auth-screen">
       <form className="auth-card auth-card-wide" onSubmit={submit}>
-        <div className="auth-brand"><img src="/favicon.svg" alt="" width={32} height={32} /><span>{appName}</span></div>
+        <div className="auth-brand"><Brand size={32} name={appName} /></div>
         <h1>{t('auth.setupTitle')}</h1>
         <p className="muted">{t('auth.setupIntro')}</p>
         {tokenRequired && (

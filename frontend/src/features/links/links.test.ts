@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { computeBlocked, linksOf } from './hooks'
+import { linkActivityText } from './activity'
+import type { IssueLink } from './api'
+
+const link = (id: number, type: IssueLink['type'], s: number, t: number): IssueLink => ({
+  id, type, source_id: s, target_id: t, source_key: `W-${s}`, target_key: `W-${t}`, created_at: '',
+})
+
+describe('computeBlocked', () => {
+  const lanes = [{ id: 1, is_done: false }, { id: 2, is_done: true }]
+  it('marks targets of blocks links whose source is unfinished', () => {
+    const issues = [{ id: 1, lane_id: 1 }, { id: 2, lane_id: 1 }, { id: 3, lane_id: 2 }, { id: 4, lane_id: 1 }]
+    const m = computeBlocked([link(1, 'blocks', 1, 2), link(2, 'blocks', 3, 4), link(3, 'relates', 1, 4), link(4, 'blocks', 1, 4)], issues, lanes)
+    expect(m.get(2)).toEqual(['W-1'])
+    expect(m.get(4)).toEqual(['W-1']) // W-3 is done
+    expect(m.has(1)).toBe(false)
+  })
+  it('ignores blockers that are not loaded (closed sprint)', () => {
+    expect(computeBlocked([link(1, 'blocks', 9, 2)], [{ id: 2, lane_id: 1 }], lanes).size).toBe(0)
+  })
+})
+
+describe('linksOf', () => {
+  it('describes links from the issue point of view', () => {
+    const ls = [link(1, 'blocks', 1, 2), link(2, 'duplicates', 3, 1), link(3, 'relates', 4, 1), link(4, 'blocks', 5, 6)]
+    expect(linksOf(ls, 1).map((e) => `${e.kind}:${e.otherKey}`)).toEqual(['blocks:W-2', 'duplicated_by:W-3', 'relates:W-4'])
+    expect(linksOf(ls, 2).map((e) => `${e.kind}:${e.otherKey}`)).toEqual(['blocked_by:W-1'])
+  })
+})
+
+describe('linkActivityText', () => {
+  const t = ((k: string, v?: Record<string, string>) => `${k}|${v ? Object.values(v).join(',') : ''}`) as never
+  it('formats link activities and ignores others', () => {
+    expect(linkActivityText(t, { action: 'link_added', field: 'blocked_by', old_value: '', new_value: 'W-1' })).toBe('act.link_added|links.kind.blocked_by|,W-1')
+    expect(linkActivityText(t, { action: 'updated', field: 'title', old_value: '', new_value: 'x' })).toBeNull()
+  })
+})

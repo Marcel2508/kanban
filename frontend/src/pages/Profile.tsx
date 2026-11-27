@@ -4,8 +4,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { del, get, patch, post, type ApiToken } from '../api'
 import { useMeData } from '../hooks'
 import { errorText, formatDate, relativeTime, useLang, useT } from '../i18n'
+import { Select } from '../components/Picker'
 import { Avatar, ErrorNote, Field, IconCopy, IconKey, IconTrash, toast } from '../components/ui'
 import { confirmDialog } from '../components/Dialog'
+import { ssoFlags } from '../features/oidc/api'
 
 export default function Profile() {
   const t = useT()
@@ -68,17 +70,19 @@ export default function Profile() {
           <div className="grid2">
             <Field label={t('user.name')}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
             <Field label={t('user.lang')}>
-              <select className="input" value={f.lang} onChange={(e) => setF({ ...f, lang: e.target.value as 'de' | 'en' })}>
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-              </select>
+              <Select ariaLabel={t('user.lang')} value={f.lang} onChange={(v) => setF({ ...f, lang: v as 'de' | 'en' })} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} />
             </Field>
           </div>
           <Field label={t('user.defaultProject')} hint={t('user.defaultProjectHint')}>
-            <select className="input" value={f.default_project_id} onChange={(e) => setF({ ...f, default_project_id: e.target.value })}>
-              <option value="">{t('user.firstVisible')}</option>
-              {me.projects.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.key})</option>)}
-            </select>
+            <Select
+              ariaLabel={t('user.defaultProject')}
+              value={f.default_project_id}
+              onChange={(v) => setF({ ...f, default_project_id: v })}
+              options={[
+                { value: '', label: t('user.firstVisible') },
+                ...me.projects.map((p) => ({ value: String(p.id), label: p.name, hint: p.key, icon: <span className="project-badge project-badge-sm">{p.key.slice(0, 2)}</span> })),
+              ]}
+            />
           </Field>
           <label className="toggle">
             <input type="checkbox" checked={f.notify_email} onChange={(e) => setF({ ...f, notify_email: e.target.checked })} />
@@ -89,6 +93,12 @@ export default function Profile() {
         </form>
       </section>
 
+      {ssoFlags(me.user).has_password === false ? (
+      <section className="card-section">
+        <h2>{t('user.password')}</h2>
+        <p className="muted">{t('sso.profileHint')}</p>
+      </section>
+      ) : (
       <section className="card-section">
         <h2>{t('user.password')}</h2>
         <form className="stack" onSubmit={changePw}>
@@ -100,6 +110,7 @@ export default function Profile() {
           <div className="row-end"><button className="btn">{t('app.save')}</button></div>
         </form>
       </section>
+      )}
       <ApiTokens />
     </div>
   )
@@ -202,10 +213,14 @@ function ApiTokens() {
 
       <form className="inline-form" onSubmit={create} style={{ marginTop: 0 }}>
         <input className="input input-sm" required maxLength={80} placeholder={t('tok.namePlaceholder')} aria-label={t('tok.name')} value={name} onChange={(e) => setName(e.target.value)} />
-        <select className="input input-sm" style={{ width: 140 }} aria-label={t('tok.expires')} value={days} onChange={(e) => setDays(e.target.value)}>
-          {['30', '90', '365'].map((d) => <option key={d} value={d}>{t('tok.days', { n: d })}</option>)}
-          <option value="0">{t('tok.never')}</option>
-        </select>
+        <Select
+          size="sm"
+          className="w-140"
+          ariaLabel={t('tok.expires')}
+          value={days}
+          onChange={setDays}
+          options={[...['30', '90', '365'].map((d) => ({ value: d, label: t('tok.days', { n: d }) })), { value: '0', label: t('tok.never') }]}
+        />
         <button className="btn btn-sm btn-primary" disabled={!name.trim()}>{t('tok.create')}</button>
       </form>
       <ErrorNote error={error} />

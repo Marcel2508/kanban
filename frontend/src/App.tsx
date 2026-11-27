@@ -13,6 +13,7 @@ import Backlog from './pages/Backlog'
 import ProjectSettings from './pages/ProjectSettings'
 import Admin from './pages/Admin'
 import Profile from './pages/Profile'
+import { useApplyTheme, useTheme } from './features/theme/api'
 
 export default function App() {
   const me = useMe()
@@ -22,12 +23,16 @@ export default function App() {
     enabled: me.data === null,
   })
 
+  const theme = useTheme()
+  useApplyTheme(theme.data)
+  const appName = theme.data?.app_name ?? me.data?.app_name ?? setup.data?.app_name ?? 'Kanban'
+
   const lang = me.data?.user.lang ?? browserLang()
   useEffect(() => {
     document.documentElement.lang = lang
-    const name = me.data?.app_name ?? setup.data?.app_name
-    if (name) document.title = name
-  }, [lang, me.data?.app_name, setup.data?.app_name])
+    // Signed in, the notification hook owns the title (adds the unread count).
+    if (!me.data) document.title = appName
+  }, [lang, appName, me.data])
 
   let content
   if (me.isLoading || (me.data === null && setup.isLoading)) {
@@ -35,7 +40,7 @@ export default function App() {
   } else if (me.isError) {
     content = <div className="center-screen"><Empty>Server nicht erreichbar / server unreachable</Empty></div>
   } else if (me.data === null) {
-    content = setup.data?.needed ? <Setup appName={setup.data.app_name} tokenRequired={!!setup.data.token_required} /> : <Login appName={setup.data?.app_name ?? 'Kanban'} />
+    content = setup.data?.needed ? <Setup appName={appName} tokenRequired={!!setup.data.token_required} /> : <Login appName={appName} />
   } else {
     content = (
       <Routes>

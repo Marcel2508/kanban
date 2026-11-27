@@ -39,14 +39,16 @@ type User struct {
 	DefaultProjectID *int64 `json:"default_project_id"`
 	NotifyEmail      bool   `json:"notify_email"`
 	CreatedAt        string `json:"created_at"`
+	SSO              bool   `json:"sso"`          // linked to an OIDC identity
+	HasPassword      bool   `json:"has_password"` // has a usable local password
 }
 
-const userCols = `id, email, username, name, is_admin, is_active, lang, default_project_id, notify_email, created_at`
+const userCols = `id, email, username, name, is_admin, is_active, lang, default_project_id, notify_email, created_at, (oidc_subject IS NOT NULL), (substr(password_hash, 1, 1) != '!')`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
 	var def sql.NullInt64
-	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.Name, &u.IsAdmin, &u.IsActive, &u.Lang, &def, &u.NotifyEmail, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.Name, &u.IsAdmin, &u.IsActive, &u.Lang, &def, &u.NotifyEmail, &u.CreatedAt, &u.SSO, &u.HasPassword); err != nil {
 		return nil, err
 	}
 	u.DefaultProjectID = nullInt(def)
@@ -125,7 +127,7 @@ func (a *App) startSession(w http.ResponseWriter, userID int64) error {
 		Path:     "/",
 		Expires:  exp,
 		HttpOnly: true,
-		Secure:   a.cfg.CookieSecure,
+		Secure:   a.cookieSecure(),
 		SameSite: http.SameSiteLaxMode,
 	})
 	return nil
@@ -240,7 +242,7 @@ func (a *App) getSetup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]any{"needed": needed, "app_name": a.cfg.AppName, "token_required": needed && a.cfg.SetupToken != ""})
+	writeJSON(w, 200, map[string]any{"needed": needed, "app_name": a.appName(), "token_required": needed && a.cfg.SetupToken != ""})
 	return nil
 }
 
@@ -250,15 +252,16 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) error {
 		ProjectKey  string `json:"project_key"`
 		ProjectName string `json:"project_name"`
 		SetupToken  string `json:"setup_token"`
+		AppURL      string `json:"app_url"` // browser origin; stored when no public URL is configured yet
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
 	if a.cfg.SetupToken != "" && subtle.ConstantTimeCompare([]byte(in.SetupToken), []byte(a.cfg.SetupToken)) != 1 {
-		if a.limit.blocked("setup:" + clientIP(r)) {
+		if a.limit.blocked("setup:" + a.clientIP(r)) {
 			return errStatus(429, "too_many_attempts", "too many failed attempts, try again later")
 		}
-		a.limit.fail("setup:" + clientIP(r))
+		a.limit.fail("setup:" + a.clientIP(r))
 		return errStatus(403, "setup_token", "invalid setup token")
 	}
 	in.normalize()
@@ -281,6 +284,13 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) error {
 	uid, err := a.insertUser(tx, in.userInput)
 	if err != nil {
 		return err
+	}
+	if in.AppURL != "" && !a.appURLConfigured() {
+		if origin, err := normalizeOrigin(in.AppURL); err == nil {
+			if err := settingSet(tx, keyAppURL, origin); err != nil {
+				return err
+			}
+		}
 	}
 	if strings.TrimSpace(in.ProjectName) != "" {
 		pid, err := a.insertProject(tx, projectInput{Key: in.ProjectKey, Name: in.ProjectName}, uid, in.Lang)
@@ -349,12 +359,10 @@ func (l *loginLimiter) fail(key string) {
 	}
 }
 
-// trustProxyHeaders is set from TRUST_PROXY. Only then is X-Forwarded-For used;
-// otherwise any client could rotate the header to bypass the login limiter.
-var trustProxyHeaders bool
-
-func clientIP(r *http.Request) string {
-	if trustProxyHeaders {
+// clientIP is the address used for rate limiting. X-Forwarded-For is only honoured when the
+// admin enabled "behind a reverse proxy"; otherwise clients could rotate it to bypass limits.
+func (a *App) clientIP(r *http.Request) string {
+	if a.trustProxy() {
 		// Proxies append the address they saw; the last entry is the one our proxy added.
 		if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
 			parts := strings.Split(xf, ",")
@@ -381,7 +389,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	ip := clientIP(r)
+	ip := a.clientIP(r)
 	login := strings.TrimSpace(in.Login)
 	// Per-IP limit stops single-source guessing; the (higher) per-account limit stops
 	// distributed guessing against one account.
@@ -391,18 +399,27 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id int64
 	var hash string
-	var active bool
-	err := a.db.QueryRow(`SELECT id, password_hash, is_active FROM users WHERE email = ? OR username = ?`, login, login).Scan(&id, &hash, &active)
+	var active, isAdmin bool
+	err := a.db.QueryRow(`SELECT id, password_hash, is_active, is_admin FROM users WHERE email = ? OR username = ?`, login, login).Scan(&id, &hash, &active, &isAdmin)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if err != nil {
-		// Unknown user: still spend the bcrypt time so response timing does not reveal valid logins.
+	usable := err == nil && !strings.HasPrefix(hash, "!")
+	if !usable {
+		// Unknown user or SSO-only account: still spend the bcrypt time so response
+		// timing does not reveal which accounts exist.
 		hash = dummyHash
 	}
 	// Always run bcrypt (also for unknown logins) so timing does not reveal which accounts exist.
-	pwOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) == nil
-	if err != nil || !pwOK || !active {
+	pwOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) == nil && usable
+	if a.ssoSettings().passwordRestricted() && !(pwOK && active && isAdmin) {
+		// Password login is switched off in favour of SSO; only admins keep it as break-glass
+		// access (e.g. when the identity provider is down). Same answer for every other case.
+		a.limit.fail(ip)
+		a.limit.fail(acct)
+		return errStatus(403, "password_login_disabled", "password login is disabled, use single sign-on")
+	}
+	if !pwOK || !active {
 		a.limit.fail(ip)
 		a.limit.fail(acct)
 		return errStatus(401, "invalid_credentials", "invalid login or password")
@@ -418,7 +435,7 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) error {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		_, _ = a.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hashToken(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cookieSecure(), SameSite: http.SameSiteLaxMode})
 	writeJSON(w, 200, map[string]any{"ok": true})
 	return nil
 }
@@ -433,9 +450,9 @@ func (a *App) getMe(w http.ResponseWriter, r *http.Request, u *User) error {
 	writeJSON(w, 200, map[string]any{
 		"user":            u,
 		"projects":        projects,
-		"app_name":        a.cfg.AppName,
+		"app_name":        a.appName(),
 		"smtp_configured": a.mailer.configured(),
-		"max_upload_mb":   a.cfg.MaxUploadMB,
+		"max_upload_mb":   a.maxUploadMB(),
 	})
 	return nil
 }
@@ -512,6 +529,9 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request, u *User) er
 	var hash string
 	if err := a.db.QueryRow(`SELECT password_hash FROM users WHERE id = ?`, u.ID).Scan(&hash); err != nil {
 		return err
+	}
+	if strings.HasPrefix(hash, "!") {
+		return errStatus(400, "no_local_password", "this account signs in via single sign-on and has no local password")
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil {
 		return errStatus(400, "wrong_password", "current password is wrong")

@@ -1,0 +1,167 @@
+// Reusable building blocks for settings pages (Admin, project settings).
+//
+//   <PageTabs>          tab bar bound to ?tab=… (useTabParam)
+//   <SettingsSection>   card with title, description and optional header actions
+//   <SettingsRow>       label + help text on the left, control on the right (stacks on mobile)
+//   <SaveBar>           sticky "unsaved changes" bar with discard / save
+//   <SecretInput>       write-only secret field: "gesetzt • ändern" pattern
+//   useSettingsForm()   draft state + dirty tracking for a section
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+import { useT } from '../i18n'
+import { IconKey } from './ui'
+
+// ---------- tabs ----------
+
+export interface TabDef<T extends string> {
+  id: T
+  label: ReactNode
+  icon?: ReactNode
+  hidden?: boolean
+}
+
+/** Current tab from ?tab=…, falling back to the first visible tab. */
+export function useTabParam<T extends string>(tabs: TabDef<T>[]): [T, (t: T) => void] {
+  const [params, setParams] = useSearchParams()
+  const visible = tabs.filter((t) => !t.hidden)
+  const raw = params.get('tab') as T | null
+  const current = visible.find((t) => t.id === raw)?.id ?? visible[0]?.id
+  const set = (t: T) => {
+    const next = new URLSearchParams(params)
+    if (t === visible[0]?.id) next.delete('tab')
+    else next.set('tab', t)
+    setParams(next, { replace: true })
+  }
+  return [current, set]
+}
+
+export function PageTabs<T extends string>({ tabs, current, onChange }: { tabs: TabDef<T>[]; current: T; onChange: (t: T) => void }) {
+  return (
+    <div className="tabs tabs-page" role="tablist">
+      {tabs.filter((t) => !t.hidden).map((t) => (
+        <button key={t.id} role="tab" aria-selected={current === t.id} className={current === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>
+          {t.icon}
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// ---------- layout ----------
+
+export function SettingsSection({ title, description, actions, children, danger, id }: {
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  children?: ReactNode
+  danger?: boolean
+  id?: string
+}) {
+  return (
+    <section className={`card-section settings-section ${danger ? 'danger-zone' : ''}`} id={id}>
+      <div className="settings-head">
+        <div className="settings-head-text">
+          <h2>{title}</h2>
+          {description && <p className="section-desc">{description}</p>}
+        </div>
+        {actions && <div className="settings-head-actions">{actions}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export function SettingsRow({ label, hint, children, htmlFor, align = 'center' }: {
+  label: ReactNode
+  hint?: ReactNode
+  children: ReactNode
+  htmlFor?: string
+  align?: 'center' | 'start'
+}) {
+  return (
+    <div className={`settings-row ${align === 'start' ? 'align-start' : ''}`}>
+      <div className="settings-row-label">
+        <label htmlFor={htmlFor}>{label}</label>
+        {hint && <p className="field-hint">{hint}</p>}
+      </div>
+      <div className="settings-row-control">{children}</div>
+    </div>
+  )
+}
+
+// ---------- form state ----------
+
+/** Draft copy of `initial` with dirty tracking; resets when `initial` changes (e.g. after save). */
+export function useSettingsForm<T extends Record<string, unknown>>(initial: T) {
+  const key = JSON.stringify(initial)
+  const [draft, setDraft] = useState<T>(initial)
+  useEffect(() => setDraft(initial), [key])
+  const dirty = useMemo(() => JSON.stringify(draft) !== key, [draft, key])
+  const set = <K extends keyof T>(k: K, v: T[K]) => setDraft((d) => ({ ...d, [k]: v }))
+  return { draft, set, setDraft, dirty, reset: () => setDraft(initial) }
+}
+
+export function SaveBar({ dirty, saving, onSave, onDiscard, message }: {
+  dirty: boolean
+  saving?: boolean
+  onSave: () => void
+  onDiscard: () => void
+  message?: ReactNode
+}) {
+  const t = useT()
+  if (!dirty) return null
+  return (
+    <div className="save-bar" role="region" aria-label={t('settingsui.unsaved')}>
+      <span className="save-bar-msg"><span className="save-dot" />{message ?? t('settingsui.unsaved')}</span>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={onDiscard} disabled={saving}>{t('settingsui.discard')}</button>
+      <button type="button" className="btn btn-sm btn-primary" onClick={onSave} disabled={saving}>{t('app.save')}</button>
+    </div>
+  )
+}
+
+// ---------- secrets ----------
+
+/**
+ * Write-only secret: the stored value is never shown. While a secret is set the
+ * field reads "Gesetzt • Ändern"; clicking "Ändern" reveals an empty input.
+ * `value` is the new secret ('' = keep the stored one).
+ */
+export function SecretInput({ isSet, hint, value, onChange, placeholder, id, onClear }: {
+  isSet: boolean
+  hint?: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  id?: string
+  onClear?: () => void
+}) {
+  const t = useT()
+  const [editing, setEditing] = useState(!isSet)
+  useEffect(() => { if (!isSet) setEditing(true) }, [isSet])
+  if (!editing) {
+    return (
+      <div className="secret-set">
+        <span className="secret-state"><IconKey /> {t('settingsui.secretSet')}{hint ? <span className="mono muted"> · {hint}</span> : null}</span>
+        <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>{t('settingsui.change')}</button>
+        {onClear && <button type="button" className="btn btn-sm btn-ghost" onClick={onClear}>{t('app.remove')}</button>}
+      </div>
+    )
+  }
+  return (
+    <div className="secret-edit">
+      <input
+        id={id}
+        className="input mono"
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        placeholder={placeholder ?? (isSet ? t('settingsui.secretKeep') : '')}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {isSet && (
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => { onChange(''); setEditing(false) }}>{t('app.cancel')}</button>
+      )}
+    </div>
+  )
+}

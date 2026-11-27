@@ -1,3 +1,6 @@
+import IssueLinks from '../features/links/IssueLinks'
+import IssueRefs from '../features/gitlab/IssueRefs'
+import { linkActivityText } from '../features/links/activity'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -5,11 +8,13 @@ import { api, del, patch, post, type Activity, type Comment, type IssueDetail, t
 import { useIssue, useIssues, useMeData, useProject } from '../hooks'
 import { errorText, formatDate, relativeTime, useLang, useT, type T, type TKey } from '../i18n'
 import { confirmDialog } from './Dialog'
+import MarkdownEditor from '../features/editor/MarkdownEditor'
+import { setTask } from '../features/editor/markdown'
 import { EstimatePicker, VersionPicker } from './Fields'
 import { SubtaskProgress } from './IssueBits'
 import { Picker } from './Picker'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
-import { Avatar, escapeLeavesField, formatSize, IconChevronDown, IconClip, IconEye, IconFile, IconLink, IconTarget, IconTrash, IconX, isMac, laneTone, Markdown, memberName, PriorityIcon, Skeleton, StatusDot, toast } from './ui'
+import { Avatar, escapeLeavesField, formatSize, IconChevronDown, IconClip, IconEye, IconFile, IconLink, IconTarget, IconTrash, IconX, laneTone, Markdown, memberName, PriorityIcon, Skeleton, StatusDot, toast } from './ui'
 
 export default function IssuePanel({ issueKey, onClose }: { issueKey: string; onClose: () => void }) {
   const t = useT()
@@ -194,7 +199,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
         </div>
 
         <h3 className="panel-h">{t('issue.description')}</h3>
-        <DescriptionEditor value={issue.description} canEdit={canEdit} onSave={(description) => update({ description })} />
+        <DescriptionEditor value={issue.description} canEdit={canEdit} issueKey={issue.key} members={data.members} onSave={(description) => update({ description })} />
 
         {issue.parent_id === null && (
           <>
@@ -222,7 +227,11 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
           </>
         )}
 
+        <IssueLinks issue={issue} data={data} canEdit={canEdit} />
+
         <Attachments issue={issue} canEdit={canEdit} onChange={() => refresh()} />
+
+        <IssueRefs issue={issue} />
 
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'comments'} className={tab === 'comments' ? 'on' : ''} onClick={() => setTab('comments')}>
@@ -277,34 +286,35 @@ function TitleEditor({ value, canEdit, onSave }: { value: string; canEdit: boole
   )
 }
 
-function DescriptionEditor({ value, canEdit, onSave }: { value: string; canEdit: boolean; onSave: (v: string) => void }) {
+function DescriptionEditor({ value, canEdit, issueKey, members, onSave }: { value: string; canEdit: boolean; issueKey: string; members: Member[]; onSave: (v: string) => void }) {
   const t = useT()
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(value)
+  const [uploading, setUploading] = useState(0)
   useEffect(() => { if (!editing) setV(value) }, [value, editing])
+  const save = () => { if (uploading > 0) return; onSave(v); setEditing(false) }
+  const cancel = () => { setV(value); setEditing(false) }
   if (editing) {
     return (
-      <div className="composer">
-        <textarea
-          className="input mono-ish"
-          rows={Math.min(Math.max(v.split('\n').length + 1, 6), 24)}
-          autoFocus
-          value={v}
-          placeholder={t('issue.descriptionPlaceholder')}
-          onChange={(e) => setV(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { onSave(v); setEditing(false) }
-            if (e.key === 'Escape') { e.stopPropagation(); setV(value); setEditing(false) }
-          }}
-        />
-        <div className="composer-foot">
-          <span className="muted small">Markdown · <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd> <kbd>↵</kbd></span>
-          <span className="row-gap" style={{ gap: 6 }}>
-            <button className="btn btn-sm btn-ghost" onClick={() => { setV(value); setEditing(false) }}>{t('app.cancel')}</button>
-            <button className="btn btn-sm btn-primary" onClick={() => { onSave(v); setEditing(false) }}>{t('app.save')}</button>
-          </span>
-        </div>
-      </div>
+      <MarkdownEditor
+        value={v}
+        onChange={setV}
+        onSubmit={save}
+        onCancel={cancel}
+        members={members}
+        autoFocus
+        minRows={6}
+        maxRows={24}
+        mono
+        placeholder={t('issue.descriptionPlaceholder')}
+        ariaLabel={t('issue.description')}
+        upload={{ issueKey }}
+        onUploadingChange={setUploading}
+        actions={<>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={cancel}>{t('app.cancel')}</button>
+          <button type="button" className="btn btn-sm btn-primary" disabled={uploading > 0} onClick={save}>{t('app.save')}</button>
+        </>}
+      />
     )
   }
   if (!value.trim()) {
@@ -315,10 +325,10 @@ function DescriptionEditor({ value, canEdit, onSave }: { value: string; canEdit:
       className={`desc ${canEdit ? 'editable' : ''}`}
       data-hint={t('issue.clickToEdit')}
       tabIndex={canEdit ? 0 : undefined}
-      onKeyDown={(e) => { if (canEdit && e.key === 'Enter') setEditing(true) }}
-      onClick={(e) => { if (canEdit && !(e.target as HTMLElement).closest('a') && !window.getSelection()?.toString()) setEditing(true) }}
+      onKeyDown={(e) => { if (canEdit && e.key === 'Enter' && e.target === e.currentTarget) setEditing(true) }}
+      onClick={(e) => { if (canEdit && !(e.target as HTMLElement).closest('a, input') && !window.getSelection()?.toString()) setEditing(true) }}
     >
-      <Markdown text={value} />
+      <Markdown text={value} onToggleTask={canEdit ? (i, checked) => onSave(setTask(value, i, checked)) : undefined} />
     </div>
   )
 }
@@ -434,9 +444,10 @@ function Comments({ issue, members, canEdit, isOwner, onChange }: { issue: Issue
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
+  const [uploading, setUploading] = useState(0)
 
   const send = async () => {
-    if (!body.trim() || busy) return
+    if (!body.trim() || busy || uploading > 0) return
     setBusy(true)
     try {
       await post(`/issues/${issue.key}/comments`, { body })
@@ -446,6 +457,15 @@ function Comments({ issue, members, canEdit, isOwner, onChange }: { issue: Issue
       toast(errorText(t, e), 'err')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const toggleCommentTask = async (c: Comment, index: number, checked: boolean) => {
+    try {
+      await patch(`/comments/${c.id}`, { body: setTask(c.body, index, checked) })
+      onChange()
+    } catch {
+      toast(t('editor.taskToggleFailed'), 'err')
     }
   }
 
@@ -473,9 +493,9 @@ function Comments({ issue, members, canEdit, isOwner, onChange }: { issue: Issue
               </span>
             </div>
             {editing === c.id ? (
-              <CommentEdit comment={c} members={members} onDone={() => { setEditing(null); onChange() }} />
+              <CommentEdit comment={c} issueKey={issue.key} members={members} onDone={() => { setEditing(null); onChange() }} />
             ) : (
-              <div className="comment-bubble"><Markdown text={c.body} /></div>
+              <div className="comment-bubble"><Markdown text={c.body} onToggleTask={canEdit && c.user_id === me.user.id ? (i, checked) => toggleCommentTask(c, i, checked) : undefined} /></div>
             )}
           </div>
         </div>
@@ -484,13 +504,18 @@ function Comments({ issue, members, canEdit, isOwner, onChange }: { issue: Issue
         <div className="comment-new">
           <Avatar id={me.user.id} name={me.user.name} size={30} />
           <div className="comment-main">
-            <div className="composer">
-              <MentionTextarea value={body} onChange={setBody} members={members} placeholder={t('issue.commentPlaceholder')} onSubmit={send} />
-              <div className="composer-foot">
-                <span className="muted small">@ · Markdown</span>
-                <button className="btn btn-sm btn-primary" onClick={send} disabled={busy || !body.trim()}>{t('issue.send')}</button>
-              </div>
-            </div>
+            <MarkdownEditor
+              value={body}
+              onChange={setBody}
+              onSubmit={send}
+              members={members}
+              minRows={2}
+              maxRows={14}
+              placeholder={t('issue.commentPlaceholder')}
+              upload={{ issueKey: issue.key }}
+              onUploadingChange={setUploading}
+              actions={<button type="button" className="btn btn-sm btn-primary" onClick={send} disabled={busy || uploading > 0 || !body.trim()}>{t('issue.send')}</button>}
+            />
           </div>
         </div>
       )}
@@ -498,10 +523,12 @@ function Comments({ issue, members, canEdit, isOwner, onChange }: { issue: Issue
   )
 }
 
-function CommentEdit({ comment, members, onDone }: { comment: Comment; members: Member[]; onDone: () => void }) {
+function CommentEdit({ comment, issueKey, members, onDone }: { comment: Comment; issueKey: string; members: Member[]; onDone: () => void }) {
   const t = useT()
   const [v, setV] = useState(comment.body)
+  const [uploading, setUploading] = useState(0)
   const save = async () => {
+    if (uploading > 0 || !v.trim()) return
     try {
       await patch(`/comments/${comment.id}`, { body: v })
       onDone()
@@ -510,99 +537,29 @@ function CommentEdit({ comment, members, onDone }: { comment: Comment; members: 
     }
   }
   return (
-    <div className="composer">
-      <MentionTextarea value={v} onChange={setV} members={members} onSubmit={save} autoFocus />
-      <div className="composer-foot">
-        <span />
-        <span className="row-gap" style={{ gap: 6 }}>
-          <button className="btn btn-sm btn-ghost" onClick={onDone}>{t('app.cancel')}</button>
-          <button className="btn btn-sm btn-primary" onClick={save}>{t('app.save')}</button>
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/** Textarea with @mention autocomplete for project members. */
-function MentionTextarea({ value, onChange, members, placeholder, onSubmit, autoFocus }: {
-  value: string
-  onChange: (v: string) => void
-  members: Member[]
-  placeholder?: string
-  onSubmit: () => void
-  autoFocus?: boolean
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const [query, setQuery] = useState<{ start: number; text: string } | null>(null)
-  const [sel, setSel] = useState(0)
-
-  const matches = useMemo(() => {
-    if (!query) return []
-    const q = query.text.toLowerCase()
-    return members.filter((m) => m.is_active && (m.username.toLowerCase().startsWith(q) || m.name.toLowerCase().includes(q))).slice(0, 6)
-  }, [query, members])
-
-  const detect = (text: string, caret: number) => {
-    const before = text.slice(0, caret)
-    const m = /(^|[^\w@])@([a-zA-Z0-9_.-]{0,32})$/.exec(before)
-    if (m) {
-      setQuery({ start: caret - m[2].length - 1, text: m[2] })
-      setSel(0)
-    } else setQuery(null)
-  }
-
-  const pick = (m: Member) => {
-    if (!query) return
-    const el = ref.current!
-    const caret = el.selectionStart
-    const next = value.slice(0, query.start) + '@' + m.username + ' ' + value.slice(caret)
-    onChange(next)
-    setQuery(null)
-    const pos = query.start + m.username.length + 2
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(pos, pos) })
-  }
-
-  return (
-    <div className="mention-wrap">
-      <textarea
-        ref={ref}
-        className="input"
-        rows={value ? Math.min(Math.max(value.split('\n').length + 1, 3), 14) : 2}
-        value={value}
-        autoFocus={autoFocus}
-        placeholder={placeholder}
-        onChange={(e) => { onChange(e.target.value); detect(e.target.value, e.target.selectionStart) }}
-        onClick={(e) => detect(value, (e.target as HTMLTextAreaElement).selectionStart)}
-        onBlur={() => setTimeout(() => setQuery(null), 150)}
-        onKeyDown={(e) => {
-          if (matches.length > 0 && query) {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => (s + 1) % matches.length); return }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => (s - 1 + matches.length) % matches.length); return }
-            if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(matches[sel]); return }
-            if (e.key === 'Escape') { e.preventDefault(); setQuery(null); return }
-          }
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSubmit() }
-          if (e.key === 'Escape') (e.target as HTMLTextAreaElement).blur()
-        }}
-      />
-      {query && matches.length > 0 && (
-        <div className="mention-pop">
-          {matches.map((m, i) => (
-            <button key={m.user_id} className={i === sel ? 'sel' : ''} onMouseDown={(e) => { e.preventDefault(); pick(m) }}>
-              <Avatar id={m.user_id} name={m.name} size={20} />
-              <span>{m.name}</span>
-              <span className="muted small">@{m.username}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <MarkdownEditor
+      value={v}
+      onChange={setV}
+      onSubmit={save}
+      onCancel={onDone}
+      members={members}
+      autoFocus
+      minRows={3}
+      upload={{ issueKey }}
+      onUploadingChange={setUploading}
+      actions={<>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onDone}>{t('app.cancel')}</button>
+        <button type="button" className="btn btn-sm btn-primary" disabled={uploading > 0 || !v.trim()} onClick={save}>{t('app.save')}</button>
+      </>}
+    />
   )
 }
 
 // ---------- activity ----------
 
 function activityText(t: T, a: Activity): string {
+  const linkText = linkActivityText(t, a)
+  if (linkText) return linkText
   const v = a.new_value || a.old_value
   switch (a.action) {
     case 'created':
@@ -634,7 +591,7 @@ function ActivityList({ activities }: { activities: Activity[] }) {
       {activities.map((a) => (
         <li key={a.id}>
           <Avatar id={a.user_id} name={a.user_name} size={22} />
-          <span><strong>{a.user_name || '?'}</strong> {activityText(t, a)}</span>
+          <span><strong>{a.user_id == null ? t('act.automation') : a.user_name || '?'}</strong> {activityText(t, a)}</span>
           <span className="muted small" title={formatDate(a.created_at, lang, true)}>{relativeTime(a.created_at, lang)}</span>
         </li>
       ))}

@@ -125,7 +125,8 @@ func (a *App) public(h func(w http.ResponseWriter, r *http.Request) error) http.
 func csrfGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Bearer-token requests carry no ambient credentials, so CSRF does not apply.
-		if strings.HasPrefix(r.URL.Path, "/api/") && bearerToken(r) == "" {
+		// Webhooks authenticate with their own shared secret and carry no cookies.
+		if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/webhooks/") && bearerToken(r) == "" {
 			switch r.Method {
 			case http.MethodGet, http.MethodHead, http.MethodOptions:
 			default:
@@ -146,9 +147,11 @@ const appCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-
 	"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self'; " +
 	"object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
-func securityHeaders(next http.Handler) http.Handler { return securityHeadersWith(false, next) }
+func securityHeaders(next http.Handler) http.Handler {
+	return securityHeadersWith(func() bool { return false }, next)
+}
 
-func securityHeadersWith(hsts bool, next http.Handler) http.Handler {
+func securityHeadersWith(hsts func() bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -157,7 +160,7 @@ func securityHeadersWith(hsts bool, next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", appCSP)
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
-		if hsts {
+		if hsts() {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		next.ServeHTTP(w, r)
@@ -169,6 +172,8 @@ func (a *App) routes() http.Handler {
 
 	// setup & auth
 	m.HandleFunc("GET /api/setup", a.public(a.getSetup))
+	m.HandleFunc("GET /api/theme", a.public(a.getTheme))
+	m.HandleFunc("GET /api/theme/logo", a.public(a.serveLogo))
 	m.HandleFunc("POST /api/setup", a.public(a.postSetup))
 	m.HandleFunc("POST /api/auth/login", a.public(a.login))
 	m.HandleFunc("POST /api/auth/logout", a.public(a.logout))
@@ -185,6 +190,18 @@ func (a *App) routes() http.Handler {
 	// admin
 	m.HandleFunc("GET /api/admin/smtp", a.admin(a.smtpStatus))
 	m.HandleFunc("POST /api/admin/test-email", a.admin(a.testEmail))
+	m.HandleFunc("PUT /api/admin/theme", a.admin(a.updateTheme))
+	m.HandleFunc("POST /api/admin/theme/logo", a.admin(a.uploadLogo))
+	m.HandleFunc("DELETE /api/admin/theme/logo", a.admin(a.deleteLogo))
+	m.HandleFunc("GET /api/admin/settings/general", a.admin(a.getGeneralSettings))
+	m.HandleFunc("PUT /api/admin/settings/general", a.admin(a.putGeneralSettings))
+	m.HandleFunc("GET /api/admin/settings/email", a.admin(a.getEmailSettings))
+	m.HandleFunc("PUT /api/admin/settings/email", a.admin(a.putEmailSettings))
+	m.HandleFunc("GET /api/admin/settings/sso", a.admin(a.getSSOSettings))
+	m.HandleFunc("PUT /api/admin/settings/sso", a.admin(a.putSSOSettings))
+	m.HandleFunc("POST /api/admin/settings/sso/test", a.admin(a.testSSO))
+	m.HandleFunc("GET /api/admin/settings/security", a.admin(a.getSecuritySettings))
+	m.HandleFunc("PUT /api/admin/settings/security", a.admin(a.putSecuritySettings))
 
 	// projects
 	m.HandleFunc("GET /api/projects", a.authed(a.listProjects))
@@ -230,6 +247,28 @@ func (a *App) routes() http.Handler {
 
 	m.HandleFunc("GET /api/search", a.authed(a.search))
 
+	// issue links
+	m.HandleFunc("GET /api/projects/{key}/links", a.authed(a.listProjectLinks))
+	m.HandleFunc("POST /api/issues/{key}/links", a.authed(a.createLink))
+	m.HandleFunc("DELETE /api/links/{id}", a.authed(a.deleteLink))
+
+	// in-app notifications
+	m.HandleFunc("GET /api/notifications", a.authed(a.listNotifications))
+	m.HandleFunc("POST /api/notifications/read", a.authed(a.markNotificationsRead))
+	m.HandleFunc("GET /api/me/events", a.authed(a.userEvents))
+
+	// GitLab integration
+	m.HandleFunc("GET /api/projects/{key}/gitlab", a.authed(a.getGitLabSettings))
+	m.HandleFunc("PUT /api/projects/{key}/gitlab", a.authed(a.updateGitLabSettings))
+	m.HandleFunc("POST /api/projects/{key}/gitlab/secret", a.authed(a.rotateGitLabSecret))
+	m.HandleFunc("GET /api/issues/{key}/refs", a.authed(a.listIssueRefs))
+	m.HandleFunc("POST /api/webhooks/gitlab/{key}", a.public(a.gitlabWebhook)) // authenticated by X-Gitlab-Token
+
+	// OIDC login
+	m.HandleFunc("GET /api/auth/oidc/config", a.public(a.oidcConfig))
+	m.HandleFunc("GET /api/auth/oidc/start", a.public(a.oidcStart))
+	m.HandleFunc("GET /api/auth/oidc/callback", a.public(a.oidcCallback))
+
 	// API tokens & MCP (AI agents)
 	m.HandleFunc("GET /api/me/tokens", a.authed(a.listTokens))
 	m.HandleFunc("POST /api/me/tokens", a.authed(a.createToken))
@@ -248,7 +287,7 @@ func (a *App) routes() http.Handler {
 	})
 	m.Handle("/", spaHandler())
 
-	return securityHeadersWith(strings.HasPrefix(a.cfg.AppURL, "https://"), csrfGuard(m))
+	return securityHeadersWith(func() bool { return strings.HasPrefix(a.appURL(), "https://") }, csrfGuard(m))
 }
 
 // spaHandler serves the embedded React build and falls back to index.html.

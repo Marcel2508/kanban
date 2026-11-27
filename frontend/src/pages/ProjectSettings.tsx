@@ -1,3 +1,4 @@
+import GitLabSettings from '../features/gitlab/GitLabSettings'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,7 +8,8 @@ import { useIssues, useMeData, useProject, useProjectEvents } from '../hooks'
 import { errorText, formatDate, useLang, useT } from '../i18n'
 import { Avatar, Empty, ErrorNote, Field, IconChevronDown, IconGauge, IconGrip, IconTag, IconTrash, laneTone, ListSkeleton, Modal, StatusDot, toast } from '../components/ui'
 import { confirmDialog } from '../components/Dialog'
-import { Picker } from '../components/Picker'
+import { Picker, Select } from '../components/Picker'
+import { PageTabs, useTabParam, type TabDef } from '../components/Settings'
 
 export default function ProjectSettingsRoute() {
   const { key = '' } = useParams()
@@ -30,18 +32,38 @@ function ProjectSettings() {
   return (
     <div className="page page-narrow">
       <header className="page-head">
-        <div>
+        <div className="page-head-main">
           <div className="crumb">{data.project.name}</div>
           <h1>{t('nav.settings')}</h1>
         </div>
       </header>
-      {!canManage && <div className="note">{t('settings.noPermission')}</div>}
-      <General data={data} canManage={canManage} />
-      <Lanes data={data} canManage={canManage} />
-      <Versions data={data} />
-      <Members data={data} canManage={canManage} />
-      <Danger data={data} />
+      <SettingsTabs data={data} canManage={canManage} />
     </div>
+  )
+}
+
+type SettingsTab = 'general' | 'lanes' | 'versions' | 'members' | 'integrations'
+
+function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boolean }) {
+  const t = useT()
+  const tabs: TabDef<SettingsTab>[] = [
+    { id: 'general', label: t('settings.general') },
+    { id: 'lanes', label: t('settings.lanes') },
+    { id: 'versions', label: t('version.title') },
+    { id: 'members', label: t('settings.members') },
+    { id: 'integrations', label: t('settings.integrations') },
+  ]
+  const [tab, setTab] = useTabParam(tabs)
+  return (
+    <>
+      <PageTabs tabs={tabs} current={tab} onChange={setTab} />
+      {!canManage && <div className="note">{t('settings.noPermission')}</div>}
+      {tab === 'general' && <><General data={data} canManage={canManage} /><Danger data={data} /></>}
+      {tab === 'lanes' && <Lanes data={data} canManage={canManage} />}
+      {tab === 'versions' && <Versions data={data} />}
+      {tab === 'members' && <Members data={data} canManage={canManage} />}
+      {tab === 'integrations' && <GitLabSettings data={data} canManage={canManage} />}
+    </>
   )
 }
 
@@ -250,9 +272,12 @@ function DeleteLaneModal({ lane, lanes, onClose, onDone }: { lane: Lane; lanes: 
     <Modal title={`${t('settings.deleteLane')}: ${lane.name}`} onClose={onClose}>
       <div className="stack">
         <Field label={t('settings.moveIssuesTo')}>
-          <select className="input" value={target} onChange={(e) => setTarget(Number(e.target.value))}>
-            {others.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          <Select
+            ariaLabel={t('settings.moveIssuesTo')}
+            value={String(target)}
+            onChange={(v) => setTarget(Number(v))}
+            options={others.map((l) => ({ value: String(l.id), label: l.name, icon: <StatusDot tone={laneTone(l, lanes)} /> }))}
+          />
         </Field>
         <ErrorNote error={error} />
         <div className="row-end">
@@ -328,13 +353,23 @@ function Members({ data, canManage }: { data: ProjectData; canManage: boolean })
       </table>
       {canManage && candidates.length > 0 && (
         <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (addId) { setRole(Number(addId), addRole); setAddId('') } }}>
-          <select className="input input-sm" value={addId} onChange={(e) => setAddId(e.target.value)}>
-            <option value="">{t('settings.addMember')} …</option>
-            {candidates.map((u) => <option key={u.id} value={u.id}>{u.name} (@{u.username})</option>)}
-          </select>
-          <select className="input input-sm" value={addRole} onChange={(e) => setAddRole(e.target.value as Role)}>
-            {ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
-          </select>
+          <Select
+            size="sm"
+            className="w-wide"
+            ariaLabel={t('settings.addMember')}
+            placeholder={`${t('settings.addMember')} …`}
+            value={addId}
+            onChange={setAddId}
+            width={300}
+            options={candidates.map((u) => ({ value: String(u.id), label: u.name, hint: '@' + u.username, icon: <Avatar id={u.id} name={u.name} size={20} /> }))}
+          />
+          <Select
+            size="sm"
+            ariaLabel={t('settings.role')}
+            value={addRole}
+            onChange={(v) => setAddRole(v as Role)}
+            options={ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))}
+          />
           <button className="btn btn-sm" disabled={!addId}>{t('app.add')}</button>
         </form>
       )}

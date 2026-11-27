@@ -215,7 +215,7 @@ func (a *App) removeAttachmentFiles(names []string) {
 func (a *App) uploadErr(err error) error {
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
-		return errStatus(413, "too_large", fmt.Sprintf("upload exceeds %d MB", a.cfg.MaxUploadMB))
+		return errStatus(413, "too_large", fmt.Sprintf("upload exceeds %d MB", a.maxUploadMB()))
 	}
 	return badRequest("invalid upload: " + err.Error())
 }
@@ -228,7 +228,7 @@ func (a *App) uploadAttachment(w http.ResponseWriter, r *http.Request, u *User) 
 	if !canEdit(role) {
 		return errForbidden
 	}
-	limit := a.cfg.MaxUploadMB << 20
+	limit := a.maxUploadMB() << 20
 	r.Body = http.MaxBytesReader(w, r.Body, limit+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -278,7 +278,7 @@ func (a *App) uploadAttachment(w http.ResponseWriter, r *http.Request, u *User) 
 		}
 		if written > limit {
 			os.Remove(path)
-			return errStatus(413, "too_large", fmt.Sprintf("upload exceeds %d MB", a.cfg.MaxUploadMB))
+			return errStatus(413, "too_large", fmt.Sprintf("upload exceeds %d MB", a.maxUploadMB()))
 		}
 		mt := part.Header.Get("Content-Type")
 		if mt == "" || mt == "application/octet-stream" {

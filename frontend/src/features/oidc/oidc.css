@@ -1,0 +1,36 @@
+.btn-sso {
+  height: 40px;
+  font-size: 14px;
+  gap: 8px;
+}
+.sso-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.sso-divider::before,
+.sso-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.sso-toggle {
+  align-self: center;
+  font-size: 12.5px;
+}
+.sso-note {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  margin: 0;
+}
+.badge-sso {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-text);
+  border-color: transparent;
+}

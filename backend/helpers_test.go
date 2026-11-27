@@ -46,7 +46,7 @@ func newEnv(t *testing.T, mods ...func(*Config)) *tenv {
 	if err != nil {
 		t.Fatalf("openDB: %v", err)
 	}
-	app := &App{cfg: cfg, db: db, hub: newHub(), mailer: newMailer(cfg), limit: newLoginLimiter()}
+	app := newApp(cfg, db)
 	srv := httptest.NewServer(app.routes())
 	t.Cleanup(func() {
 		app.hub.closeAll()

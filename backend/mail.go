@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
@@ -26,6 +27,7 @@ type mailMsg struct {
 
 type Mailer struct {
 	cfg    Config
+	conf   func() smtpConf // runtime settings (admin menu); nil = use cfg
 	queue  chan mailMsg
 	wg     sync.WaitGroup
 	mu     sync.RWMutex // guards closed; enqueue must never send on a closed queue
@@ -36,7 +38,20 @@ func newMailer(cfg Config) *Mailer {
 	return &Mailer{cfg: cfg, queue: make(chan mailMsg, 500)}
 }
 
-func (m *Mailer) configured() bool { return m.cfg.SMTPHost != "" && m.cfg.SMTPFrom != "" }
+// settings returns the SMTP configuration in effect right now.
+func (m *Mailer) settings() smtpConf {
+	if m.conf != nil {
+		return m.conf()
+	}
+	s := smtpConf{Host: m.cfg.SMTPHost, Port: m.cfg.SMTPPort, Security: m.cfg.SMTPSecurity, User: m.cfg.SMTPUser,
+		Password: m.cfg.SMTPPassword, From: m.cfg.SMTPFrom, AppName: m.cfg.AppName}
+	if s.From == "" {
+		s.From = s.User
+	}
+	return s
+}
+
+func (m *Mailer) configured() bool { return m.settings().configured() }
 
 func (m *Mailer) run() {
 	m.wg.Add(1)
@@ -91,17 +106,24 @@ func (m *Mailer) enqueue(msg mailMsg) {
 }
 
 func (m *Mailer) deliver(msg mailMsg) error {
-	from, err := mail.ParseAddress(m.cfg.SMTPFrom)
-	if err != nil {
-		return fmt.Errorf("invalid SMTP_FROM: %w", err)
+	return m.deliverWith(m.settings(), msg)
+}
+
+func (m *Mailer) deliverWith(s smtpConf, msg mailMsg) error {
+	if !s.configured() {
+		return errors.New("SMTP is not configured")
 	}
-	host := m.cfg.SMTPHost
-	addr := net.JoinHostPort(host, strconv.Itoa(m.cfg.SMTPPort))
+	from, err := mail.ParseAddress(s.From)
+	if err != nil {
+		return fmt.Errorf("invalid sender address: %w", err)
+	}
+	host := s.Host
+	addr := net.JoinHostPort(host, strconv.Itoa(s.Port))
 	dialer := &net.Dialer{Timeout: 20 * time.Second}
 	tlsCfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 
 	var conn net.Conn
-	if m.cfg.SMTPSecurity == "tls" {
+	if s.Security == "tls" {
 		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsCfg)
 	} else {
 		conn, err = dialer.Dial("tcp", addr)
@@ -116,13 +138,13 @@ func (m *Mailer) deliver(msg mailMsg) error {
 		return err
 	}
 	defer c.Close()
-	if m.cfg.SMTPSecurity == "starttls" {
+	if s.Security == "starttls" {
 		if err := c.StartTLS(tlsCfg); err != nil {
 			return fmt.Errorf("starttls: %w", err)
 		}
 	}
-	if m.cfg.SMTPUser != "" {
-		if err := c.Auth(smtp.PlainAuth("", m.cfg.SMTPUser, m.cfg.SMTPPassword, host)); err != nil {
+	if s.User != "" {
+		if err := c.Auth(smtp.PlainAuth("", s.User, s.Password, host)); err != nil {
 			return fmt.Errorf("auth: %w", err)
 		}
 	}
@@ -136,7 +158,7 @@ func (m *Mailer) deliver(msg mailMsg) error {
 	if err != nil {
 		return err
 	}
-	if _, err := wc.Write(m.build(from, msg)); err != nil {
+	if _, err := wc.Write(m.buildWith(s.AppName, from, msg)); err != nil {
 		return err
 	}
 	if err := wc.Close(); err != nil {
@@ -146,8 +168,12 @@ func (m *Mailer) deliver(msg mailMsg) error {
 }
 
 func (m *Mailer) build(from *mail.Address, msg mailMsg) []byte {
+	return m.buildWith(m.settings().AppName, from, msg)
+}
+
+func (m *Mailer) buildWith(appName string, from *mail.Address, msg mailMsg) []byte {
 	if from.Name == "" {
-		from = &mail.Address{Name: m.cfg.AppName, Address: from.Address}
+		from = &mail.Address{Name: appName, Address: from.Address}
 	}
 	domain := "localhost"
 	if i := strings.LastIndex(from.Address, "@"); i >= 0 {
@@ -177,6 +203,7 @@ type notification struct {
 	Kind       string // assigned | status | comment | mention
 	IssueID    int64
 	ActorID    int64
+	ActorName  string  // display name when the actor is not a user (e.g. "GitLab")
 	Recipients []int64 // explicit; empty → all watchers
 	Exclude    []int64
 	Detail     string
@@ -219,6 +246,9 @@ func (a *App) sendNotification(n notification) error {
 		return err
 	}
 	actor := userName(a.db, &n.ActorID)
+	if n.ActorName != "" {
+		actor = n.ActorName
+	}
 	recipients := n.Recipients
 	if len(recipients) == 0 {
 		rows, err := a.db.Query(`SELECT user_id FROM watchers WHERE issue_id = ?`, n.IssueID)
@@ -233,16 +263,21 @@ func (a *App) sendNotification(n notification) error {
 		}
 		rows.Close()
 	}
-	link := a.cfg.AppURL + "/i/" + issue.Key
+	link := a.appURL() + "/i/" + issue.Key
 	for _, rid := range recipients {
 		if rid == n.ActorID || slices.Contains(n.Exclude, rid) {
 			continue
 		}
 		u, err := a.userByID(a.db, rid)
-		if err != nil || !u.IsActive || !u.NotifyEmail {
+		if err != nil || !u.IsActive {
 			continue
 		}
 		if role, _ := a.roleForProjectID(u, issue.ProjectID); role == "" {
+			continue
+		}
+		// In-app notification: always on, independent of the e-mail preference.
+		a.addNotification(u.ID, issue.ID, n.ActorID, actor, n.Kind, n.Detail)
+		if !u.NotifyEmail {
 			continue
 		}
 		t := mailTexts[u.Lang]
@@ -250,10 +285,16 @@ func (a *App) sendNotification(n notification) error {
 			t = mailTexts["de"]
 		}
 		var line string
-		if n.Kind == "status" {
+		switch {
+		case n.Kind == "status":
 			line = fmt.Sprintf(t["status"], actor, issue.Key, n.Detail)
-		} else {
+		case t[n.Kind] != "":
 			line = fmt.Sprintf(t[n.Kind], actor, issue.Key)
+		default:
+			line = actor + " – " + issue.Key
+			if n.Detail != "" {
+				line += ": " + truncateRunes(n.Detail, 120)
+			}
 		}
 		var body strings.Builder
 		body.WriteString(line + "\n\n")
@@ -277,14 +318,15 @@ func (a *App) sendNotification(n notification) error {
 // ---------- admin endpoints ----------
 
 func (a *App) smtpStatus(w http.ResponseWriter, r *http.Request, u *User) error {
+	s := a.smtpSettings()
 	writeJSON(w, 200, map[string]any{
-		"configured": a.mailer.configured(),
-		"host":       a.cfg.SMTPHost,
-		"port":       a.cfg.SMTPPort,
-		"from":       a.cfg.SMTPFrom,
-		"security":   a.cfg.SMTPSecurity,
-		"user":       a.cfg.SMTPUser,
-		"app_url":    a.cfg.AppURL,
+		"configured": s.configured(),
+		"host":       s.Host,
+		"port":       s.Port,
+		"from":       s.From,
+		"security":   s.Security,
+		"user":       s.User,
+		"app_url":    a.appURL(),
 	})
 	return nil
 }
@@ -300,13 +342,13 @@ func (a *App) testEmail(w http.ResponseWriter, r *http.Request, u *User) error {
 		in.To = u.Email
 	}
 	if !a.mailer.configured() {
-		return errStatus(400, "smtp_not_configured", "SMTP is not configured (set SMTP_HOST and SMTP_FROM)")
+		return errStatus(400, "smtp_not_configured", "SMTP is not configured (Administration → E-Mail)")
 	}
 	t := mailTexts[u.Lang]
 	if t == nil {
 		t = mailTexts["de"]
 	}
-	err := a.mailer.deliver(mailMsg{To: in.To, Subject: a.cfg.AppName + ": " + t["test"], Body: t["testbody"] + "\n\n" + a.cfg.AppURL + "\n"})
+	err := a.mailer.deliver(mailMsg{To: in.To, Subject: a.appName() + ": " + t["test"], Body: t["testbody"] + "\n\n" + a.appURL() + "\n"})
 	if err != nil {
 		return errStatus(502, "smtp_failed", err.Error())
 	}

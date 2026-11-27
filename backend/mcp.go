@@ -61,7 +61,7 @@ func (a *App) mcpHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// DNS-rebinding protection: browsers send Origin; it must be our own.
-	if o := r.Header.Get("Origin"); o != "" && !sameOrigin(o, a.cfg.AppURL) {
+	if o := r.Header.Get("Origin"); o != "" && !sameOrigin(o, a.appURL()) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)
 		return
 	}
@@ -167,7 +167,7 @@ func (c *mcpCall) handle(req rpcRequest) *rpcResponse {
 		return reply(map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "kanban", "title": c.app.cfg.AppName, "version": mcpServerVersion},
+			"serverInfo":      map[string]any{"name": "kanban", "title": c.app.appName(), "version": mcpServerVersion},
 			"instructions":    mcpInstructions,
 		}, nil)
 	case "notifications/initialized", "notifications/cancelled":
@@ -233,6 +233,7 @@ Users are referenced by username (or "me"). Priorities: highest, high, medium, l
 Issues can carry a numeric estimate (story points or hours, per project; see estimation_unit in get_project).
 If a project uses sprints, the board shows only the active sprint; issues without sprint are in the backlog.
 Issues can be assigned to a version (release target); see versions in get_project.
+Issues can be linked (blocks, duplicates, relates); get_issue shows links and blocked_by.
 Descriptions and comments support Markdown; mention people in comments with @username (they get notified).
 You act with the permissions of the token's owner.`
 
@@ -431,6 +432,7 @@ type agentIssue struct {
 	Comments    int      `json:"comments,omitempty"`
 	Attachments int      `json:"attachments,omitempty"`
 	UpdatedAt   string   `json:"updated_at"`
+	BlockedBy   []string `json:"blocked_by,omitempty"`
 	URL         string   `json:"url"`
 }
 
@@ -440,7 +442,7 @@ func (c *mcpCall) view(b *projectBundle, i IssueSummary) agentIssue {
 		Assignee: b.username(i.AssigneeID), Reporter: b.username(i.ReporterID),
 		Sprint: b.sprintName(i.SprintID), Version: b.versionName(i.VersionID), Parent: i.ParentKey,
 		Comments: i.CommentCount, Attachments: i.AttachmentCount,
-		UpdatedAt: i.UpdatedAt, URL: c.app.cfg.AppURL + "/i/" + i.Key,
+		UpdatedAt: i.UpdatedAt, URL: c.app.appURL() + "/i/" + i.Key,
 	}
 	if l := b.laneByID(i.LaneID); l != nil {
 		v.Status, v.Done = l.Name, l.IsDone
@@ -449,6 +451,74 @@ func (c *mcpCall) view(b *projectBundle, i IssueSummary) agentIssue {
 		v.Subtasks = fmt.Sprintf("%d/%d done", i.SubtaskDone, i.SubtaskCount)
 	}
 	return v
+}
+
+// linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints).
+type linkContext struct {
+	links  []IssueLink
+	issues map[int64]IssueSummary
+	b      *projectBundle
+}
+
+func (c *mcpCall) linkContext(b *projectBundle) (*linkContext, error) {
+	lc := &linkContext{b: b, issues: map[int64]IssueSummary{}}
+	if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/links", nil, &lc.links); err != nil {
+		return nil, err
+	}
+	var all []IssueSummary
+	if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/issues?include_closed=1", nil, &all); err != nil {
+		return nil, err
+	}
+	for _, i := range all {
+		lc.issues[i.ID] = i
+	}
+	return lc, nil
+}
+
+// blockedBy lists the keys of unfinished issues that block the given issue.
+func (lc *linkContext) blockedBy(id int64) []string {
+	var out []string
+	for _, l := range lc.links {
+		if l.Type != "blocks" || l.TargetID != id {
+			continue
+		}
+		src, ok := lc.issues[l.SourceID]
+		if !ok {
+			continue
+		}
+		if lane := lc.b.laneByID(src.LaneID); lane != nil && lane.IsDone {
+			continue
+		}
+		out = append(out, l.SourceKey)
+	}
+	return out
+}
+
+// linksOf describes all links of an issue from its own point of view.
+func (lc *linkContext) linksOf(id int64) []map[string]any {
+	out := []map[string]any{}
+	for _, l := range lc.links {
+		var otherID int64
+		var typ string
+		switch {
+		case l.SourceID == id:
+			otherID, typ = l.TargetID, l.Type
+		case l.TargetID == id:
+			otherID, typ = l.SourceID, inverseLinkField(l.Type)
+		default:
+			continue
+		}
+		other, ok := lc.issues[otherID]
+		if !ok {
+			continue
+		}
+		status := ""
+		if lane := lc.b.laneByID(other.LaneID); lane != nil {
+			status = lane.Name
+		}
+		out = append(out, map[string]any{"type": typ, "key": other.Key, "title": other.Title, "status": status})
+	}
+	return out
 }
 
 func (c *mcpCall) issueView(key string) (any, error) {
@@ -486,7 +556,7 @@ func (c *mcpCall) issueView(key string) (any, error) {
 	}
 	atts := make([]attachment, 0, len(d.Attachments))
 	for _, at := range d.Attachments {
-		atts = append(atts, attachment{at.Filename, at.Mime, at.Size, fmt.Sprintf("%s/api/attachments/%d", c.app.cfg.AppURL, at.ID)})
+		atts = append(atts, attachment{at.Filename, at.Mime, at.Size, fmt.Sprintf("%s/api/attachments/%d", c.app.appURL(), at.ID)})
 	}
 	history := []string{}
 	for i, ac := range d.Activities {
@@ -502,8 +572,15 @@ func (c *mcpCall) issueView(key string) (any, error) {
 		}
 		history = append(history, line)
 	}
+	view := c.view(b, d.IssueSummary)
+	links := []map[string]any{}
+	if lc, err := c.linkContext(b); err == nil {
+		view.BlockedBy = lc.blockedBy(d.ID)
+		links = lc.linksOf(d.ID)
+	}
 	return map[string]any{
-		"issue":          c.view(b, d.IssueSummary),
+		"issue":          view,
+		"links":          links,
 		"description":    d.Description,
 		"subtasks":       subs,
 		"comments":       comments,
@@ -670,7 +747,7 @@ func init() {
 					"uses_sprints": b.Project.UseSprints, "your_role": b.Project.Role,
 					"estimation_unit": b.Project.Estimation,
 					"statuses":        lanes, "members": members, "sprints": sprints,
-					"url": c.app.cfg.AppURL + "/p/" + b.Project.Key + "/board",
+					"url": c.app.appURL() + "/p/" + b.Project.Key + "/board",
 				}, nil
 			},
 		},
@@ -687,6 +764,7 @@ func init() {
 				"text":         p("string", "Case-insensitive substring of the title or key"),
 				"include_done": p("boolean", "Include issues in done statuses (default false)"),
 				"top_level":    p("boolean", "Exclude subtasks (default false)"),
+				"blocked":      p("boolean", "true: only issues blocked by an unfinished issue; false: only unblocked ones"),
 				"limit":        p("integer", "Max results (default 50, max 200)"),
 			}),
 			Run: func(c *mcpCall, a args) (any, error) {
@@ -746,6 +824,12 @@ func init() {
 						versionID = v.ID
 					}
 				}
+				lc, err := c.linkContext(b)
+				if err != nil {
+					return nil, err
+				}
+				_, filterBlocked := a["blocked"].(bool)
+				wantBlocked := a.bool("blocked")
 				prio, _ := a.str("priority")
 				text, _ := a.str("text")
 				text = strings.ToLower(text)
@@ -766,7 +850,8 @@ func init() {
 						wantNoVersion && i.VersionID != nil,
 						prio != "" && i.Priority != prio,
 						text != "" && !strings.Contains(strings.ToLower(i.Title), text) && !strings.Contains(strings.ToLower(i.Key), text),
-						a.bool("top_level") && i.ParentID != nil:
+						a.bool("top_level") && i.ParentID != nil,
+						filterBlocked && (len(lc.blockedBy(i.ID)) > 0) != wantBlocked:
 						continue
 					}
 					total++
@@ -774,7 +859,9 @@ func init() {
 						sum += *i.Estimate
 					}
 					if len(out) < limit {
-						out = append(out, c.view(b, i))
+						v := c.view(b, i)
+						v.BlockedBy = lc.blockedBy(i.ID)
+						out = append(out, v)
 					}
 				}
 				return map[string]any{"total": total, "returned": len(out), "estimate_sum": sum, "estimation_unit": b.Project.Estimation, "issues": out}, nil
@@ -1093,6 +1180,85 @@ func init() {
 					return nil, err
 				}
 				return map[string]any{"moved": c.view(b, moved)}, nil
+			},
+		},
+		{
+			Name: "link_issues", Title: "Link issues",
+			Description: "Links two issues of the same project. type: blocks (issue_key blocks other_key), blocked_by (issue_key is blocked by other_key), duplicates, duplicated_by, relates.",
+			Schema: obj([]string{"issue_key", "type", "other_key"}, map[string]any{
+				"issue_key": p("string", "Issue key, e.g. WEB-42"),
+				"type":      map[string]any{"type": "string", "enum": []string{"blocks", "blocked_by", "duplicates", "duplicated_by", "relates"}, "description": "Link type from issue_key's point of view"},
+				"other_key": p("string", "The other issue (same project)"),
+			}),
+			Run: func(c *mcpCall, a args) (any, error) {
+				key, err := a.req("issue_key")
+				if err != nil {
+					return nil, err
+				}
+				typ, err := a.req("type")
+				if err != nil {
+					return nil, err
+				}
+				other, err := a.req("other_key")
+				if err != nil {
+					return nil, err
+				}
+				var l IssueLink
+				if err := c.api("POST", "/issues/"+url.PathEscape(key)+"/links", map[string]any{"target_key": other, "type": typ}, &l); err != nil {
+					return nil, err
+				}
+				return map[string]any{"linked": map[string]any{"source": l.SourceKey, "type": l.Type, "target": l.TargetKey}}, nil
+			},
+		},
+		{
+			Name: "unlink_issues", Title: "Unlink issues",
+			Description: "Removes the link(s) between two issues. Pass type (from issue_key's point of view) to remove only that link; without type all links between the two issues are removed.",
+			Schema: obj([]string{"issue_key", "other_key"}, map[string]any{
+				"issue_key": p("string", "Issue key, e.g. WEB-42"),
+				"other_key": p("string", "The other issue"),
+				"type":      map[string]any{"type": "string", "enum": []string{"blocks", "blocked_by", "duplicates", "duplicated_by", "relates"}},
+			}),
+			Run: func(c *mcpCall, a args) (any, error) {
+				key, err := a.req("issue_key")
+				if err != nil {
+					return nil, err
+				}
+				other, err := a.req("other_key")
+				if err != nil {
+					return nil, err
+				}
+				typ, _ := a.str("type")
+				b, err := c.bundle(projectOfIssue(key))
+				if err != nil {
+					return nil, err
+				}
+				var links []IssueLink
+				if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/links", nil, &links); err != nil {
+					return nil, err
+				}
+				removed := []string{}
+				for _, l := range links {
+					var persp string
+					switch {
+					case strings.EqualFold(l.SourceKey, key) && strings.EqualFold(l.TargetKey, other):
+						persp = l.Type
+					case strings.EqualFold(l.TargetKey, key) && strings.EqualFold(l.SourceKey, other):
+						persp = inverseLinkField(l.Type)
+					default:
+						continue
+					}
+					if typ != "" && !strings.EqualFold(typ, persp) {
+						continue
+					}
+					if err := c.api("DELETE", fmt.Sprintf("/links/%d", l.ID), nil, nil); err != nil {
+						return nil, err
+					}
+					removed = append(removed, persp)
+				}
+				if len(removed) == 0 {
+					return nil, fmt.Errorf("no matching link between %s and %s", strings.ToUpper(key), strings.ToUpper(other))
+				}
+				return map[string]any{"removed": removed}, nil
 			},
 		},
 		{

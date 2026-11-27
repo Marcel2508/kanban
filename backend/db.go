@@ -166,6 +166,84 @@ CREATE TABLE versions (
 ALTER TABLE issues ADD COLUMN version_id INTEGER REFERENCES versions(id) ON DELETE SET NULL;
 CREATE INDEX issues_version ON issues(version_id);
 `,
+	// 5: issue links (same project only)
+	`
+CREATE TABLE issue_links (
+	id         INTEGER PRIMARY KEY,
+	source_id  INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	target_id  INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	type       TEXT NOT NULL CHECK (type IN ('blocks','duplicates','relates')),
+	created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	created_at TEXT NOT NULL,
+	UNIQUE (source_id, target_id, type),
+	CHECK (source_id != target_id)
+);
+CREATE INDEX issue_links_target ON issue_links(target_id);
+`,
+	// 6: in-app notifications
+	`
+CREATE TABLE notifications (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	issue_id   INTEGER REFERENCES issues(id) ON DELETE CASCADE,
+	actor_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	actor_name TEXT NOT NULL DEFAULT '',
+	kind       TEXT NOT NULL,
+	detail     TEXT NOT NULL DEFAULT '',
+	read_at    TEXT,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX notifications_user ON notifications(user_id, created_at);
+CREATE INDEX notifications_unread ON notifications(user_id) WHERE read_at IS NULL;
+`,
+	// 7: GitLab integration (per project, optional)
+	`
+CREATE TABLE project_gitlab (
+	project_id     INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+	enabled        INTEGER NOT NULL DEFAULT 0,
+	secret_hash    TEXT NOT NULL DEFAULT '',
+	secret_prefix  TEXT NOT NULL DEFAULT '',
+	repo_url       TEXT NOT NULL DEFAULT '',
+	open_lane_id   INTEGER REFERENCES lanes(id) ON DELETE SET NULL,
+	merged_lane_id INTEGER REFERENCES lanes(id) ON DELETE SET NULL,
+	link_commits   INTEGER NOT NULL DEFAULT 1,
+	last_event_at  TEXT
+);
+CREATE TABLE issue_refs (
+	id         INTEGER PRIMARY KEY,
+	issue_id   INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	kind       TEXT NOT NULL CHECK (kind IN ('merge_request','commit')),
+	ext_id     TEXT NOT NULL,
+	title      TEXT NOT NULL DEFAULT '',
+	url        TEXT NOT NULL,
+	state      TEXT NOT NULL DEFAULT '',
+	author     TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	UNIQUE (issue_id, kind, ext_id)
+);
+CREATE INDEX issue_refs_issue ON issue_refs(issue_id);
+`,
+	// 8: OIDC / federated login
+	`
+ALTER TABLE users ADD COLUMN oidc_issuer TEXT;
+ALTER TABLE users ADD COLUMN oidc_subject TEXT;
+CREATE UNIQUE INDEX users_oidc ON users(oidc_issuer, oidc_subject) WHERE oidc_subject IS NOT NULL;
+CREATE TABLE oidc_logins (
+	state      TEXT PRIMARY KEY,
+	nonce      TEXT NOT NULL,
+	verifier   TEXT NOT NULL,
+	redirect   TEXT NOT NULL DEFAULT '/',
+	created_at TEXT NOT NULL
+);
+`,
+	// 9: app-wide settings (theming: app name, accent color, logo)
+	`
+CREATE TABLE app_settings (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+`,
 }
 
 func openDB(path string) (*DB, error) {

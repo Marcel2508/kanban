@@ -1,0 +1,61 @@
+/* Markdown editor (features/editor). Boxed variant reuses .composer from styles.css. */
+.mde { position: relative; }
+.mde-toolbar {
+  display: flex; align-items: center; gap: 1px; flex-wrap: wrap;
+  padding: 4px 6px; border-bottom: 1px solid var(--border);
+}
+.mde-plain .mde-toolbar { padding: 0 0 6px; margin-bottom: 6px; }
+.mde-btn {
+  display: inline-grid; place-items: center; min-width: 28px; height: 26px; padding: 0 5px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+  font-size: 13px; line-height: 1;
+}
+.mde-btn b { font-weight: 750; }
+.mde-btn i { font-family: Georgia, 'Times New Roman', serif; font-size: 14px; }
+.mde-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.mde-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.mde-btn:disabled { opacity: .35; cursor: default; }
+.mde-num { font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mde-sep { width: 1px; height: 16px; background: var(--border); margin: 0 5px; }
+.mde-spacer { flex: 1; }
+.mde-tabs { display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-sunken); border-radius: 7px; }
+.mde-tabs button {
+  border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+  padding: 3px 9px; border-radius: 5px; cursor: pointer;
+}
+.mde-tabs button.on { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-xs); }
+.mde-tabs button:focus-visible { outline: none; box-shadow: var(--ring); }
+
+.mde-input { line-height: 1.55; }
+.composer.mde .mde-input { padding: 10px 12px; }
+.mde-plain .mde-input {
+  border: 0 !important; box-shadow: none !important; padding: 0 !important;
+  background: transparent !important; resize: none !important; min-height: 90px;
+}
+.mde-preview { padding: 10px 12px; overflow-wrap: anywhere; }
+.mde-plain .mde-preview { padding: 0; }
+
+.mde-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mde-plain .composer-foot { padding: 6px 0 0; }
+.mde-busy { color: var(--accent-text, var(--accent)); }
+.mde-busy::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: -1px;
+  border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%;
+  animation: mde-spin .7s linear infinite;
+}
+@keyframes mde-spin { to { transform: rotate(360deg); } }
+.mde-actions { gap: 6px; flex: none; margin-left: auto; }
+
+.mde-drop::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+@media (max-width: 820px) {
+  .mde-hint { display: none; }
+  .mde-btn { min-width: 32px; height: 30px; flex: none; }
+  .mde-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .mde-toolbar::-webkit-scrollbar { display: none; }
+  .mde-tabs { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) { .mde-busy::before { animation: none; } }

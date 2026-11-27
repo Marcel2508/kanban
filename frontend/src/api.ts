@@ -12,6 +12,10 @@ export interface User {
   lang: 'de' | 'en'
   default_project_id: number | null
   notify_email: boolean
+  /** linked to an OIDC identity */
+  sso?: boolean
+  /** false for SSO-only accounts without a local password */
+  has_password?: boolean
   created_at: string
 }
 

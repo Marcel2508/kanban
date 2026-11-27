@@ -1,89 +1,138 @@
 # Kanban
 
-Schlankes, selbst gehostetes Projekt- und Ticket-Tool als Alternative zu Jira und OpenProject, mit allem, was man für ein kleines Team braucht, und nichts darüber hinaus.
+**Schlankes, selbst gehostetes Projekt- und Ticket-Tool**, gedacht für Teams, denen Jira oder OpenProject zu schwer sind.
+Board, Backlog, Sprints, Tickets mit allem, was man braucht, und eine Schnittstelle, über die KI-Agenten direkt mitarbeiten können.
+Ein Container, eine SQLite-Datei, fast alles im Admin-Menü einstellbar.
 
-**Stack:** Go (stdlib-Router, SQLite via `modernc.org/sqlite`, kein CGO) · React + TypeScript (Vite) · ein einziger Docker-Container mit Volume.
+![Board mit aktivem Sprint](docs/screenshots/board.png)
+
+---
 
 ## Funktionen
 
-- **Projekte** mit Schlüssel (`WEB`) und Ticket-Nummern (`WEB-42`). Jeder Benutzer wählt im Profil sein Standardprojekt.
-- **Benutzer & Rollen**: globaler Admin plus pro Projekt *Owner* (Einstellungen, Lanes, Mitglieder), *Mitglied* (Tickets bearbeiten) oder *Betrachter* (nur lesen). Benutzer sehen nur die Projekte, denen sie zugeordnet sind.
-- **Konfigurierbares Kanban-Board**: Lanes anlegen, umbenennen, sortieren (Drag & Drop) und löschen. Lanes lassen sich als „Erledigt“ markieren und mit WIP-Limit versehen.
-- **Backlog + Sprints (optional pro Projekt)**
-  - *Mit Sprints*: Sprints planen, per Drag & Drop befüllen, starten und abschließen (offene Tickets wandern ins Backlog oder in den nächsten Sprint). Das Board zeigt den aktiven Sprint.
-  - *Ohne Sprints*: Das Board zeigt alle Tickets, das Backlog ist die priorisierte Liste aller offenen Tickets. Ältere erledigte Tickets (> 14 Tage) blendet das Board aus.
-- **Drag & Drop** auf Board und Backlog, mit globaler Rangfolge (wie Jira-Rank).
-- **Ticket-Seitenpanel** per Klick: Titel, Beschreibung (Markdown), Status, Zuständig, Priorität, Sprint, übergeordnetes Ticket, **Subtickets**, **Anhänge** (Drag & Drop, Bildvorschau), **Kommentare** mit **@Erwähnungen** und **Verlauf**. Teilbare Links: `/i/WEB-42`.
-- **5 Prioritäten**: Kritisch, Hoch, Mittel, Niedrig, Sehr niedrig.
-- **Schätzungen** (Story Points oder Stunden, pro Projekt einstellbar) mit Summen pro Lane, Sprint und Backlog.
-- **Versionen** (Release-Ziele) pro Projekt; Tickets einer Version zuordnen, danach filtern, Versionen als veröffentlicht markieren.
-- **E-Mail-Benachrichtigungen (SMTP)** bei Zuweisung, Statuswechsel, Kommentar und @Erwähnung, an Beobachter (Ersteller, Zuständige, Kommentierende). Pro Benutzer abschaltbar.
-- **Live-Updates** (Server-Sent Events): Änderungen anderer erscheinen sofort.
-- **Suche** (`Strg/⌘ + K`) über alle sichtbaren Projekte, **Filter** auf Board und Backlog (Text, Zuständig, Priorität).
-- **API & MCP für KI-Agenten**: persönliche API-Tokens, REST-API und ein MCP-Server unter `/mcp`. Damit arbeiten Claude Code, Claude Desktop, Cursor & Co. direkt mit Tickets und Sprints, siehe [docs/API.md](docs/API.md).
-- **Deutsch / Englisch**, pro Benutzer wählbar. Helles und dunkles Theme folgt dem System.
+**Planen & arbeiten**
+- **Projekte** mit Ticket-Keys (`WEB-42`); jeder wählt sein Standardprojekt.
+- **Kanban-Board** mit frei konfigurierbaren Lanes, Erledigt-Lanes und WIP-Limits. Drag & Drop auf Board und Backlog.
+- **Backlog & Sprints**, pro Projekt optional. Sprint-Kopf mit Ziel, Restlaufzeit und Fortschritt in Tickets und Story Points.
+  Ohne Sprints ist das Backlog einfach die priorisierte Liste aller offenen Tickets.
+- **Tickets** im Seitenpanel: Status, Zuständig, Priorität, Schätzung (Story Points oder Stunden), Version, Sprint,
+  **Subtickets**, **Verknüpfungen** (blockiert / Duplikat / verwandt; blockierte Tickets mit Schloss-Symbol), **Anhänge**,
+  **Kommentare mit @Erwähnungen** und vollständiger **Verlauf**.
+- **Editor** mit Toolbar und Vorschau: Screenshots per Strg+V oder Drag & Drop einfügen, **klickbare Checklisten** (`- [ ]`), Markdown.
+- **Versionen** (Release-Ziele) mit Releasedatum und „veröffentlicht“-Status.
+- **Suche** (`⌘/Strg+K`), **Filter** nach Text, Person, Priorität und Version, **Tastenkürzel** (`C` neues Ticket, `/` Filter,
+  `G`→`B`/`L`/`S`, `?` Übersicht). Kürzel greifen nie, während man tippt.
 
-## Start mit Docker Compose
+**Zusammenarbeit**
+- **Benachrichtigungen** in der App (Glocke, live) und per E-Mail, bei Zuweisung, Statuswechsel, Kommentar und Erwähnung.
+- **Live-Updates**: Änderungen anderer erscheinen sofort, ohne Neuladen.
+- **Rollen pro Projekt**: Owner, Mitglied, Betrachter; dazu globale Admins.
+
+**Integration & Betrieb**
+- **GitLab-Integration** (pro Projekt): `WEB-12` in MR-Titel, Branch oder Commit verknüpft automatisch.
+  MR geöffnet → „Review“, gemergt → „Erledigt“ (Lanes wählbar). MRs und Commits erscheinen im Ticket.
+- **SSO / OIDC** mit beliebigem Anbieter: Keycloak, Authelia, Authentik, GitLab, Google, Entra …
+- **API & MCP für KI-Agenten**: persönliche API-Tokens, REST-API und ein MCP-Server unter `/mcp`.
+  Claude Code, Claude Desktop, Cursor & Co. arbeiten so direkt mit Tickets, Sprints und Versionen.
+- **Theming**: App-Name, Akzentfarbe (Kontrast automatisch geprüft) und Logo.
+- **Deutsch / Englisch**, helles und dunkles Theme, mobil bedienbar.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Ticket-Panel](docs/screenshots/issue-panel.png) **Ticket-Panel**: Felder, Subtickets, Verknüpfungen | ![Kommentare, Anhänge und GitLab](docs/screenshots/issue-comments.png) **Anhänge, GitLab-Commits, Kommentare mit Bild** |
+| ![Backlog mit Sprint](docs/screenshots/backlog.png) **Backlog** mit Sprint-Planung per Drag & Drop | ![Benachrichtigungen](docs/screenshots/notifications.png) **Benachrichtigungen**, live |
+| ![Dark Mode](docs/screenshots/board-dark.png) **Dark Mode** | ![Eigenes Theme](docs/screenshots/themed.png) **Theming**: eigener Name, Farbe und Logo |
+| ![Erscheinungsbild](docs/screenshots/admin-appearance.png) **Administration → Erscheinungsbild** | ![Anmeldung und SSO](docs/screenshots/admin-sso.png) **Administration → Anmeldung & SSO** |
+| ![Login](docs/screenshots/login.png) **Login** | <img src="docs/screenshots/mobile.png" alt="Mobil" width="260"> **Mobil** |
+
+---
+
+## Installation (Docker Compose)
 
 ```bash
-cp .env.example .env      # APP_URL und SMTP anpassen
+git clone ssh://git@git.marcel-aust.de:2222/marcel.aust/kanboard.git kanban && cd kanban
+cp .env.example .env          # optional: SETUP_TOKEN setzen (empfohlen bei öffentlich erreichbaren Instanzen)
 docker compose up -d --build
 ```
 
-Dann `http://localhost:8080` öffnen. Beim ersten Aufruf legst du den Administrator und optional das erste Projekt an. Ist die Instanz öffentlich erreichbar, setze vorher in `.env` ein `SETUP_TOKEN` (z. B. `openssl rand -hex 16`). Es wird auf der Einrichtungsseite abgefragt.
+Dann `http://localhost:8080` öffnen und die **Ersteinrichtung** durchlaufen: Administrator anlegen, optional das erste Projekt.
+Alles Weitere stellst du danach im Admin-Menü ein.
 
-Daten (SQLite-DB und Anhänge) liegen im Volume `kanban-data` unter `/data`.
+Statt lokal zu bauen, kannst du das fertige Image aus der GitLab-Registry nutzen: in `docker-compose.yml`
+`build: .` durch `image: <registry>/marcel.aust/kanboard:latest` ersetzen, dann `docker compose pull && docker compose up -d`.
 
-### Konfiguration (Umgebungsvariablen)
+Der Container läuft ohne Root, mit schreibgeschütztem Dateisystem und ohne Linux-Capabilities.
 
-| Variable | Standard | Bedeutung |
-|---|---|---|
-| `SETUP_TOKEN` | – | **Empfohlen.** Wenn gesetzt, muss bei der Ersteinrichtung dieser Wert eingegeben werden. So kann niemand eine frisch gestartete Instanz übernehmen. |
-| `APP_URL` | `http://localhost:8080` | Öffentliche URL, wird für Links in E-Mails verwendet |
-| `APP_NAME` | `Kanban` | Name in Oberfläche und E-Mails |
-| `MAX_UPLOAD_MB` | `25` | Maximale Größe pro Anhang |
-| `COOKIE_SECURE` | `auto` | `auto` = Secure-Cookie, wenn `APP_URL` mit https beginnt |
-| `TRUST_PROXY` | `false` | Hinter einem Reverse Proxy auf `true` setzen, damit die Login-Sperre die echte Client-IP sieht |
-| `SMTP_HOST` | – | Leer = keine E-Mails |
-| `SMTP_PORT` | `587` | |
-| `SMTP_SECURITY` | `starttls` | `starttls`, `tls` (z. B. Port 465) oder `none` |
-| `SMTP_USER` / `SMTP_PASSWORD` | – | Optional |
-| `SMTP_FROM` | `SMTP_USER` | z. B. `Kanban <kanban@example.com>` |
+## Konfiguration: fast alles im Admin-Menü
 
-Unter *Administration → E-Mail* siehst du die aktive SMTP-Konfiguration und kannst eine Test-Mail senden.
+Als Umgebungsvariable bleiben nur:
+
+| Variable | Zweck |
+|---|---|
+| `PORT` | Port auf dem Host (Compose-Mapping; im Container fest `8080`) |
+| `SETUP_TOKEN` | Optional, **empfohlen für öffentlich erreichbare Instanzen**: muss bei der Ersteinrichtung eingegeben werden, damit niemand eine frisch gestartete Instanz übernimmt |
+| `TZ` | Zeitzone (Standard `Europe/Berlin`) |
+
+Alles andere stellst du unter **Administration** ein; es gilt sofort, ohne Neustart:
+
+| Tab | Einstellungen |
+|---|---|
+| **Allgemein** | Öffentliche Adresse (wird bei der Einrichtung automatisch übernommen), maximale Upload-Größe |
+| **E-Mail** | SMTP-Server, Port, Verschlüsselung, Zugangsdaten, Absender, Test-E-Mail |
+| **Anmeldung & SSO** | OIDC-Anbieter, Client-ID/Secret, Button-Name, Kontoverknüpfung, Admin-Gruppe, Passwort-Login an/aus, „Verbindung prüfen“ |
+| **Sicherheit** | „Läuft hinter einem Reverse Proxy“ (für die Login-Sperre); Anzeige von Cookie- und HSTS-Status |
+| **Erscheinungsbild** | App-Name, Akzentfarbe, Logo |
+
+Passwörter und Secrets (SMTP, OIDC) liegen **verschlüsselt** in der Datenbank. Der Schlüssel ist die automatisch erzeugte Datei
+`secret.key` im Datenverzeichnis. Details, Vorrangregeln und die Migration von älteren Env-Konfigurationen: [docs/configuration.md](docs/configuration.md).
 
 ### Hinter einem Reverse Proxy
 
-Der Container spricht reines HTTP auf Port 8080. TLS übernimmt dein Proxy (Caddy, Traefik, nginx). Setze `TRUST_PROXY=true` und `APP_URL` auf die öffentliche https-Adresse. Für die Live-Updates darf der Proxy `/api/projects/*/events` nicht puffern. nginx: `proxy_buffering off;` (der Server sendet zusätzlich `X-Accel-Buffering: no`).
+Der Container spricht HTTP auf Port 8080; TLS übernimmt dein Proxy (Caddy, Traefik, nginx).
+Danach im Admin-Menü die **öffentliche Adresse** auf `https://…` setzen und unter **Sicherheit** „Reverse Proxy“ aktivieren.
+Für Live-Updates darf der Proxy Server-Sent Events nicht puffern (nginx: `proxy_buffering off;`).
 
 ### Backup
+
+Alles liegt im Volume `kanban-data`: Datenbank, Anhänge, Logo **und `secret.key`**. Ohne `secret.key` lassen sich gespeicherte Secrets
+nicht mehr entschlüsseln und müssen neu eingegeben werden.
 
 ```bash
 docker compose exec kanban sh -c 'cd /data && tar czf - .' > kanban-backup-$(date +%F).tgz
 ```
 
-SQLite läuft im WAL-Modus. Für ein garantiert konsistentes Backup den Container kurz stoppen oder `sqlite3 kanban.db ".backup backup.db"` verwenden.
+---
 
-## Sicherheit
+## KI-Agenten (MCP & API)
 
-- Ohne Anmeldung sind nur Login, Ersteinrichtung (nur solange es keinen Benutzer gibt, optional mit `SETUP_TOKEN`), `/healthz` und die statischen Frontend-Dateien erreichbar. Alles andere antwortet mit 401.
-- Rechte werden bei jedem Zugriff pro Projekt geprüft (Owner/Mitglied/Betrachter). Tickets fremder Projekte sind nicht sichtbar, auch nicht über IDs.
-- Passwörter werden mit bcrypt gehasht. Sessions laufen über ein HttpOnly-Cookie mit SameSite=Lax und sind bei https `Secure`. Gegen CSRF ist ein `X-Requested-With`-Header Pflicht.
-- Login-Sperre pro IP und pro Account.
-- API-Tokens werden nur als Hash gespeichert und sind widerrufbar. Ein Admin-Passwort-Reset widerruft alle Tokens des Benutzers.
-- Security-Header: Content-Security-Policy, HSTS (bei https), `X-Frame-Options`, `nosniff`. Anhänge werden in einer Sandbox ausgeliefert, nur Bilder und PDFs inline.
-- Container: läuft als Benutzer ohne Root-Rechte, schreibgeschütztes Dateisystem, keine Linux-Capabilities (siehe `docker-compose.yml`).
-- Die Testsuite enthält eigene Security-Tests (Zugriff ohne Login, fremde Projekte, Rollen, CSRF, Tokens, Path Traversal).
-
-## KI-Agenten (MCP)
-
-Token unter *Profil → API-Tokens & KI-Agenten* erstellen, dann z. B. in Claude Code:
+1. Im **Profil → API-Tokens & KI-Agenten** einen Token erstellen; er wird nur einmal angezeigt.
+2. Den Agenten verbinden, z. B. Claude Code:
 
 ```bash
 claude mcp add --transport http kanban https://kanban.example.com/mcp --header "Authorization: Bearer kb_…"
 ```
 
-Alle Tools, Konfigurationen für andere Clients und die REST-Endpunkte stehen in [docs/API.md](docs/API.md).
+Der Agent arbeitet mit den Rechten seines Benutzers. Er kann:
+- Projekte, Tickets und Verknüpfungen lesen und suchen
+- Tickets anlegen, ändern, umsortieren und kommentieren
+- Sprints und Versionen verwalten
+
+Für Agenten empfiehlt sich ein eigener Benutzer, z. B. `claude-bot`, damit man im Verlauf sieht, was der Agent geändert hat.
+Alle Tools, JSON-Konfiguration für andere Clients und die REST-Endpunkte: [docs/API.md](docs/API.md).
+
+## Sicherheit
+
+- Ohne Anmeldung erreichbar sind nur Login, Ersteinrichtung (nur solange es keinen Benutzer gibt), SSO-Callback, GitLab-Webhooks (mit Secret),
+  `/healthz` und die statischen Frontend-Dateien. Alles andere antwortet mit 401.
+- Rechte werden bei jedem Zugriff pro Projekt geprüft; fremde Projekte sind auch über IDs nicht erreichbar.
+- Passwörter werden mit bcrypt gehasht; Sessions laufen über HttpOnly-Cookies (SameSite=Lax, Secure bei https); CSRF-Schutz per Header.
+- Login-Sperre pro IP und pro Account, gleiche Antwortzeit für bekannte und unbekannte Konten.
+- API-Tokens und Webhook-Secrets werden nur gehasht gespeichert; SMTP- und OIDC-Secrets verschlüsselt (AES-256-GCM).
+- Content-Security-Policy, HSTS (bei https), `nosniff`, `X-Frame-Options`; Anhänge werden in einer Sandbox ausgeliefert.
+- Die Testsuite enthält eine eigene Security-Suite. Sie prüft unter anderem, dass jede Route klassifiziert ist und ohne Login, aus fremden Projekten
+  und als Betrachter nichts erreichbar ist.
 
 ## CI/CD (GitLab)
 
@@ -95,10 +144,8 @@ Alle Tools, Konfigurationen für andere Clients und die REST-Endpunkte stehen in
 | Git-Tag (z. B. `v1.2.0`) | `:<commit-sha>`, `:v1.2.0` |
 | Merge Request | wird gebaut, aber nicht gepusht |
 
-Der Image-Build nutzt den Docker-Daemon des Runners: entweder den in die Jobs gemounteten Socket (`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in der `config.toml`) oder ein vom Runner gesetztes `DOCKER_HOST`.
-
-Fertiges Image statt lokalem Build verwenden: in `docker-compose.yml` `build: .` durch
-`image: <registry>/marcel.aust/kanboard:latest` ersetzen, dann `docker compose pull && docker compose up -d`.
+Der Image-Build nutzt den Docker-Daemon des Runners: entweder den in die Jobs gemounteten Socket
+(`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in der `config.toml`) oder ein vom Runner gesetztes `DOCKER_HOST`.
 
 ## Entwicklung
 
@@ -106,30 +153,27 @@ Voraussetzungen: Go ≥ 1.27, Node ≥ 22.
 
 ```bash
 make dev-backend    # API auf :8080, Daten in ./data
-make dev-frontend   # Vite auf :5173, proxied /api → :8080
+make dev-frontend   # Vite auf :5173, leitet /api und /mcp an :8080 weiter
+make test           # Go-Tests (inkl. Security-Suite, -race) + Vitest
+make build          # Frontend bauen, einbetten, bin/kanban erzeugen
 ```
 
-`make build` erzeugt ein einzelnes Binary `bin/kanban` mit eingebettetem Frontend.
+**Stack:**
+- Backend: Go mit dem Router der Standardbibliothek; SQLite über `modernc.org/sqlite`, ohne CGO.
+- Frontend: React, TypeScript und Vite mit TanStack Query.
+- Das gebaute Frontend wird ins Go-Binary eingebettet.
 
-### Struktur
+Architektur, Konventionen und Stolperfallen für Mitwirkende (und KI-Agenten) stehen in [CLAUDE.md](CLAUDE.md).
 
-```
-backend/
-  main.go        Konfiguration, Serverstart
-  db.go          Schema & Migrationen (PRAGMA user_version)
-  http.go        Router, Middleware, SPA-Auslieferung
-  auth.go        Sessions, Login, Setup, Benutzer
-  projects.go    Projekte, Lanes, Mitglieder
-  sprints.go     Sprints
-  versions.go    Versionen (Release-Ziele)
-  issues.go      Tickets, Ranking/Drag & Drop, Suche
-  comments.go    Kommentare, @Mentions, Anhänge
-  sse.go         Live-Updates
-  mail.go        SMTP-Versand & Benachrichtigungen
-  tokens.go      Persönliche API-Tokens (Bearer)
-  mcp.go         MCP-Server (/mcp) für KI-Agenten
-frontend/src/
-  pages/         Board, Backlog, Einstellungen, Admin, Profil, Login, Setup
-  components/    Layout, Ticket-Panel, Karten, Filter, UI-Bausteine
-  i18n.tsx       Übersetzungen DE/EN
-```
+### Weitere Dokumentation
+
+| Thema | Datei |
+|---|---|
+| Konfiguration & Admin-Menü | [docs/configuration.md](docs/configuration.md) |
+| REST-API & MCP-Tools | [docs/API.md](docs/API.md) |
+| SSO / OIDC (Keycloak, Authelia, Authentik, GitLab …) | [docs/oidc.md](docs/oidc.md) |
+| GitLab-Integration | [docs/gitlab.md](docs/gitlab.md) |
+| Benachrichtigungen | [docs/notifications.md](docs/notifications.md) |
+| Ticket-Verknüpfungen | [docs/links.md](docs/links.md) |
+| Editor (Bilder, Checklisten) | [docs/editor.md](docs/editor.md) |
+| Theming | [docs/theming.md](docs/theming.md) |

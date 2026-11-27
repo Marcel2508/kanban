@@ -4,25 +4,52 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { del, get, patch, post, put, type Project, type Role, type User } from '../api'
 import { useMeData } from '../hooks'
 import { errorText, useT } from '../i18n'
+import { Select } from '../components/Picker'
 import { Avatar, Empty, ErrorNote, Field, IconPlus, ListSkeleton, Modal, toast } from '../components/ui'
 import { suggestKey } from './Setup'
+import { ssoFlags } from '../features/oidc/api'
+import AppearanceSettings from '../features/theme/AppearanceSettings'
+import { EmailSettingsView, GeneralSettingsView, SecuritySettingsView, SsoSettingsView } from '../features/settings/AdminSettings'
+import { PageTabs, SettingsSection, useTabParam, type TabDef } from '../components/Settings'
+import '../features/oidc/oidc.css'
+
+/**
+ * Admin area. Tabs are registered here; each tab renders its own sections built from
+ * components/Settings.tsx (SettingsSection, SettingsRow, SaveBar, SecretInput, …).
+ * The active tab lives in ?tab=… so it can be linked.
+ */
+type AdminTab = 'users' | 'projects' | 'general' | 'email' | 'sso' | 'security' | 'appearance'
+
+const TAB_VIEWS: Record<AdminTab, () => React.JSX.Element> = {
+  users: Users,
+  projects: Projects,
+  general: GeneralSettingsView,
+  email: EmailSettingsView,
+  sso: SsoSettingsView,
+  security: SecuritySettingsView,
+  appearance: AppearanceSettings,
+}
 
 export default function Admin() {
   const t = useT()
   const me = useMeData()
-  const [tab, setTab] = useState<'users' | 'projects' | 'email'>('users')
+  const tabs: TabDef<AdminTab>[] = [
+    { id: 'users', label: t('admin.users') },
+    { id: 'projects', label: t('admin.projects') },
+    { id: 'general', label: t('cfg.tab.general') },
+    { id: 'email', label: t('cfg.tab.email') },
+    { id: 'sso', label: t('cfg.tab.sso') },
+    { id: 'security', label: t('cfg.tab.security') },
+    { id: 'appearance', label: t('admin.appearance') },
+  ]
+  const [tab, setTab] = useTabParam(tabs)
   if (!me.user.is_admin) return <div className="page"><Empty>{t('err.forbidden')}</Empty></div>
+  const View = TAB_VIEWS[tab]
   return (
     <div className="page page-narrow">
-      <header className="page-head"><div><h1>{t('nav.admin')}</h1></div></header>
-      <div className="tabs tabs-page">
-        <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>{t('admin.users')}</button>
-        <button className={tab === 'projects' ? 'on' : ''} onClick={() => setTab('projects')}>{t('admin.projects')}</button>
-        <button className={tab === 'email' ? 'on' : ''} onClick={() => setTab('email')}>{t('admin.email')}</button>
-      </div>
-      {tab === 'users' && <Users />}
-      {tab === 'projects' && <Projects />}
-      {tab === 'email' && <Email />}
+      <header className="page-head"><div className="page-head-main"><h1>{t('nav.admin')}</h1></div></header>
+      <PageTabs tabs={tabs} current={tab} onChange={setTab} />
+      <View />
     </div>
   )
 }
@@ -33,11 +60,11 @@ function Users() {
   const [editing, setEditing] = useState<User | 'new' | null>(null)
   if (!users.data) return <ListSkeleton />
   return (
-    <section className="card-section">
-      <div className="section-head">
-        <h2>{t('admin.users')}</h2>
-        <button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}><IconPlus /> {t('admin.newUser')}</button>
-      </div>
+    <SettingsSection
+      title={t('admin.users')}
+      description={t('admin.usersDesc')}
+      actions={<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}><IconPlus /> {t('admin.newUser')}</button>}
+    >
       <table className="table table-click">
         <tbody>
           {users.data.map((u) => (
@@ -46,14 +73,15 @@ function Users() {
               <td className="muted">{u.email}</td>
               <td>
                 {u.is_admin && <span className="badge badge-active">{t('user.admin')}</span>}{' '}
-                {!u.is_active && <span className="badge">{t('user.inactive')}</span>}
+                {!u.is_active && <span className="badge">{t('user.inactive')}</span>}{' '}
+                {ssoFlags(u).sso && <span className="badge badge-sso" title={t('sso.badgeTitle')}>{t('sso.badge')}</span>}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {editing && <UserModal user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
-    </section>
+    </SettingsSection>
   )
 }
 
@@ -132,12 +160,10 @@ function UserModal({ user, onClose }: { user: User | null; onClose: () => void }
           <Field label={t('user.username')}><input className="input" value={f.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{2,32}" /></Field>
           <Field label={t('user.email')}><input className="input" type="email" value={f.email} onChange={set('email')} required /></Field>
           <Field label={t('user.lang')}>
-            <select className="input" value={f.lang} onChange={(e) => setF({ ...f, lang: e.target.value as 'de' | 'en' })}>
-              <option value="de">Deutsch</option>
-              <option value="en">English</option>
-            </select>
+            <Select ariaLabel={t('user.lang')} value={f.lang} onChange={(v) => setF({ ...f, lang: v as 'de' | 'en' })} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} />
           </Field>
         </div>
+        {user && ssoFlags(user).sso && <p className="muted small">{t('sso.userHint')}</p>}
         <Field label={user ? t('user.newPassword') : t('user.password')} hint={user ? t('admin.passwordKeep') : t('user.passwordHint')}>
           <input className="input" type="password" autoComplete="new-password" minLength={8} value={f.password} onChange={set('password')} required={!user} />
         </Field>
@@ -154,10 +180,13 @@ function UserModal({ user, onClose }: { user: User | null; onClose: () => void }
               <tr key={p.id}>
                 <td><span className="issue-key">{p.key}</span> {p.name}</td>
                 <td style={{ width: 200 }}>
-                  <select className="input input-sm" value={roleFor(p)} onChange={(e) => setRole(p, e.target.value as Role | '')}>
-                    <option value="">{t('admin.noAccess')}</option>
-                    {ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
-                  </select>
+                  <Select
+                    size="sm"
+                    ariaLabel={t('settings.role')}
+                    value={roleFor(p)}
+                    onChange={(v) => setRole(p, v as Role | '')}
+                    options={[{ value: '', label: t('admin.noAccess') }, ...ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))]}
+                  />
                 </td>
               </tr>
             ))}
@@ -180,25 +209,25 @@ function Projects() {
   const [creating, setCreating] = useState(false)
   if (!projects.data) return <ListSkeleton />
   return (
-    <section className="card-section">
-      <div className="section-head">
-        <h2>{t('admin.projects')}</h2>
-        <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><IconPlus /> {t('admin.newProject')}</button>
-      </div>
+    <SettingsSection
+      title={t('admin.projects')}
+      description={t('admin.projectsDesc')}
+      actions={<button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><IconPlus /> {t('admin.newProject')}</button>}
+    >
       <table className="table">
         <tbody>
           {projects.data.map((p) => (
             <tr key={p.id}>
               <td style={{ width: 44 }}><span className="project-badge">{p.key.slice(0, 2)}</span></td>
               <td><Link to={`/p/${p.key}/board`} className="strong" style={{ color: 'var(--text)' }}>{p.name}</Link> <span className="issue-key">{p.key}</span><div className="muted small">{p.description}</div></td>
-              <td>{p.use_sprints && <span className="badge">{t('issue.sprint')}s</span>}</td>
+              <td>{p.use_sprints && <span className="badge">{t('admin.usesSprints')}</span>}</td>
               <td style={{ width: 160, textAlign: 'right' }}><Link className="btn btn-sm btn-ghost" to={`/p/${p.key}/settings`}>{t('nav.settings')}</Link></td>
             </tr>
           ))}
         </tbody>
       </table>
       {creating && <NewProjectModal onClose={() => setCreating(false)} />}
-    </section>
+    </SettingsSection>
   )
 }
 
@@ -244,52 +273,5 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
         </div>
       </form>
     </Modal>
-  )
-}
-
-function Email() {
-  const t = useT()
-  const me = useMeData()
-  const status = useQuery({
-    queryKey: ['smtp'],
-    queryFn: () => get<{ configured: boolean; host: string; port: number; from: string; security: string; user: string; app_url: string }>('/admin/smtp'),
-  })
-  const [to, setTo] = useState(me.user.email)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  if (!status.data) return <ListSkeleton />
-  const s = status.data
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await post('/admin/test-email', { to })
-      toast(t('admin.testEmailSent'))
-    } catch (err) {
-      setError(errorText(t, err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="card-section">
-      <h2>SMTP</h2>
-      <div className={`note ${s.configured ? 'note-ok' : ''}`}>{s.configured ? t('admin.smtpConfigured') : t('admin.smtpNotConfigured')}</div>
-      <dl className="kv">
-        <dt>Host</dt><dd className="mono">{s.host || '—'}:{s.port}</dd>
-        <dt>Security</dt><dd className="mono">{s.security}</dd>
-        <dt>User</dt><dd className="mono">{s.user || '—'}</dd>
-        <dt>From</dt><dd className="mono">{s.from || '—'}</dd>
-        <dt>{t('admin.appUrl')}</dt><dd className="mono">{s.app_url}</dd>
-      </dl>
-      {s.configured && (
-        <form className="inline-form" onSubmit={send}>
-          <input className="input input-sm" type="email" value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('admin.recipient')} />
-          <button className="btn btn-sm" disabled={busy}>{t('admin.testEmail')}</button>
-        </form>
-      )}
-      <ErrorNote error={error} />
-    </section>
   )
 }

@@ -36,10 +36,29 @@ var publicRoutes = []string{
 	"POST /api/setup", // only while no user exists
 	"POST /api/auth/login",
 	"POST /api/auth/logout",
+	"GET /api/theme",
+	"GET /api/theme/logo",
+	"POST /api/webhooks/gitlab/{key}", // authenticated by per-project X-Gitlab-Token secret
+	"GET /api/auth/oidc/config",
+	"GET /api/auth/oidc/start",
+	"GET /api/auth/oidc/callback",
 }
 
 // protectedRoutes require a valid session cookie or API token.
 var protectedRoutes = []string{
+	"PUT /api/admin/theme",
+	"POST /api/admin/theme/logo",
+	"DELETE /api/admin/theme/logo",
+	"GET /api/projects/{key}/links",
+	"POST /api/issues/{key}/links",
+	"DELETE /api/links/{id}",
+	"GET /api/notifications",
+	"POST /api/notifications/read",
+	"GET /api/me/events",
+	"GET /api/projects/{key}/gitlab",
+	"PUT /api/projects/{key}/gitlab",
+	"POST /api/projects/{key}/gitlab/secret",
+	"GET /api/issues/{key}/refs",
 	"GET /api/me",
 	"PATCH /api/me",
 	"POST /api/me/password",
@@ -49,6 +68,15 @@ var protectedRoutes = []string{
 	"GET /api/users/{id}/projects",
 	"GET /api/admin/smtp",
 	"POST /api/admin/test-email",
+	"GET /api/admin/settings/general",
+	"PUT /api/admin/settings/general",
+	"GET /api/admin/settings/email",
+	"PUT /api/admin/settings/email",
+	"GET /api/admin/settings/sso",
+	"PUT /api/admin/settings/sso",
+	"POST /api/admin/settings/sso/test",
+	"GET /api/admin/settings/security",
+	"PUT /api/admin/settings/security",
 	"GET /api/projects",
 	"POST /api/projects",
 	"GET /api/projects/{key}",
@@ -109,6 +137,15 @@ var adminOnlyRoutes = []string{
 	"GET /api/users/{id}/projects",
 	"GET /api/admin/smtp",
 	"POST /api/admin/test-email",
+	"GET /api/admin/settings/general",
+	"PUT /api/admin/settings/general",
+	"GET /api/admin/settings/email",
+	"PUT /api/admin/settings/email",
+	"GET /api/admin/settings/sso",
+	"PUT /api/admin/settings/sso",
+	"POST /api/admin/settings/sso/test",
+	"GET /api/admin/settings/security",
+	"PUT /api/admin/settings/security",
 	"POST /api/projects",
 	"DELETE /api/projects/{key}",
 }
@@ -618,6 +655,8 @@ func TestSecMCPCrossProjectAndInjection(t *testing.T) {
 		{"complete_sprint", map[string]any{"project_key": "WEB"}},
 		{"create_version", map[string]any{"project_key": "WEB", "name": "9.9"}},
 		{"update_version", map[string]any{"project_key": "WEB", "version": "1.0", "released": true}},
+		{"link_issues", map[string]any{"issue_key": k, "type": "relates", "other_key": s.issue2.Key}},
+		{"unlink_issues", map[string]any{"issue_key": k, "other_key": s.issue2.Key}},
 		// path injection into the internal API dispatch
 		{"get_issue", map[string]any{"issue_key": "../me"}},
 		{"get_issue", map[string]any{"issue_key": k + "/../../me"}},
@@ -798,6 +837,15 @@ func TestSecCSRFOnEveryMutation(t *testing.T) {
 		p := s.path(pattern)
 		var st int
 		var body []byte
+		if strings.HasPrefix(pattern, "/api/webhooks/") {
+			// Webhooks are CSRF-exempt by design: they ignore cookies and authenticate
+			// only with their per-project shared secret, so a session must never suffice.
+			st, body = adm.do(method, p, map[string]any{})
+			if st != 401 {
+				t.Errorf("cookie-only %s %s must be rejected: %d %s", method, p, st, body)
+			}
+			continue
+		}
 		if strings.HasSuffix(pattern, "/attachments") {
 			st, body = adm.upload(p, map[string][]byte{"x.txt": []byte("x")})
 		} else {

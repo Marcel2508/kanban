@@ -9,22 +9,25 @@ import (
 )
 
 type Event struct {
-	Type     string `json:"type"` // issue | issue_deleted | project | project_deleted
+	Type     string `json:"type"` // issue | issue_deleted | project | project_deleted | notification
 	IssueKey string `json:"issue_key,omitempty"`
 	ActorID  int64  `json:"actor_id"`
 }
 
 type Hub struct {
-	mu     sync.Mutex
-	subs   map[int64]map[chan Event]struct{}
-	conns  map[int64]int // open event streams per user
-	closed bool
+	mu       sync.Mutex
+	subs     map[int64]map[chan Event]struct{} // project id → project streams
+	userSubs map[int64]map[chan Event]struct{} // user id → personal streams (notifications)
+	conns    map[int64]int                     // open event streams per user
+	closed   bool
 }
 
 // maxStreamsPerUser bounds open SSE connections per user (many tabs are fine, thousands are not).
 const maxStreamsPerUser = 30
 
-func newHub() *Hub { return &Hub{subs: map[int64]map[chan Event]struct{}{}, conns: map[int64]int{}} }
+func newHub() *Hub {
+	return &Hub{subs: map[int64]map[chan Event]struct{}{}, userSubs: map[int64]map[chan Event]struct{}{}, conns: map[int64]int{}}
+}
 
 // acquire reserves a stream slot for a user; false when the per-user limit is reached.
 func (h *Hub) acquire(uid int64) bool {
@@ -94,6 +97,55 @@ func (h *Hub) closeAll() {
 			close(ch)
 		}
 		delete(h.subs, pid)
+	}
+	for uid, set := range h.userSubs {
+		for ch := range set {
+			close(ch)
+		}
+		delete(h.userSubs, uid)
+	}
+}
+
+// subscribeUser opens a personal stream for a user (e.g. notification events).
+func (h *Hub) subscribeUser(uid int64) chan Event {
+	ch := make(chan Event, 16)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		close(ch)
+		return ch
+	}
+	if h.userSubs == nil {
+		h.userSubs = map[int64]map[chan Event]struct{}{}
+	}
+	if h.userSubs[uid] == nil {
+		h.userSubs[uid] = map[chan Event]struct{}{}
+	}
+	h.userSubs[uid][ch] = struct{}{}
+	return ch
+}
+
+func (h *Hub) unsubscribeUser(uid int64, ch chan Event) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.userSubs[uid][ch]; ok {
+		delete(h.userSubs[uid], ch)
+		close(ch)
+		if len(h.userSubs[uid]) == 0 {
+			delete(h.userSubs, uid)
+		}
+	}
+}
+
+// publishUser sends an event to all open personal streams of one user.
+func (h *Hub) publishUser(uid int64, e Event) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.userSubs[uid] {
+		select {
+		case ch <- e:
+		default: // slow client: it refetches on the next event or focus
+		}
 	}
 }
 

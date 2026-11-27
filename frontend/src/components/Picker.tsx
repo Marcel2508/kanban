@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
+import { IconChevronDown } from './ui'
 
 export interface PickerOption {
   value: string
@@ -182,5 +183,37 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
         document.body,
       )}
     </>
+  )
+}
+
+/** Form-style dropdown (replacement for a native <select>) built on Picker. */
+export function Select({ value, options, onChange, ariaLabel, disabled, size, searchable, width, className = '', placeholder }: {
+  value: string
+  options: PickerOption[]
+  onChange: (value: string) => void
+  ariaLabel: string
+  disabled?: boolean
+  size?: 'sm'
+  searchable?: boolean
+  width?: number
+  className?: string
+  placeholder?: string
+}) {
+  const cur = options.find((o) => o.value === value)
+  return (
+    <Picker
+      className={`as-input ${size === 'sm' ? 'as-input-sm' : ''} ${className}`}
+      ariaLabel={ariaLabel}
+      disabled={disabled}
+      searchable={searchable ?? options.length > 8}
+      width={width}
+      value={value}
+      onChange={onChange}
+      options={options}
+    >
+      {cur?.icon}
+      <span className={`label ${cur ? '' : 'muted'}`}>{cur?.label ?? placeholder ?? ''}</span>
+      <span className="caret"><IconChevronDown /></span>
+    </Picker>
   )
 }

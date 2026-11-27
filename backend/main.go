@@ -16,13 +16,14 @@ import (
 )
 
 type Config struct {
-	Port         string
-	DataDir      string
-	AppURL       string
-	AppName      string
-	MaxUploadMB  int64
-	CookieSecure bool
-	TrustProxy   bool // trust X-Forwarded-For / X-Real-IP (only behind a reverse proxy)
+	Port             string
+	DataDir          string
+	AppURL           string
+	AppName          string
+	MaxUploadMB      int64
+	CookieSecure     bool
+	CookieSecureMode string // COOKIE_SECURE: auto (default) | true | false
+	TrustProxy       bool   // trust X-Forwarded-For / X-Real-IP (only behind a reverse proxy)
 
 	SMTPHost     string
 	SMTPPort     int
@@ -32,6 +33,40 @@ type Config struct {
 	SMTPSecurity string // starttls | tls | none
 
 	SetupToken string // optional: required to claim a fresh instance via the setup page
+
+	// OIDC / federated login (any OpenID Connect provider via issuer discovery).
+	OIDCIssuer            string
+	OIDCClientID          string
+	OIDCClientSecret      string // optional for public clients (PKCE is always used)
+	OIDCDisplayName       string
+	OIDCScopes            []string
+	OIDCDisableAutoCreate bool     // OIDC_AUTO_CREATE=false: only existing/linked users may log in
+	OIDCDisableEmailLink  bool     // OIDC_LINK_BY_EMAIL=false: never link local accounts by email
+	OIDCTrustEmail        bool     // OIDC_TRUST_EMAIL=true: treat email as verified when the IdP omits email_verified
+	OIDCAllowedDomains    []string // lower-case email domains; empty = all
+	OIDCAdminGroup        string
+	OIDCGroupsClaim       string
+	DisablePasswordLogin  bool // PASSWORD_LOGIN=false (only effective while OIDC is configured)
+}
+
+func envBool(key string, def bool) bool {
+	switch strings.ToLower(env(key, "")) {
+	case "true", "1", "yes", "on":
+		return true
+	case "false", "0", "no", "off":
+		return false
+	}
+	return def
+}
+
+func envList(key, def string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(env(key, def), func(r rune) bool { return r == ',' || r == ' ' }) {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func env(key, def string) string {
@@ -45,7 +80,7 @@ func loadConfig() Config {
 	c := Config{
 		Port:         env("PORT", "8080"),
 		DataDir:      env("DATA_DIR", "./data"),
-		AppURL:       strings.TrimRight(env("APP_URL", "http://localhost:8080"), "/"),
+		AppURL:       strings.TrimRight(env("APP_URL", ""), "/"), // optional legacy fallback; admin setting preferred
 		AppName:      env("APP_NAME", "Kanban"),
 		SMTPHost:     env("SMTP_HOST", ""),
 		SMTPUser:     env("SMTP_USER", ""),
@@ -55,9 +90,10 @@ func loadConfig() Config {
 		SetupToken:   env("SETUP_TOKEN", ""),
 	}
 	c.SMTPPort, _ = strconv.Atoi(env("SMTP_PORT", "587"))
-	c.MaxUploadMB, _ = strconv.ParseInt(env("MAX_UPLOAD_MB", "25"), 10, 64)
-	if c.MaxUploadMB <= 0 {
-		c.MaxUploadMB = 25
+	// 0 = not set via env (the admin setting or the built-in default applies, see config.go).
+	c.MaxUploadMB, _ = strconv.ParseInt(env("MAX_UPLOAD_MB", "0"), 10, 64)
+	if c.MaxUploadMB < 0 {
+		c.MaxUploadMB = 0
 	}
 	switch strings.ToLower(env("TRUST_PROXY", "false")) {
 	case "true", "1", "yes":
@@ -65,15 +101,29 @@ func loadConfig() Config {
 	}
 	switch strings.ToLower(env("COOKIE_SECURE", "auto")) {
 	case "true", "1", "yes":
-		c.CookieSecure = true
+		c.CookieSecure, c.CookieSecureMode = true, "true"
 	case "false", "0", "no":
-		c.CookieSecure = false
+		c.CookieSecure, c.CookieSecureMode = false, "false"
 	default:
-		c.CookieSecure = strings.HasPrefix(c.AppURL, "https://")
+		c.CookieSecure, c.CookieSecureMode = strings.HasPrefix(c.AppURL, "https://"), "auto"
 	}
 	if c.SMTPFrom == "" {
 		c.SMTPFrom = c.SMTPUser
 	}
+	c.OIDCIssuer = strings.TrimRight(env("OIDC_ISSUER", ""), "/")
+	c.OIDCClientID = env("OIDC_CLIENT_ID", "")
+	c.OIDCClientSecret = env("OIDC_CLIENT_SECRET", "")
+	c.OIDCDisplayName = env("OIDC_DISPLAY_NAME", "SSO")
+	c.OIDCScopes = envList("OIDC_SCOPES", "openid email profile")
+	c.OIDCDisableAutoCreate = !envBool("OIDC_AUTO_CREATE", true)
+	c.OIDCDisableEmailLink = !envBool("OIDC_LINK_BY_EMAIL", true)
+	c.OIDCTrustEmail = envBool("OIDC_TRUST_EMAIL", false)
+	for _, d := range envList("OIDC_ALLOWED_DOMAINS", "") {
+		c.OIDCAllowedDomains = append(c.OIDCAllowedDomains, strings.ToLower(strings.TrimPrefix(d, "@")))
+	}
+	c.OIDCAdminGroup = env("OIDC_ADMIN_GROUP", "")
+	c.OIDCGroupsClaim = env("OIDC_GROUPS_CLAIM", "groups")
+	c.DisablePasswordLogin = !envBool("PASSWORD_LOGIN", true)
 	return c
 }
 
@@ -90,7 +140,6 @@ type App struct {
 
 func main() {
 	cfg := loadConfig()
-	trustProxyHeaders = cfg.TrustProxy
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "attachments"), 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}
@@ -100,16 +149,13 @@ func main() {
 	}
 	defer db.Close()
 
-	app := &App{
-		cfg:    cfg,
-		db:     db,
-		hub:    newHub(),
-		mailer: newMailer(cfg),
-		limit:  newLoginLimiter(),
+	app := newApp(cfg, db)
+	if _, err := app.secretKey(); err != nil { // create DATA_DIR/secret.key on first start
+		log.Fatalf("secret key: %v", err)
 	}
 	if needed, err := app.setupNeeded(); err == nil && needed {
 		if cfg.SetupToken == "" {
-			log.Printf("WARNING: no users yet - the first visitor of %s can create the admin account. Set SETUP_TOKEN to protect the setup page.", cfg.AppURL)
+			log.Printf("WARNING: no users yet - the first visitor can create the admin account. Set SETUP_TOKEN to protect the setup page.")
 		} else {
 			log.Printf("setup pending: the setup page requires SETUP_TOKEN")
 		}
@@ -127,7 +173,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("%s listening on :%s (app url %s, smtp configured: %v)", cfg.AppName, cfg.Port, cfg.AppURL, app.mailer.configured())
+		log.Printf("%s listening on :%s (app url %s, smtp configured: %v)", app.appName(), cfg.Port, app.appURL(), app.mailer.configured())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server: %v", err)
 		}
@@ -144,11 +190,21 @@ func main() {
 	app.mailer.stop()
 }
 
+// newApp wires an App; runtime settings (admin menu) are read through its accessors.
+func newApp(cfg Config, db *DB) *App {
+	a := &App{cfg: cfg, db: db, hub: newHub(), mailer: newMailer(cfg), limit: newLoginLimiter()}
+	a.mailer.conf = a.smtpSettings
+	return a
+}
+
 func (a *App) cleanupLoop() {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
 		_, _ = a.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, nowStr())
+		if err := pruneNotifications(a.db); err != nil {
+			log.Printf("prune notifications: %v", err)
+		}
 		<-t.C
 	}
 }

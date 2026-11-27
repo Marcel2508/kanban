@@ -1,3 +1,5 @@
+import { BlockedBadge } from '../features/links/BlockedBadge'
+import { useBlockedMap } from '../features/links/hooks'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
@@ -5,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { del, patch, post, type Estimation, type Issue, type Lane, type Member, type ProjectData, type Sprint, type Version } from '../api'
 import { byRank, neighbours, useIssues, useMeData, useMoveIssue, useProject, useProjectEvents } from '../hooks'
 import { errorText, useT } from '../i18n'
+import { Select } from '../components/Picker'
 import { applyFilter, CreateIssueModal, FilterBar, QuickAdd, sanitizeFilter, useFilter } from '../components/IssueBits'
 import { EstimateChip, VersionChip } from '../components/Fields'
 import { Avatar, Empty, ErrorNote, Field, formatEstimate, IconChevron, IconPlus, laneTone, sumEstimates, ListSkeleton, memberName, Modal, PriorityIcon, StatusDot, toast } from '../components/ui'
@@ -37,6 +40,7 @@ function Backlog() {
   useProjectEvents(projectKey, useCallback(() => navigate('/'), [navigate]))
 
   const data = project.data
+  const blocked = useBlockedMap(projectKey, issues.data, data?.lanes)
   const canEditEarly = !!data && data.project.role !== 'viewer'
   useEffect(() => {
     if (!data) return
@@ -141,6 +145,7 @@ function Backlog() {
             const list = sections.get(id) ?? []
             return (
               <BacklogSection
+                blocked={blocked}
                 key={id}
                 id={id}
                 active={s.state === 'active'}
@@ -172,6 +177,7 @@ function Backlog() {
             )
           })}
           <BacklogSection
+            blocked={blocked}
             id="backlog"
             collapsed={collapsed.has('backlog')}
             onToggle={() => toggle('backlog')}
@@ -226,6 +232,7 @@ function BacklogSection(props: {
   versions: Version[]
   estimation: Estimation
   showSum?: boolean
+  blocked?: Map<number, string[]>
   onOpen: (i: Issue) => void
   canEdit: boolean
   emptyText: string
@@ -258,6 +265,7 @@ function BacklogSection(props: {
                       <PriorityIcon p={issue.priority} />
                       <span className="issue-key">{issue.key}</span>
                       <span className="bl-title">{issue.title}</span>
+                      <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />
                       <VersionChip version={props.versions.find((v) => v.id === issue.version_id)} />
                       <EstimateChip value={issue.estimate} mode={props.estimation} />
                       <span className="chip" style={{ background: 'none', padding: 0 }}><SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} /></span>
@@ -356,10 +364,12 @@ function CompleteSprintModal({ sprint, data, issues, onClose }: { sprint: Sprint
         <p>{t('backlog.completeInfo', { done: doneCount, open: inSprint.length - doneCount })}</p>
         {inSprint.length - doneCount > 0 && (
           <Field label={t('backlog.moveOpenTo')}>
-            <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="">{t('backlog.title')}</option>
-              {planned.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <Select
+              ariaLabel={t('backlog.moveOpenTo')}
+              value={target}
+              onChange={setTarget}
+              options={[{ value: '', label: t('backlog.title') }, ...planned.map((s) => ({ value: String(s.id), label: s.name }))]}
+            />
           </Field>
         )}
         <ErrorNote error={error} />

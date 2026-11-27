@@ -1,3 +1,5 @@
+import NotificationBell from '../features/notifications/NotificationBell'
+import { useNotificationStream } from '../features/notifications/api'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,6 +8,8 @@ import { useMeData } from '../hooks'
 import { useT } from '../i18n'
 import IssuePanel from './IssuePanel'
 import { DialogHost } from './Dialog'
+import { Brand } from '../features/theme/Brand'
+import { useTheme } from '../features/theme/api'
 import { Picker } from './Picker'
 import { Avatar, IconBoard, IconChevronDown, IconGear, IconKeyboard, IconList, IconLogout, IconMenu, IconSearch, IconShield, IconUser, isMac, isTypingEvent, Modal, PriorityIcon } from './ui'
 
@@ -21,6 +25,8 @@ export default function Layout() {
   const [helpOpen, setHelpOpen] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const gPressed = useRef(0)
+  const theme = useTheme()
+  useNotificationStream(theme.data?.app_name ?? me.app_name)
 
   const routeKey = match?.params.key?.toUpperCase()
   useEffect(() => {
@@ -91,17 +97,17 @@ export default function Layout() {
       <header className="mobile-bar">
         <button className="icon-btn" aria-label={t('nav.menu')} onClick={() => setNavOpen(true)}><IconMenu /></button>
         <div className="brand">
-          {current ? <span className="project-badge project-badge-sm">{current.key.slice(0, 2)}</span> : <img src="/favicon.svg" alt="" width={20} height={20} />}
-          <span>{current?.name ?? me.app_name}</span>
+          {current ? <><span className="project-badge project-badge-sm">{current.key.slice(0, 2)}</span><span>{current.name}</span></> : <Brand size={22} />}
         </div>
+        <NotificationBell variant="mobile" />
         <button className="icon-btn" aria-label={t('app.search')} onClick={() => setSearchOpen(true)}><IconSearch /></button>
       </header>
       {navOpen && <div className="drawer-backdrop" onClick={() => setNavOpen(false)} />}
 
       <aside className={`sidebar ${navOpen ? 'open' : ''}`}>
         <div className="brand">
-          <img src="/favicon.svg" alt="" width={22} height={22} />
-          <span>{me.app_name}</span>
+          <Brand size={24} />
+          <NotificationBell variant="sidebar" />
         </div>
 
         <button className="search-trigger" onClick={() => setSearchOpen(true)}>

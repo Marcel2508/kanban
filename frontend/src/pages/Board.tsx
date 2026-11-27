@@ -1,3 +1,4 @@
+import { useBlockedMap } from '../features/links/hooks'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
@@ -67,6 +68,7 @@ function Board() {
   useProjectEvents(projectKey, useCallback(() => navigate('/'), [navigate]))
 
   const data = project.data
+  const blocked = useBlockedMap(projectKey, issues.data, data?.lanes)
   const canEdit = !!data && data.project.role !== 'viewer'
   useEffect(() => {
     const h = () => { if (canEdit) setCreating(true) }
@@ -209,7 +211,7 @@ function Board() {
                                   aria-label={`${issue.key} ${issue.title}`}
                                   onKeyDown={(e) => { if (e.key === 'Enter') open(issue) }}
                                 >
-                                  <IssueCard issue={issue} members={data.members} versions={data.versions} estimation={estimation} onOpen={() => open(issue)} dragging={s.isDragging} />
+                                  <IssueCard issue={issue} members={data.members} versions={data.versions} estimation={estimation} onOpen={() => open(issue)} dragging={s.isDragging} blockedBy={blocked.get(issue.id)} />
                                 </div>
                               )}
                             </Draggable>

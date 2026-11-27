@@ -1,6 +1,13 @@
+import { linksI18n } from './features/links/i18n'
+import { notificationsI18n } from './features/notifications/i18n'
+import { gitlabI18n } from './features/gitlab/i18n'
+import { oidcI18n } from './features/oidc/i18n'
+import { editorI18n } from './features/editor/i18n'
+import { themeI18n } from './features/theme/i18n'
+import { settingsI18n } from './features/settings/i18n'
 import { createContext, useContext, type ReactNode } from 'react'
 
-const de = {
+const baseDe = {
   // general
   'app.loading': 'Lädt …',
   'app.save': 'Speichern',
@@ -215,6 +222,7 @@ const de = {
   'prio.lowest': 'Sehr niedrig',
 
   // activity
+  'act.automation': 'GitLab',
   'act.created': 'hat das Ticket erstellt',
   'act.commented': 'hat kommentiert',
   'act.attached': 'hat {v} angehängt',
@@ -281,6 +289,7 @@ const de = {
   'settings.general': 'Allgemein',
   'settings.lanes': 'Lanes',
   'settings.members': 'Mitglieder',
+  'settings.integrations': 'Integrationen',
   'settings.projectName': 'Projektname',
   'settings.projectKey': 'Schlüssel',
   'settings.projectKeyHint': '2–10 Großbuchstaben/Ziffern, z. B. WEB. Wird für Ticket-Nummern wie WEB-42 verwendet.',
@@ -314,6 +323,17 @@ const de = {
   'admin.users': 'Benutzer',
   'admin.projects': 'Projekte',
   'admin.email': 'E-Mail',
+  'admin.usersDesc': 'Konten anlegen, Projektzugriff vergeben und Administratoren festlegen.',
+  'admin.projectsDesc': 'Alle Projekte der Instanz. Mitglieder und Lanes verwaltest du in den Projekteinstellungen.',
+  'admin.usesSprints': 'Sprints',
+  'admin.smtpTitle': 'E-Mail-Versand (SMTP)',
+  'admin.smtpDesc': 'Benachrichtigungen bei Zuweisung, Statuswechsel, Kommentar und @Erwähnung.',
+  'admin.smtpServer': 'Server',
+  'admin.smtpSecurity': 'Verschlüsselung',
+  'admin.smtpUser': 'Benutzer',
+  'admin.smtpFrom': 'Absender',
+  'admin.testEmailHint': 'Prüft die Verbindung mit einer kurzen Test-Nachricht.',
+  'admin.send': 'Senden',
   'admin.newUser': 'Neuer Benutzer',
   'admin.editUser': 'Benutzer bearbeiten',
   'admin.newProject': 'Neues Projekt',
@@ -321,7 +341,7 @@ const de = {
   'admin.noAccess': 'Kein Zugriff',
   'admin.passwordKeep': 'Leer lassen, um es nicht zu ändern',
   'admin.smtpConfigured': 'SMTP ist konfiguriert.',
-  'admin.smtpNotConfigured': 'SMTP ist nicht konfiguriert. Setze SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM und SMTP_SECURITY in der docker-compose.yml.',
+  'admin.smtpNotConfigured': 'SMTP ist nicht konfiguriert (Administration → E-Mail).',
   'admin.testEmail': 'Test-E-Mail senden',
   'admin.testEmailSent': 'Test-E-Mail wurde versendet.',
   'admin.recipient': 'Empfänger',
@@ -351,10 +371,7 @@ const de = {
   'err.generic': 'Etwas ist schiefgelaufen: {m}',
 }
 
-type Dict = typeof de
-export type TKey = keyof Dict
-
-const en: Dict = {
+const baseEn: Record<keyof typeof baseDe, string> = {
   'app.loading': 'Loading …',
   'app.save': 'Save',
   'app.cancel': 'Cancel',
@@ -560,6 +577,7 @@ const en: Dict = {
   'prio.low': 'Low',
   'prio.lowest': 'Lowest',
 
+  'act.automation': 'GitLab',
   'act.created': 'created the issue',
   'act.commented': 'commented',
   'act.attached': 'attached {v}',
@@ -622,6 +640,7 @@ const en: Dict = {
   'settings.general': 'General',
   'settings.lanes': 'Lanes',
   'settings.members': 'Members',
+  'settings.integrations': 'Integrations',
   'settings.projectName': 'Project name',
   'settings.projectKey': 'Key',
   'settings.projectKeyHint': '2–10 uppercase letters/digits, e.g. WEB. Used for issue keys like WEB-42.',
@@ -654,6 +673,17 @@ const en: Dict = {
   'admin.users': 'Users',
   'admin.projects': 'Projects',
   'admin.email': 'Email',
+  'admin.usersDesc': 'Create accounts, grant project access and choose administrators.',
+  'admin.projectsDesc': 'All projects of this instance. Members and lanes are managed in each project\'s settings.',
+  'admin.usesSprints': 'Sprints',
+  'admin.smtpTitle': 'Email delivery (SMTP)',
+  'admin.smtpDesc': 'Notifications on assignment, status changes, comments and @mentions.',
+  'admin.smtpServer': 'Server',
+  'admin.smtpSecurity': 'Encryption',
+  'admin.smtpUser': 'User',
+  'admin.smtpFrom': 'Sender',
+  'admin.testEmailHint': 'Checks the connection with a short test message.',
+  'admin.send': 'Send',
   'admin.newUser': 'New user',
   'admin.editUser': 'Edit user',
   'admin.newProject': 'New project',
@@ -661,7 +691,7 @@ const en: Dict = {
   'admin.noAccess': 'No access',
   'admin.passwordKeep': 'Leave empty to keep it',
   'admin.smtpConfigured': 'SMTP is configured.',
-  'admin.smtpNotConfigured': 'SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM and SMTP_SECURITY in docker-compose.yml.',
+  'admin.smtpNotConfigured': 'SMTP is not configured (Administration → Email).',
   'admin.testEmail': 'Send test email',
   'admin.testEmailSent': 'Test email sent.',
   'admin.recipient': 'Recipient',
@@ -689,6 +719,12 @@ const en: Dict = {
   'err.smtp_not_configured': 'SMTP is not configured.',
   'err.generic': 'Something went wrong: {m}',
 }
+
+// Feature translations live next to each feature (src/features/*/i18n.ts).
+const de = { ...baseDe, ...linksI18n.de, ...notificationsI18n.de, ...gitlabI18n.de, ...oidcI18n.de, ...editorI18n.de, ...themeI18n.de, ...settingsI18n.de }
+type Dict = typeof de
+export type TKey = keyof Dict
+const en: Dict = { ...baseEn, ...linksI18n.en, ...notificationsI18n.en, ...gitlabI18n.en, ...oidcI18n.en, ...editorI18n.en, ...themeI18n.en, ...settingsI18n.en }
 
 const dicts = { de, en }
 export type Lang = keyof typeof dicts
