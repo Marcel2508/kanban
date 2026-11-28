@@ -1,6 +1,6 @@
-// Issue filters shared by board and backlog (text, assignee, priority, version).
+// Issue filters shared by board and backlog (text, assignee, priority, version, status, more).
 
-import type { Issue, Member, Priority, Version } from '../api'
+import type { Issue, Lane, Member, Priority, Version } from '../api'
 
 export interface Filter {
   text: string
@@ -9,9 +9,16 @@ export interface Filter {
   priority: 'all' | Priority
   /** 'all' | 'none' | '<version id>' (optional for filters stored before versions existed) */
   version?: string
+  /**
+   * Backlog only: 'open' (default: the backlog hides done issues, sprints show all of theirs) |
+   * 'all' (done issues too) | 'done' | '<lane id>'.
+   */
+  status?: string
+  /** 'all' | 'blocked' | 'unestimated' */
+  more?: 'all' | 'blocked' | 'unestimated'
 }
 
-export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all' }
+export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', status: 'open', more: 'all' }
 
 const isId = (v: string | undefined): v is string => !!v && /^\d+$/.test(v)
 
@@ -25,21 +32,32 @@ export function parseFilter(raw: string | null): Filter {
   }
 }
 
-/** Drops assignee/version filter values that no longer exist in the project. */
-export function sanitizeFilter(f: Filter, members: Member[], versions: Version[]): Filter {
+/** Drops assignee/version/lane filter values that no longer exist in the project. */
+export function sanitizeFilter(f: Filter, members: Member[], versions: Version[], lanes: Lane[] = []): Filter {
   let out = f
   if (isId(f.assignee) && !members.some((m) => String(m.user_id) === f.assignee)) out = { ...out, assignee: 'all' }
   if (isId(f.version) && !versions.some((v) => String(v.id) === f.version)) out = { ...out, version: 'all' }
+  if (isId(f.status) && lanes.length > 0 && !lanes.some((l) => String(l.id) === f.status)) out = { ...out, status: 'open' }
   return out
 }
 
 export function isFiltered(f: Filter) {
-  return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all'
+  return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all' ||
+    (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all'
 }
 
-export function applyFilter(issues: Issue[], f: Filter, meId: number): Issue[] {
+/** Project context some filters need: done lanes (status) and blocked issues (more: blocked). */
+export interface FilterContext {
+  doneLanes?: Set<number>
+  /** issue id → keys of the issues blocking it */
+  blocked?: Map<number, string[]>
+}
+
+export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: FilterContext = {}): Issue[] {
   const q = f.text.trim().toLowerCase()
   const version = f.version ?? 'all'
+  const status = f.status ?? 'open'
+  const more = f.more ?? 'all'
   return issues.filter((i) => {
     if (q && !i.title.toLowerCase().includes(q) && !i.key.toLowerCase().includes(q)) return false
     if (f.assignee === 'me' && i.assignee_id !== meId) return false
@@ -48,6 +66,10 @@ export function applyFilter(issues: Issue[], f: Filter, meId: number): Issue[] {
     if (f.priority !== 'all' && i.priority !== f.priority) return false
     if (version === 'none' && i.version_id !== null) return false
     if (isId(version) && i.version_id !== Number(version)) return false
+    if (status === 'done' && !ctx.doneLanes?.has(i.lane_id)) return false
+    if (isId(status) && i.lane_id !== Number(status)) return false
+    if (more === 'blocked' && !ctx.blocked?.has(i.id)) return false
+    if (more === 'unestimated' && i.estimate !== null) return false
     return true
   })
 }

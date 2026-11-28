@@ -34,6 +34,27 @@ describe('applyFilter', () => {
     expect(run({ version: '3' })).toEqual([1])
     expect(run({ version: 'none' })).toEqual([2, 3])
   })
+  it('filters by status: done lanes or one lane; open/all leave it to the backlog sections', () => {
+    const list = [issue({ id: 1, lane_id: 1 }), issue({ id: 2, lane_id: 2 }), issue({ id: 3, lane_id: 9 })]
+    const ctx = { doneLanes: new Set([9]) }
+    const st = (status: string) => applyFilter(list, { ...emptyFilter, status }, me, ctx).map((i) => i.id)
+    expect(st('open')).toEqual([1, 2, 3])
+    expect(st('all')).toEqual([1, 2, 3])
+    expect(st('done')).toEqual([3])
+    expect(st('2')).toEqual([2])
+    expect(isFiltered({ ...emptyFilter, status: 'all' })).toBe(true)
+  })
+  it('filters blocked and unestimated issues', () => {
+    const list = [issue({ id: 1, estimate: 3 }), issue({ id: 2, estimate: null }), issue({ id: 3, estimate: 5 })]
+    const ctx = { blocked: new Map([[3, ['WEB-9']]]) }
+    expect(applyFilter(list, { ...emptyFilter, more: 'blocked' }, me, ctx).map((i) => i.id)).toEqual([3])
+    expect(applyFilter(list, { ...emptyFilter, more: 'unestimated' }, me, ctx).map((i) => i.id)).toEqual([2])
+    expect(isFiltered({ ...emptyFilter, more: 'blocked' })).toBe(true)
+  })
+  it('reads filters stored before status/more existed as unfiltered', () => {
+    const old = parseFilter(JSON.stringify({ text: '', assignee: 'all', priority: 'all', version: 'all' }))
+    expect(isFiltered(old)).toBe(false)
+  })
 })
 
 describe('parseFilter', () => {

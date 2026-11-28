@@ -444,6 +444,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .bl-list { min-height: 48px; padding: 2px 0; }
 .bl-row { display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 44px; background: var(--bg-elev); cursor: pointer; transition: background .1s; }
 .bl-row + .bl-row { box-shadow: inset 0 1px 0 var(--border); }
+/* done issues (status filter "all" / "done") stay readable but recede */
+.bl-row.is-done .bl-title { color: var(--muted); }
+.bl-row.is-done .issue-key { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .bl-row:hover { background: var(--bg-hover); }
 .bl-row:focus-visible { outline: none; background: var(--accent-soft); }
 .bl-row.dragging { box-shadow: var(--shadow-lg); border-radius: var(--r); }
@@ -959,4 +962,36 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
 /* Keyboard shortcuts don't exist on touch-only devices. */
 @media (hover: none) and (pointer: coarse) {
   .side-nav .nav-shortcuts { display: none; }
+}
+
+
+/* ---- Large and ultra-wide screens (≥ 1800px). Nothing here applies at 1440 or on phones. ---- */
+/* The issue panel is a size container: its properties become a side rail once it is wide enough. */
+.panel { container: panel / inline-size; }
+
+@media (min-width: 1800px) and (min-height: 600px) {
+  /* Board: lanes share the full width; the cap grows with the screen so 2–3 lanes don't become
+     huge cards, and many lanes still shrink to 272px and scroll sideways. */
+  .column { flex: 1 1 0; min-width: 272px; max-width: clamp(420px, 22vw, 880px); }
+  /* Issue panel: wider on big screens. */
+  .app { --panel-w: clamp(720px, 36vw, 1000px); }
+  .panel { width: var(--panel-w); }
+  /* Settings, administration, profile: a centred reading column with readable hint lines. */
+  .page-narrow { max-width: 1040px; margin-inline: auto; }
+  .page-narrow .field-hint, .page-narrow .section-desc { max-width: 80ch; }
+  /* Backlog: one wider column (sprints above the backlog), header and filters aligned with it. */
+  .page-backlog > .page-head, .page-backlog > .filter-bar, .page-backlog > .hint-line, .page-backlog > .backlog { max-width: 1400px; }
+
+  @container panel (min-width: 900px) {
+    .panel-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 32px; align-items: start; }
+    .panel-main { grid-area: 1 / 1; min-width: 0; }
+    .panel-side { grid-area: 1 / 2; position: sticky; top: 0; }
+    .panel-side .props { grid-template-columns: 1fr; margin-top: 0; }
+    .panel-main .md { max-width: 80ch; }
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 600px) {
+  /* The board makes room for the panel instead of being covered by it. */
+  .app.has-panel > .main { margin-right: var(--panel-w); }
 }

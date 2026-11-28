@@ -57,8 +57,14 @@ function Backlog() {
   const openSprints = useMemo(() => (data?.sprints ?? []).filter((s) => s.state !== 'closed'), [data?.sprints])
   // Subtasks are shown under their parent (count/progress), not as backlog rows.
   const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null), [issues.data])
-  const visible = useMemo(() => applyFilter(topLevel, filter, me.user.id), [topLevel, filter, me.user.id])
-  const sections = useMemo(() => buildSections(visible, openSprints, doneLanes, useSprints), [visible, openSprints, doneLanes, useSprints])
+  const visible = useMemo(() => applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked }), [topLevel, filter, me.user.id, doneLanes, blocked])
+  // Status "open" (default) hides done issues in the backlog; any other status filter shows them.
+  const includeDone = (filter.status ?? 'open') !== 'open'
+  const sections = useMemo(() => buildSections(visible, openSprints, doneLanes, useSprints, includeDone), [visible, openSprints, doneLanes, useSprints, includeDone])
+  // "x of y" counts what the sections show, with and without the other filters.
+  const countRows = (m: Map<string, Issue[]>) => [...m.values()].reduce((n, l) => n + l.length, 0)
+  const shown = countRows(sections)
+  const total = useMemo(() => countRows(buildSections(topLevel, openSprints, doneLanes, useSprints, includeDone)), [topLevel, openSprints, doneLanes, useSprints, includeDone])
 
   if (project.isError) return <div className="page"><Empty>{errorText(t, project.error)}</Empty></div>
   if (!data || !issues.data) return <ListSkeleton />
@@ -98,10 +104,10 @@ function Backlog() {
     setCollapsed(n)
   }
 
-  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, estimation: data.project.estimation, onOpen: open, canEdit }
+  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone }
 
   return (
-    <div className="page">
+    <div className="page page-backlog">
       <header className="page-head">
         <div>
           <div className="crumb">{data.project.name}</div>
@@ -116,7 +122,7 @@ function Backlog() {
 
       {!useSprints && <p className="muted small hint-line">{t('backlog.noSprintsHint')}</p>}
 
-      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} shown={visible.length} total={topLevel.length} />
+      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} lanes={data.lanes} shown={shown} total={total} />
 
       <DragDropContext onDragEnd={onDragEnd}>
         <div className="backlog">

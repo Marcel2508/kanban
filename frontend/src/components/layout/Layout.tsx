@@ -61,7 +61,7 @@ export default function Layout() {
   }
 
   return (
-    <div className="app">
+    <div className={`app ${openIssue ? 'has-panel' : ''}`}>
       <header className="mobile-bar">
         <button className="icon-btn" aria-label={t('nav.menu')} onClick={() => setNavOpen(true)}><IconMenu /></button>
         <div className="brand">

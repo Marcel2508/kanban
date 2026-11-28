@@ -258,6 +258,14 @@ export const de = {
   'filter.unassigned': 'Nicht zugewiesen',
   'filter.reset': 'Zurücksetzen',
   'filter.count': '{n} von {t}',
+  'filter.status': 'Status',
+  'filter.statusOpen': 'Offen',
+  'filter.statusOpenHint': 'ohne erledigte',
+  'filter.statusAll': 'Alle inkl. erledigte',
+  'filter.statusDone': 'Nur erledigte',
+  'filter.more': 'Weitere',
+  'filter.blocked': 'Blockiert',
+  'filter.unestimated': 'Ohne Schätzung',
 
   // backlog
   'backlog.title': 'Backlog',

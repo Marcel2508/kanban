@@ -56,7 +56,7 @@ function Board() {
     if (!activeSprint) return []
     return all.filter((i) => i.sprint_id === activeSprint.id)
   }, [issues.data, useSprints, activeSprint])
-  const visible = useMemo(() => applyFilter(scoped, filter, me.user.id), [scoped, filter, me.user.id])
+  const visible = useMemo(() => applyFilter(scoped, filter, me.user.id, { blocked }), [scoped, filter, me.user.id, blocked])
   const columns = useBoardColumns(data?.lanes, visible, scoped, !useSprints, expandedDone)
 
   if (project.isError) return <div className="page"><Empty>{errorText(t, project.error)}</Empty></div>

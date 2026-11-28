@@ -5,7 +5,7 @@ import type { ProjectData } from '../../api'
 /**
  * Per-page filter persisted in sessionStorage under `storageKey` (reloads when the key —
  * i.e. the project — changes). Values that no longer exist in `project` (removed members,
- * deleted versions) are dropped automatically.
+ * deleted versions or lanes) are dropped automatically.
  */
 export function useIssueFilter(storageKey: string, project: ProjectData | undefined): [Filter, (f: Filter) => void] {
   const [state, setState] = useState(() => ({ key: storageKey, f: parseFilter(sessionStorage.getItem(storageKey)) }))
@@ -22,7 +22,7 @@ export function useIssueFilter(storageKey: string, project: ProjectData | undefi
 
   useEffect(() => {
     if (!project) return
-    const clean = sanitizeFilter(f, project.members, project.versions)
+    const clean = sanitizeFilter(f, project.members, project.versions, project.lanes)
     if (clean !== f) set(clean)
   }, [project, f])
 

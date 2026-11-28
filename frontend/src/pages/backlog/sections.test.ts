@@ -30,4 +30,13 @@ describe('backlog sections', () => {
     expect([...m.keys()]).toEqual([BACKLOG])
     expect(m.get(BACKLOG)?.map((i) => i.id)).toEqual([2, 1, 3, 4])
   })
+  it('includes done issues after the open ones (newest first) when asked to', () => {
+    const doneOld = issue({ id: 6, lane_id: 9, updated_at: '2026-01-01T00:00:00Z' })
+    const doneNew = issue({ id: 7, lane_id: 9, updated_at: '2026-06-01T00:00:00Z' })
+    const m = buildSections([...all, doneOld, doneNew], [s1], doneLanes, true, true)
+    // open ones by rank, then done ones most recently changed first (ties: newer id first)
+    expect(m.get(BACKLOG)?.map((i) => i.id)).toEqual([3, 4, 7, 6, 5])
+    // sprint sections are unchanged
+    expect(m.get('sprint-1')?.map((i) => i.id)).toEqual([2, 1])
+  })
 })

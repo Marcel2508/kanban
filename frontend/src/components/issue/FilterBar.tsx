@@ -1,22 +1,28 @@
-import type { Member, Version } from '../../api'
+import type { Lane, Member, Version } from '../../api'
 import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
 import { emptyFilter, isFiltered, type Filter } from '../../lib/filters'
 import { memberName } from '../../lib/format'
 import { Picker } from '../Picker'
-import { Avatar, IconChevronDown, IconSearch, IconTag, PriorityIcon } from '../ui'
+import { Avatar, IconChevronDown, IconFilter, IconSearch, IconTag, PriorityIcon, StatusDot } from '../ui'
 import { sortVersions } from './IssueFields'
-import { priorityOptions } from './options'
+import { priorityOptions, statusOptions } from './options'
+import { laneTone } from '../../lib/lanes'
 
 /** How many member avatars are offered as one-click assignee filters. */
 const MAX_AVATARS = 7
 
-/** Text search, avatar quick filters and assignee/priority/version pickers above board and backlog. */
-export function FilterBar({ filter, onChange, members, versions = [], shown, total }: {
+/**
+ * Text search, avatar quick filters and assignee/priority/version/"more" pickers above board and
+ * backlog. With `lanes` (backlog) there is also a status filter, which can show done issues.
+ */
+export function FilterBar({ filter, onChange, members, versions = [], lanes, shown, total }: {
   filter: Filter
   onChange: (f: Filter) => void
   members: Member[]
   versions?: Version[]
+  /** shows the status filter (backlog; on the board the lanes are the status) */
+  lanes?: Lane[]
   shown: number
   total: number
 }) {
@@ -32,6 +38,15 @@ export function FilterBar({ filter, onChange, members, versions = [], shown, tot
     version === 'all' ? `${t('filter.version')}: ${t('filter.all')}`
       : version === 'none' ? t('version.none')
         : versions.find((v) => String(v.id) === version)?.name ?? t('filter.version')
+  const status = filter.status ?? 'open'
+  const statusLane = lanes?.find((l) => String(l.id) === status)
+  const statusLabel =
+    status === 'open' ? `${t('filter.status')}: ${t('filter.statusOpen')}`
+      : status === 'all' ? t('filter.statusAll')
+        : status === 'done' ? t('filter.statusDone')
+          : statusLane?.name ?? t('filter.status')
+  const more = filter.more ?? 'all'
+  const moreLabel = more === 'blocked' ? t('filter.blocked') : more === 'unestimated' ? t('filter.unestimated') : t('filter.more')
   const active = members.filter((m) => m.is_active)
   const toggleAssignee = (id: number) => onChange({ ...filter, assignee: filter.assignee === String(id) ? 'all' : String(id) })
 
@@ -112,6 +127,39 @@ export function FilterBar({ filter, onChange, members, versions = [], shown, tot
             <span className="caret"><IconChevronDown /></span>
           </Picker>
         )}
+        {lanes && (
+          <Picker
+            className={`pill ${status !== 'open' ? 'active' : ''}`}
+            ariaLabel={t('filter.status')}
+            value={status}
+            onChange={(v) => onChange({ ...filter, status: v })}
+            options={[
+              { value: 'open', label: t('filter.statusOpen'), hint: t('filter.statusOpenHint') },
+              { value: 'all', label: t('filter.statusAll') },
+              { value: 'done', label: t('filter.statusDone') },
+              ...statusOptions(lanes),
+            ]}
+          >
+            {statusLane && <StatusDot tone={laneTone(statusLane, lanes!)} />}
+            <span className="label">{statusLabel}</span>
+            <span className="caret"><IconChevronDown /></span>
+          </Picker>
+        )}
+        <Picker
+          className={`pill ${more !== 'all' ? 'active' : ''}`}
+          ariaLabel={t('filter.more')}
+          value={more}
+          onChange={(v) => onChange({ ...filter, more: v as Filter['more'] })}
+          options={[
+            { value: 'all', label: t('filter.all') },
+            { value: 'blocked', label: t('filter.blocked') },
+            { value: 'unestimated', label: t('filter.unestimated') },
+          ]}
+        >
+          <IconFilter />
+          <span className="label">{moreLabel}</span>
+          <span className="caret"><IconChevronDown /></span>
+        </Picker>
         {isFiltered(filter) && (
           <>
             <span className="filter-count">{t('filter.count', { n: shown, t: total })}</span>

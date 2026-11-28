@@ -79,7 +79,13 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
       <div className="panel-scroll">
         <TitleEditor value={issue.title} canEdit={canEdit} onSave={(title) => actions.update({ title })} />
         <QuickProperties issue={issue} data={data} canEdit={canEdit} update={actions.update} />
+        {/* On very wide panels (container query in styles.css) the properties become a side rail
+            next to the content; otherwise these wrappers are plain blocks and change nothing. */}
+        <div className="panel-body">
+        <div className="panel-side">
         <PropertyList issue={issue} data={data} canEdit={canEdit} update={actions.update} />
+        </div>
+        <div className="panel-main">
 
         <h3 className="panel-h">{t('issue.description')}</h3>
         <DescriptionEditor value={issue.description} canEdit={canEdit} issueKey={issue.key} members={data.members} onSave={(description) => actions.update({ description })} />
@@ -98,6 +104,8 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
         {tab === 'comments'
           ? <Comments issue={issue} members={data.members} canEdit={canEdit} onChange={refresh} />
           : <ActivityList activities={issue.activities} />}
+        </div>
+        </div>
       </div>
     </div>
   )

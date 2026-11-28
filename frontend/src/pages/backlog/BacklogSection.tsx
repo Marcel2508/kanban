@@ -24,6 +24,8 @@ interface Props {
   /** show the estimate sum in the header */
   showSum?: boolean
   blocked?: Map<number, string[]>
+  /** mute done rows (only while the status filter shows done issues) */
+  muteDone?: boolean
   onOpen: (i: Issue) => void
   canEdit: boolean
   emptyText: string
@@ -57,7 +59,7 @@ export function BacklogSection(props: Props) {
                       {...p.draggableProps}
                       {...p.dragHandleProps}
                       style={p.draggableProps.style}
-                      className={`bl-row ${s.isDragging ? 'dragging' : ''}`}
+                      className={`bl-row ${s.isDragging ? 'dragging' : ''} ${props.muteDone && props.lanes.find((l) => l.id === issue.lane_id)?.is_done ? 'is-done' : ''}`}
                       onClick={() => props.onOpen(issue)}
                       onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
                     >
