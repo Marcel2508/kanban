@@ -59,10 +59,11 @@ type apiWorkPackage struct {
 }
 
 type apiStatus struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Position int    `json:"position"`
-	IsClosed bool   `json:"isClosed"`
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Position  int    `json:"position"`
+	IsClosed  bool   `json:"isClosed"`
+	IsDefault bool   `json:"isDefault"` // status of newly created work packages
 }
 
 type apiPriority struct {

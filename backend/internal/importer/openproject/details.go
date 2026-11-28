@@ -140,8 +140,12 @@ func (c *apiClient) fetchUsers(ctx context.Context, users map[int64]*importer.Us
 	return logins, noEmail
 }
 
-// boardStatuses returns the statuses used by the work packages, in OpenProject's position order.
-// Statuses missing from the global list (no permission) take their name from the link title.
+// boardStatuses returns the statuses used by the work packages, in board order (left → right):
+// the initial status first (OpenProject's default status or a typical "new/open/to do" name),
+// closed statuses last, OpenProject's position order in between. Position alone is not a
+// workflow order: it follows creation, so a status added later (e.g. "Offen") would end up
+// right of "Erledigt". Statuses missing from the global list (no permission) take their name
+// from the link title.
 func boardStatuses(wps []apiWorkPackage, known map[int64]apiStatus) []importer.Status {
 	used := map[int64]bool{}
 	for _, wp := range wps {
@@ -164,6 +168,9 @@ func boardStatuses(wps []apiWorkPackage, known map[int64]apiStatus) []importer.S
 		list = append(list, st)
 	}
 	sort.Slice(list, func(i, j int) bool {
+		if ri, rj := statusStage(list[i]), statusStage(list[j]); ri != rj {
+			return ri < rj
+		}
 		if list[i].Position != list[j].Position {
 			return list[i].Position < list[j].Position
 		}
@@ -174,4 +181,22 @@ func boardStatuses(wps []apiWorkPackage, known map[int64]apiStatus) []importer.S
 		out[i] = importer.Status{ExternalID: idStr(st.ID), Name: st.Name, IsDone: st.IsClosed, Position: i}
 	}
 	return out
+}
+
+// initialStatusNames are status names (lower case) that mean "not started yet".
+var initialStatusNames = map[string]bool{
+	"new": true, "neu": true, "offen": true, "open": true, "to do": true, "todo": true,
+	"backlog": true, "nicht begonnen": true, "not started": true,
+}
+
+// statusStage groups a status for the board order: 0 = not started, 1 = in progress, 2 = closed.
+func statusStage(st apiStatus) int {
+	switch {
+	case st.IsClosed:
+		return 2
+	case st.IsDefault || initialStatusNames[strings.ToLower(strings.TrimSpace(st.Name))]:
+		return 0
+	default:
+		return 1
+	}
 }

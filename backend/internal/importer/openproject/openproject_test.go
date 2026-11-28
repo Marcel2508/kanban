@@ -483,3 +483,52 @@ func TestCleanMarkdownNeverEmitsActiveContent(t *testing.T) {
 		}
 	}
 }
+
+// The board order must follow the workflow, not OpenProject's position (creation order):
+// a status created later, like a custom "Offen", must not end up right of "Erledigt".
+func TestBoardStatusOrder(t *testing.T) {
+	wp := func(id int64) apiWorkPackage {
+		var w apiWorkPackage
+		w.Links.Status = halLink{Href: fmt.Sprintf("/api/v3/statuses/%d", id)}
+		return w
+	}
+	cases := []struct {
+		name  string
+		known map[int64]apiStatus
+		want  string
+	}{
+		{"custom statuses created after the defaults", map[int64]apiStatus{
+			20: {ID: 20, Name: "In Progress", Position: 3},
+			21: {ID: 21, Name: "In Review", Position: 4},
+			22: {ID: 22, Name: "Erledigt", Position: 5, IsClosed: true},
+			23: {ID: 23, Name: "Offen", Position: 6},
+		}, "Offen,In Progress,In Review,Erledigt"},
+		{"default status first, whatever its name", map[int64]apiStatus{
+			1: {ID: 1, Name: "Eingang", Position: 9, IsDefault: true},
+			2: {ID: 2, Name: "Doing", Position: 1},
+			3: {ID: 3, Name: "Closed", Position: 0, IsClosed: true},
+		}, "Eingang,Doing,Closed"},
+		{"position order within a stage", map[int64]apiStatus{
+			1: {ID: 1, Name: "Rejected", Position: 13, IsClosed: true},
+			2: {ID: 2, Name: "Closed", Position: 12, IsClosed: true},
+			3: {ID: 3, Name: "Testing", Position: 8},
+			4: {ID: 4, Name: "In progress", Position: 7},
+		}, "In progress,Testing,Closed,Rejected"},
+	}
+	for _, c := range cases {
+		var wps []apiWorkPackage
+		for id := range c.known {
+			wps = append(wps, wp(id))
+		}
+		var names []string
+		for i, s := range boardStatuses(wps, c.known) {
+			if s.Position != i {
+				t.Fatalf("%s: position %d at index %d", c.name, s.Position, i)
+			}
+			names = append(names, s.Name)
+		}
+		if got := strings.Join(names, ","); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+		}
+	}
+}
