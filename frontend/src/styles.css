@@ -54,44 +54,43 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1014;
-    --bg-elev: #17181d;
-    --bg-sunken: #131418;
-    --bg-hover: #1f2127;
-    --bg-active: #272a31;
-    --sidebar: #121317;
-    --column: #141519;
-    --border: #25272e;
-    --border-strong: #343741;
-    --text: #e9eaee;
-    --text-2: #b6bac4;
-    --muted: #868c99;
-    --faint: #5c616c;
+/* Dark theme: <html data-theme="dark"> (system preference or the user's choice, see features/theme/mode.ts) */
+:root[data-theme="dark"] {
+  --bg: #0f1014;
+  --bg-elev: #17181d;
+  --bg-sunken: #131418;
+  --bg-hover: #1f2127;
+  --bg-active: #272a31;
+  --sidebar: #121317;
+  --column: #141519;
+  --border: #25272e;
+  --border-strong: #343741;
+  --text: #e9eaee;
+  --text-2: #b6bac4;
+  --muted: #868c99;
+  --faint: #5c616c;
 
-    --accent: #7b78f2;
-    --accent-hover: #8e8bf6;
-    --accent-soft: #24234a;
-    --accent-text: #aeacfb;
+  --accent: #7b78f2;
+  --accent-hover: #8e8bf6;
+  --accent-soft: #24234a;
+  --accent-text: #aeacfb;
 
-    --danger: #f06868;
-    --danger-soft: #3a1d21;
-    --ok: #4fc685;
-    --ok-soft: #173025;
-    --warn: #e8b23c;
-    --warn-soft: #332914;
+  --danger: #f06868;
+  --danger-soft: #3a1d21;
+  --ok: #4fc685;
+  --ok-soft: #173025;
+  --warn: #e8b23c;
+  --warn-soft: #332914;
 
-    --tone-todo: #6f7581;
-    --tone-active: #e8b23c;
-    --tone-done: #4fc685;
+  --tone-todo: #6f7581;
+  --tone-active: #e8b23c;
+  --tone-done: #4fc685;
 
-    --shadow-xs: 0 1px 1px rgba(0, 0, 0, .3);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .045);
-    --shadow: 0 6px 16px -4px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
-    --shadow-lg: 0 28px 70px -10px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .07);
-    color-scheme: dark;
-  }
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, .3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .045);
+  --shadow: 0 6px 16px -4px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-lg: 0 28px 70px -10px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .07);
+  color-scheme: dark;
 }
 
 /* =========================================================================
@@ -182,7 +181,7 @@ kbd {
 .side-nav kbd { height: 18px; min-width: 18px; font-size: 10px; color: var(--muted); }
 .side-spacer { flex: 1; }
 .side-user { display: flex; align-items: center; gap: 10px; padding: 10px 8px 2px; border-top: 1px solid var(--border); margin-top: 6px; }
-.side-user > div { min-width: 0; }
+.side-user > div:not(.mode-switch) { min-width: 0; flex: 1; }
 .side-user-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-user-mail { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* AGPL §13 source link: deliberately quiet. */

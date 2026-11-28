@@ -17,3 +17,9 @@ Under **Administration → Appearance**, admins customize the look of the instan
 - Changes are admin-only: `PUT /api/admin/theme {app_name?, accent?}` (empty values = default), `POST /api/admin/theme/logo` (multipart, field `file`), `DELETE /api/admin/theme/logo`.
 - Security: the file type is detected from the content, not from the file name or header; SVG and HTML are rejected. The logo is served with `nosniff` and a sandbox CSP. The color must be a hex value `#rrggbb`.
 - Frontend: `src/features/theme/` – `color.ts` (contrast calculation), `api.ts` (loads the theme, sets CSS variables and the favicon), `Brand.tsx` (logo/name), `AppearanceSettings.tsx` (admin tab).
+
+## Light and dark mode
+
+Everyone picks their own mode with the switch at the bottom of the sidebar (or under **Profile → Appearance**):
+**Match system** (default), **Light** or **Dark**. The choice is stored per device (browser storage) and applied before the
+page is drawn, so there is no flash of the wrong theme. The accent color above gets matching variants for both modes.

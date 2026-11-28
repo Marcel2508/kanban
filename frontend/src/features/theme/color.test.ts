@@ -48,7 +48,7 @@ describe('accent tokens keep contrast for any brand color', () => {
   it('emits css for both schemes and nothing for invalid input', () => {
     const css = accentCSS(DEFAULT_ACCENT)
     expect(css).toContain('--accent:')
-    expect(css).toContain('prefers-color-scheme: dark')
+    expect(css).toContain(':root[data-theme="dark"]')
     expect(accentCSS('red')).toBe('')
     expect(accentCSS('#12345')).toBe('')
   })

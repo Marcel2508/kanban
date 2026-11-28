@@ -96,7 +96,7 @@ function block(t: AccentTokens): string {
 /** CSS that overrides the built-in accent tokens for both color schemes. */
 export function accentCSS(base: string): string {
   if (!isHex(base)) return ''
-  return `:root{${block(lightTokens(base))}}@media (prefers-color-scheme: dark){:root{${block(darkTokens(base))}}}`
+  return `:root{${block(lightTokens(base))}}:root[data-theme="dark"]{${block(darkTokens(base))}}`
 }
 
 /** Default app icon (three bars) as SVG, colored with the accent. */

@@ -39,3 +39,6 @@ export const IconChevronLeft = ({ size = 16 }: { size?: number }) => <I size={si
 export const IconChevronRight = ({ size = 16 }: { size?: number }) => <I size={size}><path d="M6 3.5L10.5 8 6 12.5" /></I>
 export const IconDownload = () => <I><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10" /></I>
 export const IconExternal = () => <I><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v4h-9v-9h4" /></I>
+export const IconSun = () => <I size={15}><circle cx="8" cy="8" r="2.8" /><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9" /></I>
+export const IconMoon = () => <I size={15}><path d="M13.2 9.6A5.6 5.6 0 016.4 2.8a5.6 5.6 0 106.8 6.8z" /></I>
+export const IconMonitor = () => <I size={15}><rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1.3" /><path d="M5.5 13.8h5M8 11v2.8" /></I>

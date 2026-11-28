@@ -5,6 +5,7 @@ import { Avatar, ErrorNote, Field, toast, Toggle } from '../../components/ui'
 import { useInvalidate, useMeData, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
+import { ColorModeSwitch } from '../../features/theme/ColorModeSwitch'
 import { ApiTokens } from './ApiTokens'
 
 export default function ProfilePage() {
@@ -74,6 +75,12 @@ function ProfileForm() {
             ]}
           />
         </Field>
+        {/* not a <label>: a click on the caption must not pick the first option; applies immediately, per device */}
+        <div className="field" role="group" aria-labelledby="color-mode-label">
+          <span className="field-label" id="color-mode-label">{t('mode.label')}</span>
+          <div><ColorModeSwitch labels /></div>
+          <span className="field-hint">{t('mode.hint')}</span>
+        </div>
         <Toggle checked={f.notify_email} onChange={(notify_email) => setF({ ...f, notify_email })} title={t('user.notify')} hint={t('user.notifyHint')} />
         <ErrorNote error={error} />
         <div className="row-end"><button className="btn btn-primary">{t('app.save')}</button></div>

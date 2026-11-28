@@ -30,6 +30,4 @@ a.gl-ref-title:hover { color: var(--accent-text); }
 .gl-state-opened { color: var(--accent-text); background: var(--accent-soft); }
 .gl-state-merged { color: #6d28d9; background: color-mix(in srgb, #7c3aed 14%, transparent); }
 .gl-state-closed, .gl-state-locked { color: var(--danger); background: var(--danger-soft); }
-@media (prefers-color-scheme: dark) {
-  .gl-mr-merged, .gl-state-merged { color: #c4b5fd; }
-}
+:root[data-theme="dark"] .gl-mr-merged, :root[data-theme="dark"] .gl-state-merged { color: #c4b5fd; }

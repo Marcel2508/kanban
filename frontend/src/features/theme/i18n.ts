@@ -1,6 +1,11 @@
 // Translations for theming (Admin → Appearance) and the shared settings form kit.
 export const themeI18n = {
   de: {
+    'mode.label': 'Darstellung',
+    'mode.system': 'Wie System',
+    'mode.light': 'Hell',
+    'mode.dark': 'Dunkel',
+    'mode.hint': 'Gilt für dieses Gerät.',
     'admin.appearance': 'Erscheinungsbild',
     'theme.title': 'Erscheinungsbild',
     'theme.desc': 'Name, Farbe und Logo deiner Instanz. Änderungen gelten sofort für alle – auch auf der Anmeldeseite.',
@@ -45,6 +50,11 @@ export const themeI18n = {
     'err.invalid_image': 'Das Bild konnte nicht verwendet werden: {m}',
   },
   en: {
+    'mode.label': 'Appearance',
+    'mode.system': 'Match system',
+    'mode.light': 'Light',
+    'mode.dark': 'Dark',
+    'mode.hint': 'Applies to this device.',
     'admin.appearance': 'Appearance',
     'theme.title': 'Appearance',
     'theme.desc': 'Name, color and logo of your instance. Changes apply to everyone immediately – including the sign-in page.',

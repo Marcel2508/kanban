@@ -7,6 +7,7 @@ import { projectBadge } from '../../lib/format'
 import { modKeyLabel } from '../../lib/keyboard'
 import { Picker } from '../Picker'
 import { Avatar, IconBoard, IconChevronDown, IconGear, IconKeyboard, IconList, IconLogout, IconSearch, IconShield, IconUser } from '../ui'
+import { ColorModeSwitch } from '../../features/theme/ColorModeSwitch'
 import { SourceLink } from './SourceLink'
 
 const SECTIONS = ['board', 'backlog', 'settings']
@@ -83,6 +84,7 @@ export function Sidebar({ me, current, section, open, onSearch, onHelp, onLogout
           <div className="side-user-name">{me.user.name}</div>
           <div className="side-user-mail">@{me.user.username}</div>
         </div>
+        <ColorModeSwitch />
       </div>
       <SourceLink className="source-link-sidebar" />
     </aside>
