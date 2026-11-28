@@ -28,7 +28,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 **Collaboration**
 - **Notifications** in the app (bell, live) and by email, on assignment, status change, comment and mention.
 - **Live updates**: other people's changes appear immediately, without reloading.
-- **Roles per project**: owner, member, viewer; plus global admins.
+- **Roles per project**: owner, member, viewer; plus global admins. People who leave can be deactivated or deleted;
+  their name stays on comments and in the history.
 
 **Integration & operations**
 - **GitLab integration** (per project): `WEB-12` in an MR title, branch or commit links automatically.
@@ -38,7 +39,9 @@ License: [AGPL-3.0-or-later](LICENSE)
   Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints and versions.
 - **Import from Jira and OpenProject** (per project, repeatable) and **JSON export/import** for backups and migrations.
 - **Theming**: app name, accent color (contrast checked automatically) and logo.
-- **English and German UI** (per user), light and dark theme, usable on mobile.
+- **English and German UI** (per user), light and dark theme.
+- **Made for phones too**: touch-friendly layout in portrait and landscape, tables become cards, and iOS doesn't zoom
+  into text fields. Drag & drop works with a long press, every field can also be changed without dragging.
 
 ## Screenshots
 
@@ -48,7 +51,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 | ![Backlog with sprint](docs/screenshots/backlog.png) **Backlog** with sprint planning via drag & drop | ![Notifications](docs/screenshots/notifications.png) **Notifications**, live |
 | ![Dark mode](docs/screenshots/board-dark.png) **Dark mode** | ![Custom theme](docs/screenshots/themed.png) **Theming**: own name, color and logo |
 | ![Appearance](docs/screenshots/admin-appearance.png) **Administration → Appearance** | ![Sign-in and SSO](docs/screenshots/admin-sso.png) **Administration → Sign-in & SSO** |
-| ![Sign-in](docs/screenshots/login.png) **Sign-in** | <img src="docs/screenshots/mobile.png" alt="Mobile" width="260"> **Mobile** |
+| ![Attachment viewer](docs/screenshots/viewer.png) **Attachment viewer**: images, videos, audio, text | ![Sign-in](docs/screenshots/login.png) **Sign-in** |
+| <img src="docs/screenshots/mobile.png" alt="Board on a phone" width="260"> **Board on a phone** | <img src="docs/screenshots/mobile-issue.png" alt="Issue on a phone" width="260"> **Issue on a phone** |
 
 ---
 
@@ -206,6 +210,8 @@ Architecture, conventions and pitfalls for contributors (and AI agents) are desc
 | Notifications | [docs/notifications.md](docs/notifications.md) |
 | Issue links | [docs/links.md](docs/links.md) |
 | Editor (images, checklists) | [docs/editor.md](docs/editor.md) |
+| Attachments & viewer | [docs/attachments.md](docs/attachments.md) |
+| Users, roles, deactivating & deleting | [docs/users.md](docs/users.md) |
 | Theming | [docs/theming.md](docs/theming.md) |
 
 ## License

@@ -104,7 +104,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | DELETE | `/issues/{KEY-n}` | Delete (including subtasks) |
 | POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
-| GET · DELETE | `/attachments/{id}` | Download (`?inline=1` for images/PDF) · delete |
+| GET · DELETE | `/attachments/{id}` | Download · delete. `?inline=1` serves images, PDF, plain text, MP4/WebM/QuickTime video and common audio types inline (sandboxed, range requests for seeking); other types are always downloads |
 | POST · DELETE | `/issues/{KEY-n}/watch` | Watch on/off |
 | GET | `/projects/{key}/links` | All issue links of a project |
 | POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |

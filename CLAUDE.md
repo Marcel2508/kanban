@@ -85,7 +85,7 @@ i18n/        de.ts, en.ts (en must have every de key), index.tsx
 components/  ui/ primitives, Picker/Select, Dialog (confirmDialog), Settings (PageTabs, SettingsSection,
              SettingsRow, SaveBar, SecretInput), issue/, issue-panel/, layout/, markdown/, sprint/
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
-features/    self-contained features (editor, links, notifications, gitlab, oidc, settings, theme), each with
+features/    self-contained features (attachments viewer, editor, links, notifications, gitlab, oidc, settings, theme), each with
              its own api.ts, i18n.ts, <name>.css, tests
 test/        fixtures + render helper (providers, fetch mock) for component tests
 ```
@@ -119,6 +119,10 @@ test/        fixtures + render helper (providers, fetch mock) for component test
   No new runtime npm dependencies without a strong reason.
 - **Shortcuts:** global keyboard shortcuts must never fire while typing — use `isTypingEvent` /
   `escapeLeavesField`.
+- **Mobile:** the mobile layout applies at `(max-width: 820px), (pointer: coarse) and (max-height: 500px)` (phones in
+  portrait and landscape; `MOBILE_MEDIA` / `isMobileLayout()` / `isCoarsePointer()` in `lib/viewport.ts` for JS).
+  Text fields must be ≥ 16px on touch screens (iOS zooms into smaller ones); wide tables need a stacked mobile layout;
+  touch targets ~36px+; nothing may rely on hover alone. Overlays render through a portal on `document.body`.
 - **MCP:** tools are table entries in `internal/mcp/tools_*.go`, registered in the registry; they call the REST
   API in-process as the token's user (permissions, activity, SSE and mails stay consistent) and address things by
   name (lane name, username, issue key). Update `docs/API.md` and the MCP tests when adding tools.

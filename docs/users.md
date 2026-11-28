@@ -1,0 +1,45 @@
+# Users and roles
+
+## Roles
+
+| Role | Can |
+|---|---|
+| **Admin** (global) | Everything: all projects, Administration (users, email, SSO, security, appearance) |
+| **Owner** (per project) | Project settings, lanes, versions, sprints, members, GitLab integration; everything a member can |
+| **Member** (per project) | Create, edit, move and comment on issues, upload attachments |
+| **Viewer** (per project) | Read only |
+
+People only see projects they are a member of (admins see all). Other projects are not reachable, not even by ID.
+
+## Creating users
+
+Admins create users under **Administration → Users** (name, username, email, password, language, admin flag) and can
+give access to projects right away. Project owners add existing users to their project under **Project settings →
+Members**.
+
+Accounts can also be created automatically:
+- **SSO / OIDC** creates an account on first sign-in, if enabled (see [oidc.md](oidc.md)).
+- **Imports** with `--create-users` create accounts for people from Jira/OpenProject (see [import.md](import.md)).
+  These accounts have **no password**: an admin sets one in the edit-user dialog, or the person signs in with SSO
+  (accounts are linked by email if linking is enabled).
+
+Sign-in works with the email address or the username.
+
+## Deactivating
+
+In the edit-user dialog, untick **Active**. The person is signed out immediately and can no longer sign in (also not
+via SSO or API tokens). Everything stays as it is, the account just disappears from pickers and @mentions; tick
+**Active** again to restore it. Use this for people who may come back.
+
+## Deleting
+
+**Delete user** in the edit-user dialog removes an account for good:
+
+- Sign-in, password, SSO link, API tokens, sessions, project memberships, watches and notifications are removed.
+- Issues assigned to the person become unassigned (recorded in each issue's history).
+- Comments, attachments and history entries **keep the person's name**, so you can still see who wrote what.
+- Email address and username become free again and can be used for a new account.
+
+This cannot be undone. You cannot delete or deactivate your own account, and you cannot remove your own admin rights.
+
+Via the API: `DELETE /api/users/{id}` (admins), see [API.md](API.md).
