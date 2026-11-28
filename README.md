@@ -22,7 +22,8 @@ License: [AGPL-3.0-or-later](LICENSE)
   **comments with @mentions** and a complete **history**.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
-- **Search** (`⌘/Ctrl+K`), **filters** by text, person, priority and version, **keyboard shortcuts** (`C` new issue, `/` filter,
+- **Search** (`⌘/Ctrl+K`), **filters** by text, person, priority, version, status (the backlog can also show done issues)
+  and blocked / not estimated, **keyboard shortcuts** (`C` new issue, `/` filter,
   `G`→`B`/`L`/`S`, `?` overview). Shortcuts never fire while you are typing.
 
 **Collaboration**
@@ -40,6 +41,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Import from Jira and OpenProject** (per project, repeatable) and **JSON export/import** for backups and migrations.
 - **Theming**: app name, accent color (contrast checked automatically) and logo.
 - **English and German UI** (per user), light and dark theme.
+- **Uses big screens**: on wide and ultra-wide monitors the board fills the width, the issue panel grows and shows its
+  fields as a side rail, and the board makes room for it instead of being covered.
 - **Made for phones too**: touch-friendly layout in portrait and landscape, tables become cards, and iOS doesn't zoom
   into text fields. Drag & drop works with a long press, every field can also be changed without dragging.
 
@@ -53,6 +56,9 @@ License: [AGPL-3.0-or-later](LICENSE)
 | ![Appearance](docs/screenshots/admin-appearance.png) **Administration → Appearance** | ![Sign-in and SSO](docs/screenshots/admin-sso.png) **Administration → Sign-in & SSO** |
 | ![Attachment viewer](docs/screenshots/viewer.png) **Attachment viewer**: images, videos, audio, text | ![Sign-in](docs/screenshots/login.png) **Sign-in** |
 | <img src="docs/screenshots/mobile.png" alt="Board on a phone" width="260"> **Board on a phone** | <img src="docs/screenshots/mobile-issue.png" alt="Issue on a phone" width="260"> **Issue on a phone** |
+
+![Ultra-wide monitor](docs/screenshots/wide.png)
+**Ultra-wide monitor (3440 × 1440)**: lanes fill the width, the board makes room for the issue panel, fields in a side rail.
 
 ---
 
