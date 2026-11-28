@@ -202,7 +202,8 @@ kbd {
 .drawer-backdrop { display: none; }
 
 .page { padding: 26px 32px 48px; min-height: 100%; }
-.page-narrow { max-width: 920px; }
+/* settings, administration, profile: a centred column, so no empty strip on the right */
+.page-narrow { max-width: 920px; margin-inline: auto; }
 .page-board { display: flex; flex-direction: column; height: 100%; padding-bottom: 0; }
 .page.page-board { padding-bottom: 0; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
@@ -429,7 +430,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 /* =========================================================================
    Backlog
    ========================================================================= */
-.backlog { display: flex; flex-direction: column; gap: 18px; max-width: 1120px; }
+.backlog { display: flex; flex-direction: column; gap: 18px; }
 .bl-section { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-xs); overflow: hidden; }
 .bl-section.is-active { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
 .bl-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 8px; background: var(--bg-sunken); border-bottom: 1px solid var(--border); flex-wrap: wrap; min-height: 52px; }
@@ -976,11 +977,9 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
   /* Issue panel: wider on big screens. */
   .app { --panel-w: clamp(720px, 36vw, 1000px); }
   .panel { width: var(--panel-w); }
-  /* Settings, administration, profile: a centred reading column with readable hint lines. */
-  .page-narrow { max-width: 1040px; margin-inline: auto; }
+  /* Settings, administration, profile: a slightly wider centred column with readable hint lines. */
+  .page-narrow { max-width: 1040px; }
   .page-narrow .field-hint, .page-narrow .section-desc { max-width: 80ch; }
-  /* Backlog: one wider column (sprints above the backlog), header and filters aligned with it. */
-  .page-backlog > .page-head, .page-backlog > .filter-bar, .page-backlog > .hint-line, .page-backlog > .backlog { max-width: 1400px; }
 
   @container panel (min-width: 900px) {
     .panel-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 32px; align-items: start; }
