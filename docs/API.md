@@ -82,7 +82,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | Method | Path | Description |
 |---|---|---|
 | GET | `/me` | Current user + projects |
-| PATCH | `/me` | `name`, `lang`, `notify_email`, `default_project_id` |
+| PATCH | `/me` | `name`, `lang`, `notify_email`, `default_project_id`, `done_days` (board without sprints: done lanes show the last N days, 0 = all, default 14) |
 | GET · POST · DELETE | `/me/tokens` · `/me/tokens/{id}` | List, create (`name`, `expires_in_days`) and revoke API tokens (browser session only) |
 | GET | `/projects` | Accessible projects |
 | POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |

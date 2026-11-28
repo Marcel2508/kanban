@@ -16,7 +16,7 @@ import { applyFilter } from '../../lib/filters'
 import { doneLaneIds } from '../../lib/lanes'
 import { neighbours } from '../../lib/ranking'
 import { BoardColumn } from './BoardColumn'
-import { useBoardColumns } from './useBoardColumns'
+import { DEFAULT_DONE_DAYS, useBoardColumns } from './useBoardColumns'
 import { nextPanelState } from '../../components/layout/panelHistory'
 
 /** Remount per project so local state (filters, expanded lanes, quick-add) never leaks across projects. */
@@ -57,7 +57,9 @@ function Board() {
     return all.filter((i) => i.sprint_id === activeSprint.id)
   }, [issues.data, useSprints, activeSprint])
   const visible = useMemo(() => applyFilter(scoped, filter, me.user.id, { blocked }), [scoped, filter, me.user.id, blocked])
-  const columns = useBoardColumns(data?.lanes, visible, scoped, !useSprints, expandedDone)
+  // With sprints the done lane shows the sprint's issues; without, only recently finished ones (per-user setting).
+  const doneDays = useSprints ? 0 : (me.user.done_days ?? DEFAULT_DONE_DAYS)
+  const columns = useBoardColumns(data?.lanes, visible, scoped, doneDays, expandedDone)
 
   if (project.isError) return <div className="page"><Empty>{errorText(t, project.error)}</Empty></div>
   if (!data || !issues.data) return <BoardSkeleton />

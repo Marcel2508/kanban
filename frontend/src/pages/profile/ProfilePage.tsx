@@ -6,7 +6,11 @@ import { useInvalidate, useMeData, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
 import { ColorModeSwitch } from '../../features/theme/ColorModeSwitch'
+import { DEFAULT_DONE_DAYS } from '../board/useBoardColumns'
 import { ApiTokens } from './ApiTokens'
+
+/** Choices for how long finished issues stay in the done lane (plus 0 = all). */
+const DONE_DAY_CHOICES = [3, 7, 14, 30, 90]
 
 export default function ProfilePage() {
   const me = useMeData()
@@ -37,6 +41,7 @@ function ProfileForm() {
     name: me.user.name,
     lang: me.user.lang,
     notify_email: me.user.notify_email,
+    done_days: String(me.user.done_days ?? DEFAULT_DONE_DAYS),
     default_project_id: me.user.default_project_id ? String(me.user.default_project_id) : '',
   })
 
@@ -47,6 +52,7 @@ function ProfileForm() {
         name: f.name,
         lang: f.lang,
         notify_email: f.notify_email,
+        done_days: Number(f.done_days),
         ...(f.default_project_id ? { default_project_id: Number(f.default_project_id) } : { clear_default_project: true }),
       })
       await invalidate.me()
@@ -72,6 +78,19 @@ function ProfileForm() {
             options={[
               { value: '', label: t('user.firstVisible') },
               ...me.projects.map((p) => ({ value: String(p.id), label: p.name, hint: p.key, icon: <span className="project-badge project-badge-sm">{projectBadge(p.key)}</span> })),
+            ]}
+          />
+        </Field>
+        <Field label={t('user.doneDays')} hint={t('user.doneDaysHint')}>
+          <Select
+            ariaLabel={t('user.doneDays')}
+            value={f.done_days}
+            onChange={(v) => setF({ ...f, done_days: v })}
+            options={[
+              // a value set via the API that is not one of the choices stays selectable
+              ...[...new Set([...DONE_DAY_CHOICES, Number(f.done_days)])].filter((n) => n > 0).sort((a, b) => a - b)
+                .map((n) => ({ value: String(n), label: t('user.doneDaysN', { n }) })),
+              { value: '0', label: t('user.doneDaysAll') },
             ]}
           />
         </Field>

@@ -26,6 +26,7 @@ export interface ProfileUpdate {
   name: string
   lang: Lang
   notify_email: boolean
+  done_days?: number
   default_project_id?: number
   clear_default_project?: boolean
 }

@@ -45,6 +45,9 @@ const (
 	LoginMaxFailsAccount = 30 // per account, from all IPs
 )
 
+// MaxDoneDays caps the per-user done-lane window (users.done_days; 0 = show all).
+const MaxDoneDays = 365
+
 // LimiterWindow is the sliding window for the login, setup, OIDC and webhook limits.
 const LimiterWindow = 10 * time.Minute
 
@@ -393,6 +396,7 @@ func (svc *Service) PatchMe(w http.ResponseWriter, r *http.Request, u *domain.Us
 		Name             *string `json:"name"`
 		Lang             *string `json:"lang"`
 		NotifyEmail      *bool   `json:"notify_email"`
+		DoneDays         *int    `json:"done_days"`
 		DefaultProjectID *int64  `json:"default_project_id"`
 		ClearDefault     bool    `json:"clear_default_project"`
 	}
@@ -419,6 +423,14 @@ func (svc *Service) PatchMe(w http.ResponseWriter, r *http.Request, u *domain.Us
 	}
 	if in.NotifyEmail != nil {
 		if _, err := svc.DB.Exec(`UPDATE users SET notify_email = ? WHERE id = ?`, *in.NotifyEmail, u.ID); err != nil {
+			return err
+		}
+	}
+	if in.DoneDays != nil {
+		if *in.DoneDays < 0 || *in.DoneDays > MaxDoneDays {
+			return httpx.BadRequest("done_days must be between 0 and 365")
+		}
+		if _, err := svc.DB.Exec(`UPDATE users SET done_days = ? WHERE id = ?`, *in.DoneDays, u.ID); err != nil {
 			return err
 		}
 	}

@@ -265,6 +265,10 @@ CREATE TABLE import_map (
 	`
 ALTER TABLE users ADD COLUMN deleted_at TEXT;
 `,
+	// 12: per-user board setting — without sprints, done lanes show issues changed in the last N days (0 = all)
+	`
+ALTER TABLE users ADD COLUMN done_days INTEGER NOT NULL DEFAULT 14;
+`,
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

@@ -19,6 +19,7 @@ type User struct {
 	CreatedAt        string `json:"created_at"`
 	SSO              bool   `json:"sso"`          // linked to an OIDC identity
 	HasPassword      bool   `json:"has_password"` // has a usable local password
+	DoneDays         int    `json:"done_days"`    // board without sprints: done lanes show the last N days (0 = all)
 }
 
 // Project is a board with its own issue keys (KEY-n), lanes, members, sprints and versions.

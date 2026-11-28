@@ -17,6 +17,8 @@ export interface User {
   lang: Lang
   default_project_id: number | null
   notify_email: boolean
+  /** board without sprints: done lanes show issues changed in the last N days (0 = all); default 14 */
+  done_days?: number
   /** linked to an OIDC identity */
   sso?: boolean
   /** false for SSO-only accounts without a local password */

@@ -88,13 +88,13 @@ func (c Checker) Project(u *domain.User, key string) (*domain.Project, error) {
 // ---------- users ----------
 
 // UserCols is the column list ScanUser expects (users table, unaliased).
-const UserCols = `id, email, username, name, is_admin, is_active, lang, default_project_id, notify_email, created_at, (oidc_subject IS NOT NULL), (substr(password_hash, 1, 1) != '!')`
+const UserCols = `id, email, username, name, is_admin, is_active, lang, default_project_id, notify_email, created_at, (oidc_subject IS NOT NULL), (substr(password_hash, 1, 1) != '!'), done_days`
 
 // ScanUser scans one row selected with UserCols.
 func ScanUser(row interface{ Scan(...any) error }) (*domain.User, error) {
 	var u domain.User
 	var def sql.NullInt64
-	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.Name, &u.IsAdmin, &u.IsActive, &u.Lang, &def, &u.NotifyEmail, &u.CreatedAt, &u.SSO, &u.HasPassword); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.Name, &u.IsAdmin, &u.IsActive, &u.Lang, &def, &u.NotifyEmail, &u.CreatedAt, &u.SSO, &u.HasPassword, &u.DoneDays); err != nil {
 		return nil, err
 	}
 	u.DefaultProjectID = store.NullInt(def)
