@@ -864,3 +864,41 @@ func fmtEstimate(v *float64) string {
 	}
 	return strconv.FormatFloat(*v, 'f', -1, 64)
 }
+
+// UnassignUser clears userID as assignee on all issues (used when a user is deleted), records
+// the change in each issue's history as actorID and returns the affected issue keys per project.
+func (svc *Service) UnassignUser(q store.Querier, userID, actorID int64) (map[int64][]string, error) {
+	rows, err := q.Query(`SELECT i.id, i.project_id, p.key || '-' || i.number FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.assignee_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	type hit struct {
+		id, project int64
+		key         string
+	}
+	var hits []hit
+	for rows.Next() {
+		var h hit
+		if err := rows.Scan(&h.id, &h.project, &h.key); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		hits = append(hits, h)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	name := access.UserName(q, &userID)
+	out := map[int64][]string{}
+	for _, h := range hits {
+		if _, err := q.Exec(`UPDATE issues SET assignee_id = NULL, updated_at = ? WHERE id = ?`, store.Now(), h.id); err != nil {
+			return nil, err
+		}
+		if err := AddActivity(q, h.id, actorID, "updated", "assignee", name, ""); err != nil {
+			return nil, err
+		}
+		out[h.project] = append(out[h.project], h.key)
+	}
+	return out, nil
+}

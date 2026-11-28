@@ -134,7 +134,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 
 | Method | Path | Description |
 |---|---|---|
-| GET · POST · PATCH | `/users` · `/users/{id}` | Manage users (admin; project owners may list users) |
+| GET · POST · PATCH · DELETE | `/users` · `/users/{id}` | Manage users (admin; project owners may list users). DELETE anonymizes the account: sign-in, tokens, memberships and assignments are removed, the name stays in comments and history |
 | GET · PUT | `/admin/settings/general` | Public address (`app_url`), `max_upload_mb` |
 | GET · PUT | `/admin/settings/email` | SMTP (`host`, `port`, `security`, `user`, `from`, write-only `password`, `password_remove`) |
 | GET · PUT | `/admin/settings/sso` | OIDC (`enabled`, `issuer`, `client_id`, write-only `client_secret`, …) |

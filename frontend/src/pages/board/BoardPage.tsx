@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
 import type { Issue } from '../../api'
 import { FilterBar } from '../../components/issue/FilterBar'
@@ -17,6 +17,7 @@ import { doneLaneIds } from '../../lib/lanes'
 import { neighbours } from '../../lib/ranking'
 import { BoardColumn } from './BoardColumn'
 import { useBoardColumns } from './useBoardColumns'
+import { nextPanelState } from '../../components/layout/panelHistory'
 
 /** Remount per project so local state (filters, expanded lanes, quick-add) never leaks across projects. */
 export default function BoardRoute() {
@@ -31,6 +32,7 @@ function Board() {
   const me = useMeData()
   const navigate = useNavigate()
   const [, setParams] = useSearchParams()
+  const location = useLocation()
   const project = useProject(projectKey)
   const issues = useIssues(projectKey)
   const move = useMoveIssue(projectKey)
@@ -60,7 +62,7 @@ function Board() {
   if (project.isError) return <div className="page"><Empty>{errorText(t, project.error)}</Empty></div>
   if (!data || !issues.data) return <BoardSkeleton />
 
-  const open = (i: Issue) => setParams({ issue: i.key })
+  const open = (i: Issue) => setParams({ issue: i.key }, { state: nextPanelState(location.state) })
   const doneLanes = doneLaneIds(data.lanes)
   const doneIssues = scoped.filter((i) => doneLanes.has(i.lane_id))
   const estimation = data.project.estimation

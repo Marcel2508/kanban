@@ -17,13 +17,16 @@ export function UsersTab() {
       description={t('admin.usersDesc')}
       actions={<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}><IconPlus /> {t('admin.newUser')}</button>}
     >
-      <table className="table table-click">
+      <table className="table table-click user-table">
         <tbody>
           {users.data.map((u) => (
             <tr key={u.id} className={u.is_active ? '' : 'inactive'} onClick={() => setEditing(u)}>
-              <td className="cell-user"><Avatar id={u.id} name={u.name} size={28} /><div><div>{u.name}</div><div className="muted small">@{u.username}</div></div></td>
-              <td className="muted">{u.email}</td>
-              <td>
+              <td className="cell-user">
+                <Avatar id={u.id} name={u.name} size={28} />
+                <div className="cell-user-text"><div>{u.name}</div><div className="muted small">@{u.username}<span className="user-email-inline"> · {u.email}</span></div></div>
+              </td>
+              <td className="muted cell-email">{u.email}</td>
+              <td className={`cell-badges ${u.is_admin || !u.is_active || u.sso ? '' : 'no-badges'}`}>
                 {u.is_admin && <span className="badge badge-active">{t('user.admin')}</span>}{' '}
                 {!u.is_active && <span className="badge">{t('user.inactive')}</span>}{' '}
                 {u.sso && <span className="badge badge-sso" title={t('sso.badgeTitle')}>{t('sso.badge')}</span>}

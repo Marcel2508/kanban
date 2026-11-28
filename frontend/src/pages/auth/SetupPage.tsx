@@ -34,15 +34,15 @@ export default function SetupPage({ appName, tokenRequired = false }: { appName:
         <p className="muted">{t('auth.setupIntro')}</p>
         {tokenRequired && (
           <Field label={t('auth.setupToken')} hint={t('auth.setupTokenHint')}>
-            <input className="input mono" type="password" autoComplete="off" value={f.setup_token} onChange={set('setup_token')} required />
+            <input className="input mono" type="password" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.setup_token} onChange={set('setup_token')} required />
           </Field>
         )}
         <h3>{t('auth.setupAdmin')}</h3>
         <div className="grid2">
           <Field label={t('user.name')}><input className="input" autoFocus value={f.name} onChange={set('name')} required /></Field>
-          <Field label={t('user.username')}><input className="input" value={f.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{2,32}" /></Field>
+          <Field label={t('user.username')}><input className="input" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{2,32}" /></Field>
         </div>
-        <Field label={t('user.email')}><input className="input" type="email" value={f.email} onChange={set('email')} required /></Field>
+        <Field label={t('user.email')}><input className="input" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.email} onChange={set('email')} required /></Field>
         <Field label={t('user.password')} hint={t('user.passwordHint')}><input className="input" type="password" autoComplete="new-password" minLength={8} value={f.password} onChange={set('password')} required /></Field>
         <h3>{t('auth.setupProject')}</h3>
         <div className="grid2">

@@ -41,10 +41,10 @@ export default function LoginPage({ appName }: { appName: string }) {
         {passwordVisible && (
           <>
             <Field label={t('auth.loginField')}>
-              <input className="input" autoFocus={!sso} autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required />
+              <input className="input" autoFocus={!sso} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={login} onChange={(e) => setLogin(e.target.value)} required />
             </Field>
             <Field label={t('auth.password')}>
-              <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input className="input" type="password" autoComplete="current-password" enterKeyHint="go" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </Field>
             <ErrorNote error={error} />
             <button className={`btn btn-block ${sso ? '' : 'btn-primary'}`} disabled={busy}>{t('auth.login')}</button>

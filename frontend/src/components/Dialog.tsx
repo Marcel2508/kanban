@@ -49,7 +49,7 @@ export function DialogHost() {
   return (
     <div
       className="modal-backdrop dialog-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && done(false)}
+      onPointerDown={(e) => e.target === e.currentTarget && done(false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false) } }}
     >
       <div className="modal dialog" role="alertdialog" aria-modal aria-labelledby="dlg-title">
@@ -66,6 +66,9 @@ export function DialogHost() {
               <input
                 ref={inputRef}
                 className="input mono"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={typed}
                 placeholder={req.expect}
                 aria-label={t('dialog.typeToConfirm', { v: req.expect })}

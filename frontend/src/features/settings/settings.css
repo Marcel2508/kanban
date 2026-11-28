@@ -49,8 +49,15 @@
 .cfg-state.on { color: var(--ok); }
 .cfg-state.on::before { background: var(--ok); }
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (pointer: coarse) and (max-height: 500px) {
   .cfg-with-action { flex-direction: column; }
+  /* flex: 1 would become the height in the column layout and collapse the input */
+  .cfg-with-action .input { flex: none; }
+}
+@media (pointer: coarse) {
+  .switch { width: 51px; height: 31px; border-radius: 16px; }
+  .switch .switch-knob { width: 25px; height: 25px; }
+  .switch.on .switch-knob { transform: translateX(20px); }
 }
 
 /* Pickers in settings rows match the text inputs' width. */

@@ -29,12 +29,13 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
   }
   return (
     <Modal title={t('app.search')} onClose={onClose} width={640}>
-      <div className="filter-search" style={{ width: '100%' }}>
+      <div className="filter-search search-field">
         <IconSearch />
         <input
           ref={inputRef}
           className="input input-lg"
-          style={{ paddingLeft: 34, borderRadius: 10, width: '100%' }}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          enterKeyHint="search"
           value={q}
           placeholder={t('app.search')}
           onChange={(e) => { setQ(e.target.value); setSel(0) }}

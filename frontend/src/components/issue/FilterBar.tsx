@@ -50,72 +50,75 @@ export function FilterBar({ filter, onChange, members, versions = [], shown, tot
         />
         <kbd>/</kbd>
       </label>
-      {active.length > 1 && (
-        <div className="avatar-filter">
-          {active.slice(0, MAX_AVATARS).map((m) => (
-            <button
-              key={m.user_id}
-              className={`avatar-btn ${filter.assignee === String(m.user_id) ? 'on' : ''}`}
-              onClick={() => toggleAssignee(m.user_id)}
-              title={m.name}
-              aria-label={m.name}
-              aria-pressed={filter.assignee === String(m.user_id)}
-            >
-              <Avatar id={m.user_id} name={m.name} size={26} />
-            </button>
-          ))}
-        </div>
-      )}
-      <Picker
-        className={`pill ${filter.assignee !== 'all' ? 'active' : ''}`}
-        ariaLabel={t('filter.assignee')}
-        searchable={members.length > 6}
-        value={filter.assignee}
-        onChange={(v) => onChange({ ...filter, assignee: v })}
-        options={[
-          { value: 'all', label: t('filter.all') },
-          { value: 'me', label: t('filter.me'), icon: <Avatar id={me.user.id} name={me.user.name} size={20} /> },
-          { value: 'none', label: t('filter.unassigned'), icon: <Avatar size={20} /> },
-          ...members.map((m) => ({ value: String(m.user_id), label: m.name, icon: <Avatar id={m.user_id} name={m.name} size={20} /> })),
-        ]}
-      >
-        <span className="label">{assigneeLabel}</span><span className="caret"><IconChevronDown /></span>
-      </Picker>
-      <Picker
-        className={`pill ${filter.priority !== 'all' ? 'active' : ''}`}
-        ariaLabel={t('filter.priority')}
-        value={filter.priority}
-        onChange={(v) => onChange({ ...filter, priority: v as Filter['priority'] })}
-        options={[{ value: 'all', label: t('filter.all') }, ...priorityOptions(t)]}
-      >
-        {filter.priority !== 'all' && <PriorityIcon p={filter.priority} />}
-        <span className="label">{filter.priority === 'all' ? `${t('filter.priority')}: ${t('filter.all')}` : t(`prio.${filter.priority}`)}</span>
-        <span className="caret"><IconChevronDown /></span>
-      </Picker>
-      {versions.length > 0 && (
+      {/* own row on phones (scrolls sideways); `display: contents` on desktop */}
+      <div className="filter-pills">
+        {active.length > 1 && (
+          <div className="avatar-filter">
+            {active.slice(0, MAX_AVATARS).map((m) => (
+              <button
+                key={m.user_id}
+                className={`avatar-btn ${filter.assignee === String(m.user_id) ? 'on' : ''}`}
+                onClick={() => toggleAssignee(m.user_id)}
+                title={m.name}
+                aria-label={m.name}
+                aria-pressed={filter.assignee === String(m.user_id)}
+              >
+                <Avatar id={m.user_id} name={m.name} size={26} />
+              </button>
+            ))}
+          </div>
+        )}
         <Picker
-          className={`pill ${version !== 'all' ? 'active' : ''}`}
-          ariaLabel={t('filter.version')}
-          searchable={versions.length > 6}
-          value={version}
-          onChange={(v) => onChange({ ...filter, version: v })}
+          className={`pill ${filter.assignee !== 'all' ? 'active' : ''}`}
+          ariaLabel={t('filter.assignee')}
+          searchable={members.length > 6}
+          value={filter.assignee}
+          onChange={(v) => onChange({ ...filter, assignee: v })}
           options={[
             { value: 'all', label: t('filter.all') },
-            { value: 'none', label: t('version.none') },
-            ...sortVersions(versions).map((v) => ({ value: String(v.id), label: v.name, dim: v.released, hint: v.released ? t('version.released') : undefined, icon: <IconTag /> })),
+            { value: 'me', label: t('filter.me'), icon: <Avatar id={me.user.id} name={me.user.name} size={20} /> },
+            { value: 'none', label: t('filter.unassigned'), icon: <Avatar size={20} /> },
+            ...members.map((m) => ({ value: String(m.user_id), label: m.name, icon: <Avatar id={m.user_id} name={m.name} size={20} /> })),
           ]}
         >
-          <IconTag />
-          <span className="label">{versionLabel}</span>
+          <span className="label">{assigneeLabel}</span><span className="caret"><IconChevronDown /></span>
+        </Picker>
+        <Picker
+          className={`pill ${filter.priority !== 'all' ? 'active' : ''}`}
+          ariaLabel={t('filter.priority')}
+          value={filter.priority}
+          onChange={(v) => onChange({ ...filter, priority: v as Filter['priority'] })}
+          options={[{ value: 'all', label: t('filter.all') }, ...priorityOptions(t)]}
+        >
+          {filter.priority !== 'all' && <PriorityIcon p={filter.priority} />}
+          <span className="label">{filter.priority === 'all' ? `${t('filter.priority')}: ${t('filter.all')}` : t(`prio.${filter.priority}`)}</span>
           <span className="caret"><IconChevronDown /></span>
         </Picker>
-      )}
-      {isFiltered(filter) && (
-        <>
-          <span className="filter-count">{t('filter.count', { n: shown, t: total })}</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => onChange(emptyFilter)}>{t('filter.reset')}</button>
-        </>
-      )}
+        {versions.length > 0 && (
+          <Picker
+            className={`pill ${version !== 'all' ? 'active' : ''}`}
+            ariaLabel={t('filter.version')}
+            searchable={versions.length > 6}
+            value={version}
+            onChange={(v) => onChange({ ...filter, version: v })}
+            options={[
+              { value: 'all', label: t('filter.all') },
+              { value: 'none', label: t('version.none') },
+              ...sortVersions(versions).map((v) => ({ value: String(v.id), label: v.name, dim: v.released, hint: v.released ? t('version.released') : undefined, icon: <IconTag /> })),
+            ]}
+          >
+            <IconTag />
+            <span className="label">{versionLabel}</span>
+            <span className="caret"><IconChevronDown /></span>
+          </Picker>
+        )}
+        {isFiltered(filter) && (
+          <>
+            <span className="filter-count">{t('filter.count', { n: shown, t: total })}</span>
+            <button className="btn btn-ghost btn-sm" onClick={() => onChange(emptyFilter)}>{t('filter.reset')}</button>
+          </>
+        )}
+      </div>
     </div>
   )
 }

@@ -139,6 +139,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /api/users", a.authed(a.auth.ListUsers))
 	m.HandleFunc("POST /api/users", a.admin(a.auth.CreateUser))
 	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.auth.UpdateUser))
+	m.HandleFunc("DELETE /api/users/{id}", a.admin(a.auth.DeleteUser))
 	m.HandleFunc("GET /api/users/{id}/projects", a.admin(a.auth.UserProjects))
 
 	// admin

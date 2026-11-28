@@ -73,9 +73,15 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
                       <span {...p.dragHandleProps} className="grip" title={t('settings.dragToReorder')}><IconGrip /></span>
                       <StatusDot tone={laneTone(l, lanes)} />
                       <LaneName lane={l} disabled={!canManage} onSave={(name) => saveLane(l, { name })} />
-                      <input type="checkbox" disabled={!canManage} checked={l.is_done} onChange={(e) => saveLane(l, { is_done: e.target.checked })} />
-                      <WipInput lane={l} disabled={!canManage} onSave={(v) => saveLane(l, { wip_limit: v })} />
-                      {canManage ? <button className="icon-btn danger" title={t('settings.deleteLane')} onClick={() => askDelete(l)}><IconTrash /></button> : <span />}
+                      <label className="lane-done" title={t('settings.laneDoneHint')}>
+                        <input type="checkbox" disabled={!canManage} checked={l.is_done} onChange={(e) => saveLane(l, { is_done: e.target.checked })} />
+                        <span className="lane-inline-label">{t('settings.laneDone')}</span>
+                      </label>
+                      <label className="lane-wip" title={t('settings.wipHint')}>
+                        <span className="lane-inline-label">{t('settings.wip')}</span>
+                        <WipInput lane={l} disabled={!canManage} onSave={(v) => saveLane(l, { wip_limit: v })} />
+                      </label>
+                      {canManage ? <button className="icon-btn danger lane-del" title={t('settings.deleteLane')} aria-label={t('settings.deleteLane')} onClick={() => askDelete(l)}><IconTrash /></button> : <span className="lane-del" />}
                     </div>
                   )}
                 </Draggable>
@@ -116,7 +122,7 @@ function LaneName({ lane, disabled, onSave }: { lane: Lane; disabled: boolean; o
   const [v, setV] = useState(lane.name)
   useEffect(() => setV(lane.name), [lane.name])
   return (
-    <input className="input input-sm" disabled={disabled} value={v} onChange={(e) => setV(e.target.value)}
+    <input className="input input-sm lane-name" aria-label={lane.name} disabled={disabled} value={v} onChange={(e) => setV(e.target.value)}
       onBlur={() => { if (v.trim() && v !== lane.name) onSave(v.trim()); else setV(lane.name) }}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
   )

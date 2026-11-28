@@ -6,6 +6,7 @@ import { qk, type Lang } from '../../api'
 import { useRun } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT, type TKey } from '../../i18n'
 import { startOfDay } from '../../lib/dates'
+import { isMobileLayout } from '../../lib/viewport'
 import { Avatar, IconInbox } from '../../components/ui'
 import { markRead, useNotifications, useUnreadCount, type NotificationItem } from './api'
 import { markdownPreview } from './preview'
@@ -69,7 +70,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
     const place = () => {
       if (!anchor) return
       const r = anchor.getBoundingClientRect()
-      const narrow = window.innerWidth <= 820
+      const narrow = isMobileLayout()
       if (narrow) {
         setPos({ top: r.bottom + 6, left: 8, right: 8, maxHeight: window.innerHeight - r.bottom - 16 })
       } else {
@@ -85,7 +86,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
 
   // Close on outside click and on Escape (capture phase, so the issue panel / dialogs don't also close).
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (pop.current?.contains(target) || anchor?.contains(target)) return
       onClose()
@@ -96,10 +97,11 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
       e.stopPropagation()
       onClose()
     }
-    document.addEventListener('mousedown', onDown)
+    // pointerdown, not mousedown: iOS only synthesises mouse events for taps on "clickable" targets.
+    document.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey, true)
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerdown', onDown)
       window.removeEventListener('keydown', onKey, true)
     }
   }, [anchor, onClose])

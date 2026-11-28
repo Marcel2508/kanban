@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { createProject, type ProjectCreate } from '../../api'
 import { SettingsSection } from '../../components/Settings'
-import { ErrorNote, Field, IconPlus, ListSkeleton, Modal, Toggle } from '../../components/ui'
+import { ErrorNote, Field, IconGear, IconPlus, ListSkeleton, Modal, Toggle } from '../../components/ui'
 import { useInvalidate, useProjects, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
@@ -19,14 +19,20 @@ export function ProjectsTab() {
       description={t('admin.projectsDesc')}
       actions={<button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><IconPlus /> {t('admin.newProject')}</button>}
     >
-      <table className="table">
+      <table className="table project-table">
         <tbody>
           {projects.data.map((p) => (
             <tr key={p.id}>
-              <td style={{ width: 44 }}><span className="project-badge">{projectBadge(p.key)}</span></td>
-              <td><Link to={`/p/${p.key}/board`} className="strong" style={{ color: 'var(--text)' }}>{p.name}</Link> <span className="issue-key">{p.key}</span><div className="muted small">{p.description}</div></td>
-              <td>{p.use_sprints && <span className="badge">{t('admin.usesSprints')}</span>}</td>
-              <td style={{ width: 160, textAlign: 'right' }}><Link className="btn btn-sm btn-ghost" to={`/p/${p.key}/settings`}>{t('nav.settings')}</Link></td>
+              <td className="cell-badge"><span className="project-badge">{projectBadge(p.key)}</span></td>
+              <td className="cell-project">
+                <Link to={`/p/${p.key}/board`} className="strong" style={{ color: 'var(--text)' }}>{p.name}</Link> <span className="issue-key">{p.key}</span>
+                {p.use_sprints && <span className="badge sprints-inline">{t('admin.usesSprints')}</span>}
+                <div className="muted small">{p.description}</div>
+              </td>
+              <td className="cell-sprints">{p.use_sprints && <span className="badge">{t('admin.usesSprints')}</span>}</td>
+              <td className="cell-link">
+                <Link className="btn btn-sm btn-ghost" to={`/p/${p.key}/settings`} aria-label={t('nav.settings')}><IconGear /><span className="link-text">{t('nav.settings')}</span></Link>
+              </td>
             </tr>
           ))}
         </tbody>

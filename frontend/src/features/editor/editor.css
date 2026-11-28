@@ -52,11 +52,22 @@
   border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
-@media (max-width: 820px) {
+/* mention suggestions flipped above the field (set by MarkdownEditor when there is no room below) */
+.mention-pop.up { top: auto; bottom: 100%; margin: 0 0 4px; }
+
+/* phones (incl. landscape): the toolbar wraps instead of hiding the attach button and the
+   Write/Preview tabs behind an invisible horizontal scroll */
+@media (max-width: 820px), (pointer: coarse) and (max-height: 500px) {
   .mde-hint { display: none; }
-  .mde-btn { min-width: 32px; height: 30px; flex: none; }
-  .mde-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .mde-toolbar::-webkit-scrollbar { display: none; }
-  .mde-tabs { flex: none; }
+  .mde-btn { min-width: 34px; height: 34px; flex: none; }
+  .mde-toolbar { flex-wrap: wrap; row-gap: 4px; }
+  .mde-sep { display: none; }
+  .mde-spacer { flex: 1 0 0; }
+  .mde-tabs { flex: none; margin-left: auto; }
+  .mde-tabs button { padding: 7px 12px; font-size: 13px; }
+  /* as wide as the field, never past the screen edge */
+  .mde .mention-pop { right: 0; min-width: 0; }
+  .mde .mention-pop button > span { min-width: 0; }
+  .mde .mention-pop .muted { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .mde-busy::before { animation: none; } }

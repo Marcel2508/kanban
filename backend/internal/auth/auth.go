@@ -20,6 +20,7 @@ import (
 	"kanban/internal/tokenutil"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -64,15 +65,23 @@ type MailStatus interface {
 	Configured() bool
 }
 
+// Assignments releases a deleted user's issue assignments (implemented by issues.Service).
+type Assignments interface {
+	// UnassignUser clears userID as assignee everywhere, recording the change as actorID,
+	// and returns the affected issue keys per project ID.
+	UnassignUser(q store.Querier, userID, actorID int64) (map[int64][]string, error)
+}
+
 // Service serves the auth, setup, profile and user-administration endpoints.
 type Service struct {
-	DB      *store.DB
-	Auth    access.Authorizer
-	Site    Site
-	Mailer  MailStatus
-	Events  realtime.Publisher
-	Clock   clock.Clock
-	Limiter *ratelimit.Limiter
+	DB          *store.DB
+	Auth        access.Authorizer
+	Site        Site
+	Mailer      MailStatus
+	Events      realtime.Publisher
+	Clock       clock.Clock
+	Limiter     *ratelimit.Limiter
+	Assignments Assignments
 
 	oidcMu      sync.Mutex
 	oidcClient  *oidcClient
@@ -482,7 +491,7 @@ func (svc *Service) ChangePassword(w http.ResponseWriter, r *http.Request, u *do
 
 // ListUsers lists users (admins and project owners).
 func (svc *Service) ListUsers(w http.ResponseWriter, r *http.Request, u *domain.User) error {
-	q := `SELECT ` + access.UserCols + ` FROM users`
+	q := `SELECT ` + access.UserCols + ` FROM users WHERE deleted_at IS NULL`
 	if !u.IsAdmin {
 		// The user directory is only needed by project owners (to add members).
 		var owns int
@@ -492,7 +501,7 @@ func (svc *Service) ListUsers(w http.ResponseWriter, r *http.Request, u *domain.
 		if owns == 0 {
 			return httpx.ErrForbidden
 		}
-		q += ` WHERE is_active = 1`
+		q += ` AND is_active = 1`
 	}
 	rows, err := svc.DB.Query(q + ` ORDER BY name COLLATE NOCASE`)
 	if err != nil {
@@ -571,7 +580,7 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 	if err != nil {
 		return err
 	}
-	if _, err := access.UserByID(svc.DB, id); err != nil {
+	if err := svc.existingUser(id); err != nil {
 		return err
 	}
 	var in struct {
@@ -665,6 +674,71 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 		return err
 	}
 	httpx.WriteJSON(w, 200, nu)
+	return nil
+}
+
+// existingUser returns 404 unless id is a user that exists and is not deleted.
+func (svc *Service) existingUser(id int64) error {
+	var n int
+	if err := svc.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE id = ? AND deleted_at IS NULL`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return httpx.ErrNotFound
+	}
+	return nil
+}
+
+// DeleteUser serves DELETE /api/users/{id} (admins). The account is anonymized rather than
+// removed: e-mail, username, password and SSO link are cleared, sessions, API tokens,
+// memberships, watches and notifications are deleted and its issues are unassigned, but the
+// display name stays so comments, attachments and history still show who wrote them.
+func (svc *Service) DeleteUser(w http.ResponseWriter, r *http.Request, admin *domain.User) error {
+	id, err := httpx.PathInt(r, "id")
+	if err != nil {
+		return err
+	}
+	if id == admin.ID {
+		return httpx.NewError(400, "self_delete", "you cannot delete your own account")
+	}
+	if err := svc.existingUser(id); err != nil {
+		return err
+	}
+	var changed map[int64][]string
+	err = svc.DB.Tx(func(tx *sql.Tx) error {
+		if svc.Assignments != nil {
+			var err error
+			if changed, err = svc.Assignments.UnassignUser(tx, id, admin.ID); err != nil {
+				return err
+			}
+		}
+		for _, q := range []string{
+			`DELETE FROM sessions WHERE user_id = ?`,
+			`DELETE FROM api_tokens WHERE user_id = ?`,
+			`DELETE FROM project_members WHERE user_id = ?`,
+			`DELETE FROM watchers WHERE user_id = ?`,
+			`DELETE FROM notifications WHERE user_id = ?`,
+		} {
+			if _, err := tx.Exec(q, id); err != nil {
+				return err
+			}
+		}
+		tag := "deleted-" + strconv.FormatInt(id, 10)
+		_, err := tx.Exec(`UPDATE users SET email = ?, username = ?, password_hash = '!deleted', is_admin = 0, is_active = 0,
+			default_project_id = NULL, notify_email = 0, oidc_issuer = NULL, oidc_subject = NULL, deleted_at = ? WHERE id = ?`,
+			tag+"@deleted.invalid", tag, clock.Stamp(svc.Clock), id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for pid, keys := range changed {
+		for _, k := range keys {
+			svc.Events.Publish(pid, realtime.Event{Type: realtime.TypeIssue, IssueKey: k, ActorID: admin.ID})
+		}
+		svc.Events.Publish(pid, realtime.Event{Type: realtime.TypeProject, ActorID: admin.ID})
+	}
+	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil
 }
 

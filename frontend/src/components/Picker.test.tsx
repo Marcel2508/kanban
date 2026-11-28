@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/render'
-import { Select, type PickerOption } from './Picker'
+import { Picker, Select, type PickerOption } from './Picker'
 
 const OPTIONS: PickerOption[] = [
   { value: 'low', label: 'Low' },
@@ -84,5 +84,56 @@ describe('Picker / Select', () => {
     await user.keyboard('zzz')
     expect(screen.queryAllByRole('option')).toHaveLength(0)
     expect(screen.getByText('No results')).toBeTruthy()
+  })
+
+  it('stays open when an unrelated element scrolls, follows page scrolls', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<><input aria-label="Other" /><Harness /></>)
+    await user.click(trigger())
+    // e.g. a text field resetting its scrollLeft on blur (closed the menu instantly on phones)
+    fireEvent.scroll(screen.getByRole('textbox', { name: 'Other' }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    // the page itself scrolling (iOS pans for the keyboard): the menu follows the trigger
+    fireEvent.scroll(document)
+    expect(screen.getByRole('listbox')).toBeTruthy()
+  })
+  it('closes on a width change but not on a height-only resize (on-screen keyboard)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Harness />)
+    await user.click(trigger())
+    const { innerWidth, innerHeight } = window
+    try {
+      act(() => { Object.defineProperty(window, 'innerHeight', { value: innerHeight - 300, configurable: true }); window.dispatchEvent(new Event('resize')) })
+      expect(screen.getByRole('listbox')).toBeTruthy()
+      act(() => { Object.defineProperty(window, 'innerWidth', { value: innerWidth - 100, configurable: true }); window.dispatchEvent(new Event('resize')) })
+      expect(screen.queryByRole('listbox')).toBeNull()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true })
+    }
+  })
+  it('closes on a pointer press outside', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<><p>outside</p><Harness /></>)
+    await user.click(trigger())
+    await user.pointer({ keys: '[MouseLeft]', target: screen.getByText('outside') })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+  it('does not focus the search box on touch devices (no keyboard popping up)', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} }))
+    try {
+      renderWithProviders(<Harness searchable />)
+      await user.click(trigger())
+      expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  it('passes the search input mode to the search box', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Picker ariaLabel="Estimate" value="" options={OPTIONS} onChange={() => {}} searchable searchInputMode="decimal">x</Picker>)
+    await user.click(screen.getByRole('button', { name: 'Estimate' }))
+    expect(document.querySelector('.menu-search')?.getAttribute('inputmode')).toBe('decimal')
   })
 })

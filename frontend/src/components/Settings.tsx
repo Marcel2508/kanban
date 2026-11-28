@@ -6,7 +6,7 @@
 //   <SaveBar>           sticky "unsaved changes" bar with discard / save
 //   <SecretInput>       write-only secret field: "gesetzt • ändern" pattern
 //   useSettingsForm()   draft state + dirty tracking for a section
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useT } from '../i18n'
 import { IconKey } from './ui'
@@ -36,8 +36,19 @@ export function useTabParam<T extends string>(tabs: TabDef<T>[]): [T, (t: T) => 
 }
 
 export function PageTabs<T extends string>({ tabs, current, onChange }: { tabs: TabDef<T>[]; current: T; onChange: (t: T) => void }) {
+  const bar = useRef<HTMLDivElement>(null)
+  // On narrow screens the tab bar scrolls sideways: keep the active tab visible (also after ?tab=…).
+  // Only the bar scrolls — scrollIntoView would also move the page.
+  useEffect(() => {
+    const el = bar.current
+    const on = el?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!el || !on || el.scrollWidth <= el.clientWidth) return
+    if (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth) {
+      el.scrollLeft = Math.max(0, on.offsetLeft - 16)
+    }
+  }, [current])
   return (
-    <div className="tabs tabs-page" role="tablist">
+    <div ref={bar} className="tabs tabs-page" role="tablist">
       {tabs.filter((t) => !t.hidden).map((t) => (
         <button key={t.id} role="tab" aria-selected={current === t.id} className={current === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>
           {t.icon}

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Outlet, useLocation, useSearchParams } from 'react-router'
+import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { logout } from '../../api'
 import NotificationBell from '../../features/notifications/NotificationBell'
@@ -13,6 +13,7 @@ import { DialogHost } from '../Dialog'
 import { PanelLoading } from '../issue-panel/PanelLoading'
 import { IconMenu, IconSearch } from '../ui'
 import { SearchModal } from './SearchModal'
+import { panelDepth } from './panelHistory'
 import { ShortcutsModal } from './ShortcutsModal'
 import { Sidebar } from './Sidebar'
 import { useCurrentProject } from './useCurrentProject'
@@ -27,6 +28,7 @@ export default function Layout() {
   const me = useMeData()
   const qc = useQueryClient()
   const location = useLocation()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [searchOpen, setSearchOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -40,6 +42,12 @@ export default function Layout() {
 
   const openIssue = params.get('issue')
   const closeIssue = () => {
+    // Opened by a push from this page: go back, so the next "back" leaves the page as expected.
+    const depth = panelDepth(location.state)
+    if (depth > 0) {
+      navigate(-depth)
+      return
+    }
     const next = new URLSearchParams(params)
     next.delete('issue')
     setParams(next, { replace: true })

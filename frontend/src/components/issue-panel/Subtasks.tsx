@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { nextPanelState } from '../layout/panelHistory'
 import { createIssue, type IssueDetail, type ProjectData } from '../../api'
 import { useRun } from '../../hooks'
 import { useT } from '../../i18n'
@@ -11,6 +12,7 @@ import { Avatar, PriorityIcon, StatusDot } from '../ui'
 /** Subtask list with progress and an inline "add subtask" input (top-level issues only). */
 export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetail; data: ProjectData; canEdit: boolean; onChange: () => void }) {
   const t = useT()
+  const location = useLocation()
   if (issue.parent_id !== null) return null
   return (
     <>
@@ -23,7 +25,7 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
           {issue.subtasks.map((s) => {
             const lane = data.lanes.find((l) => l.id === s.lane_id)
             return (
-              <Link key={s.id} to={`?issue=${s.key}`} className="subtask">
+              <Link key={s.id} to={`?issue=${s.key}`} state={nextPanelState(location.state)} className="subtask">
                 {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                 <span className="issue-key">{s.key}</span>
                 <span className={`subtask-title ${lane?.is_done ? 'done' : ''}`}>{s.title}</span>

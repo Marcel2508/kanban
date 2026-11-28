@@ -7,6 +7,7 @@ import { formatDate, relativeTime, useLang, useT } from '../../i18n'
 import { confirmDialog } from '../Dialog'
 import { Markdown } from '../markdown/Markdown'
 import { Avatar, toast } from '../ui'
+import { isCoarsePointer } from '../../lib/viewport'
 
 /** Comment thread with composer. Authors edit/delete their own comments; owners may delete any. */
 export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDetail; members: Member[]; canEdit: boolean; onChange: () => void }) {
@@ -83,7 +84,7 @@ export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDe
               members={members}
               minRows={2}
               maxRows={14}
-              placeholder={t('issue.commentPlaceholder')}
+              placeholder={isCoarsePointer() ? t('issue.commentPlaceholderTouch') : t('issue.commentPlaceholder')}
               upload={{ issueKey: issue.key }}
               onUploadingChange={setUploading}
               actions={<button type="button" className="btn btn-sm btn-primary" onClick={send} disabled={busy || uploading > 0 || !body.trim()}>{t('issue.send')}</button>}

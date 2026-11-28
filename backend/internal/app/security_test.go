@@ -68,6 +68,7 @@ var protectedRoutes = []string{
 	"GET /api/users",
 	"POST /api/users",
 	"PATCH /api/users/{id}",
+	"DELETE /api/users/{id}",
 	"GET /api/users/{id}/projects",
 	"GET /api/admin/smtp",
 	"POST /api/admin/test-email",
@@ -137,6 +138,7 @@ var ownerOnlyRoutes = []string{
 var adminOnlyRoutes = []string{
 	"POST /api/users",
 	"PATCH /api/users/{id}",
+	"DELETE /api/users/{id}",
 	"GET /api/users/{id}/projects",
 	"GET /api/admin/smtp",
 	"POST /api/admin/test-email",

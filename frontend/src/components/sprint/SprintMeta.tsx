@@ -18,7 +18,7 @@ export function SprintMeta({ sprint, done, total, estDone = 0, estTotal = 0, est
   const days = sprint.end_date ? daysUntil(sprint.end_date) : null
   return (
     <div className="sprint-meta">
-      {sprint.goal && <span className="meta-item"><IconTarget />{sprint.goal}</span>}
+      {sprint.goal && <span className="meta-item meta-goal" title={sprint.goal}><IconTarget /><span className="meta-goal-text">{sprint.goal}</span></span>}
       {sprint.end_date && (
         <span className={`meta-item ${days !== null && days < 0 ? 'overdue' : ''}`} title={`${formatDate(sprint.start_date, lang)} – ${formatDate(sprint.end_date, lang)}`}>
           <IconCalendar />

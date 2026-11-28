@@ -118,7 +118,7 @@ export function EmailSettingsView() {
         <div className={`note ${data.configured ? 'note-ok' : ''}`}>{data.configured ? t('cfg.email.configured') : t('cfg.email.notConfigured')}</div>
         {data.source === 'env' && <div className="note note-info">{t('cfg.envNote')}</div>}
         <SettingsRow label={t('cfg.email.host')} hint={t('cfg.email.hostHint')} htmlFor="cfg-smtp-host">
-          <input id="cfg-smtp-host" className="input" value={d.host} onChange={(e) => form.set('host', e.target.value)} placeholder="smtp.example.com" autoComplete="off" />
+          <input id="cfg-smtp-host" className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={d.host} onChange={(e) => form.set('host', e.target.value)} placeholder="smtp.example.com" autoComplete="off" />
         </SettingsRow>
         <SettingsRow label={t('cfg.email.port')} hint={t('cfg.email.portHint')} htmlFor="cfg-smtp-port">
           <input id="cfg-smtp-port" className="input input-narrow" type="number" min={1} max={65535} value={d.port} onChange={(e) => form.set('port', e.target.value)} />
@@ -132,7 +132,7 @@ export function EmailSettingsView() {
           />
         </SettingsRow>
         <SettingsRow label={t('cfg.email.user')} hint={t('cfg.email.userHint')} htmlFor="cfg-smtp-user">
-          <input id="cfg-smtp-user" className="input" value={d.user} onChange={(e) => form.set('user', e.target.value)} autoComplete="off" />
+          <input id="cfg-smtp-user" className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={d.user} onChange={(e) => form.set('user', e.target.value)} autoComplete="off" />
         </SettingsRow>
         <SettingsRow label={t('cfg.email.password')} hint={t('cfg.email.passwordHint')} htmlFor="cfg-smtp-pass">
           <SecretInput
@@ -148,7 +148,7 @@ export function EmailSettingsView() {
         </SettingsRow>
         <SettingsRow label={t('cfg.email.test')} hint={dirty ? t('cfg.saveFirst') : t('cfg.email.testHint')}>
           <form className="inline-form inline-form-flush" onSubmit={(e) => { e.preventDefault(); sendTest() }}>
-            <input className="input" type="email" value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('admin.recipient')} />
+            <input className="input" type="email" value={to} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setTo(e.target.value)} aria-label={t('admin.recipient')} />
             <button className="btn" disabled={sending || dirty || !data.configured}>{t('admin.send')}</button>
           </form>
         </SettingsRow>
@@ -200,8 +200,9 @@ export function SsoSettingsView() {
       setProbing(false)
     }
   }
+  // Technical values (URLs, IDs, claims, domains): no auto-capitalisation/-correction on phones.
   const text = (key: keyof typeof d, id: string, placeholder?: string, mono = false) => (
-    <input id={id} className={`input ${mono ? 'mono' : ''}`} value={String(d[key])} placeholder={placeholder} autoComplete="off"
+    <input id={id} className={`input ${mono ? 'mono' : ''}`} {...(key === 'display_name' ? {} : { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false })} value={String(d[key])} placeholder={placeholder} autoComplete="off"
       onChange={(e) => form.set(key, e.target.value as never)} />
   )
   const toggle = (key: 'enabled' | 'auto_create' | 'link_by_email' | 'trust_email' | 'password_login', label: string) => (

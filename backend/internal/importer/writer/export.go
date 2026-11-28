@@ -227,7 +227,7 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		users[uid] = true
 	}
 	rows.Close()
-	urows, err := svc.DB.Query(`SELECT id, name, email, username, is_active FROM users ORDER BY id`)
+	urows, err := svc.DB.Query(`SELECT id, name, email, username, is_active FROM users WHERE deleted_at IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

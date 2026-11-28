@@ -34,12 +34,12 @@ export function MembersTab({ data, canManage }: { data: ProjectData; canManage: 
   return (
     <section className="card-section">
       <h2>{t('settings.members')}</h2>
-      <table className="table">
+      <table className="table member-table">
         <tbody>
           {data.members.map((m) => (
             <tr key={m.user_id} className={m.is_active ? '' : 'inactive'}>
-              <td className="cell-user"><Avatar id={m.user_id} name={m.name} size={26} /><div><div>{m.name}</div><div className="muted small">@{m.username} · {m.email}</div></div></td>
-              <td style={{ width: 150, textAlign: 'right' }}>
+              <td className="cell-user"><Avatar id={m.user_id} name={m.name} size={26} /><div className="cell-user-text"><div>{m.name}</div><div className="muted small">@{m.username} · {m.email}</div></div></td>
+              <td className="cell-role">
                 <Picker
                   className="pill"
                   align="right"
@@ -53,7 +53,7 @@ export function MembersTab({ data, canManage }: { data: ProjectData; canManage: 
                   <span className="label">{t(`role.${m.role}`)}</span><span className="caret"><IconChevronDown /></span>
                 </Picker>
               </td>
-              <td style={{ width: 40 }}>
+              <td className="cell-actions">
                 {canManage && !isSelfLocked(m.user_id) && <button className="icon-btn danger" title={t('app.remove')} onClick={() => remove(m.user_id)}><IconTrash /></button>}
               </td>
             </tr>

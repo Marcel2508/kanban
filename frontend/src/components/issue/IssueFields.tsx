@@ -33,6 +33,7 @@ export function EstimatePicker({ value, mode, onChange, disabled, className = 'p
       ariaLabel={t('est.label')}
       searchable
       searchPlaceholder={t('est.placeholder')}
+      searchInputMode="decimal"
       width={220}
       disabled={disabled}
       value={value === null ? '' : String(value)}

@@ -260,6 +260,11 @@ CREATE TABLE import_map (
 	PRIMARY KEY (source, source_url, kind, external_id)
 );
 `,
+	// 11: deleted users — the row stays (anonymized, without credentials) so names in comments,
+	// attachments and history keep resolving; deleted users are hidden from every list.
+	`
+ALTER TABLE users ADD COLUMN deleted_at TEXT;
+`,
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

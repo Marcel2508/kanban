@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
 import { createSprint, deleteSprint, type Estimation, type Issue, type Sprint } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
@@ -20,6 +20,7 @@ import { neighbours } from '../../lib/ranking'
 import { BacklogSection } from './BacklogSection'
 import { BACKLOG, buildSections, sectionSprintId, sprintSectionId } from './sections'
 import { CompleteSprintModal, SprintModal } from './SprintModals'
+import { nextPanelState } from '../../components/layout/panelHistory'
 
 /** Remount per project so local state never leaks across projects. */
 export default function BacklogRoute() {
@@ -36,6 +37,7 @@ function Backlog() {
   const run = useRun()
   const invalidate = useInvalidate()
   const [, setParams] = useSearchParams()
+  const location = useLocation()
   const project = useProject(projectKey)
   const issues = useIssues(projectKey)
   const move = useMoveIssue(projectKey)
@@ -62,7 +64,7 @@ function Backlog() {
   if (!data || !issues.data) return <ListSkeleton />
 
   const hasActive = openSprints.some((s) => s.state === 'active')
-  const open = (i: Issue) => setParams({ issue: i.key })
+  const open = (i: Issue) => setParams({ issue: i.key }, { state: nextPanelState(location.state) })
   const backlogIssues = sections.get(BACKLOG) ?? []
 
   const onDragEnd = (r: DropResult) => {

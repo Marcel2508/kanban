@@ -584,7 +584,7 @@ var importUsernameClean = regexp.MustCompile(`[^a-zA-Z0-9_.-]+`)
 func (w *importWriter) setupUsers(tx *sql.Tx) error {
 	byEmail, byUsername := map[string]int64{}, map[string]int64{}
 	usernames := map[int64]string{}
-	rows, err := tx.Query(`SELECT id, email, username FROM users`)
+	rows, err := tx.Query(`SELECT id, email, username FROM users WHERE deleted_at IS NULL`)
 	if err != nil {
 		return err
 	}

@@ -172,6 +172,17 @@ export default function MarkdownEditor({
     } else setQuery(null)
   }
 
+  // Open the suggestions above the field when there is no room below it: on phones the
+  // composer sits at the bottom of the panel and the keyboard covers the lower screen.
+  const mentionOpen = !!query && matches.length > 0
+  const [mentionUp, setMentionUp] = useState(false)
+  useLayoutEffect(() => {
+    if (!mentionOpen || !ref.current) return
+    const r = ref.current.getBoundingClientRect()
+    const viewportBottom = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight
+    setMentionUp(viewportBottom - r.bottom < 220 && r.top > viewportBottom - r.bottom)
+  }, [mentionOpen])
+
   const pick = (m: Member) => {
     if (!query) return
     const [caret] = selection()
@@ -314,8 +325,8 @@ export default function MarkdownEditor({
               uploadFiles(files)
             }}
           />
-          {query && matches.length > 0 && (
-            <div className="mention-pop">
+          {mentionOpen && (
+            <div className={`mention-pop ${mentionUp ? 'up' : ''}`}>
               {matches.map((m, i) => (
                 <button type="button" key={m.user_id} className={i === sel ? 'sel' : ''} onMouseDown={(e) => { e.preventDefault(); pick(m) }}>
                   <Avatar id={m.user_id} name={m.name} size={20} />

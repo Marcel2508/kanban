@@ -74,7 +74,7 @@ export function Sidebar({ me, current, section, open, onSearch, onHelp, onLogout
       <nav className="side-nav">
         {me.user.is_admin && <NavLink to="/admin"><IconShield />{t('nav.admin')}</NavLink>}
         <NavLink to="/profile"><IconUser />{t('nav.profile')}</NavLink>
-        <button onClick={onHelp}><IconKeyboard />{t('nav.shortcuts')}<span className="nav-kbd" style={{ display: 'inline-flex' }}><kbd>?</kbd></span></button>
+        <button className="nav-shortcuts" onClick={onHelp}><IconKeyboard />{t('nav.shortcuts')}<span className="nav-kbd" style={{ display: 'inline-flex' }}><kbd>?</kbd></span></button>
         <button onClick={onLogout}><IconLogout />{t('auth.logout')}</button>
       </nav>
       <div className="side-user">

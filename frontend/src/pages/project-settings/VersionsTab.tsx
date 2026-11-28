@@ -81,7 +81,7 @@ function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
   useEffect(() => setName(v.name), [v.name])
   return (
     <div className={`version-row ${v.released ? 'released' : ''}`}>
-      <span className="row-gap" style={{ gap: 8, minWidth: 0 }}>
+      <span className="row-gap v-name" style={{ gap: 8, minWidth: 0 }}>
         <span className="muted"><IconTag /></span>
         <input className="input input-sm" disabled={!canEdit} value={name} aria-label={t('version.name')}
           onChange={(e) => setName(e.target.value)}
@@ -90,9 +90,9 @@ function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
       </span>
       <input className="input input-sm v-date" type="date" disabled={!canEdit} value={v.release_date ?? ''} title={formatDate(v.release_date, lang)} aria-label={t('version.releaseDate')}
         onChange={(e) => onSave({ release_date: e.target.value || null })} />
-      <label className="check"><input type="checkbox" disabled={!canEdit} checked={v.released} onChange={(e) => onSave({ released: e.target.checked })} /> {t('version.released')}</label>
+      <label className="check v-rel"><input type="checkbox" disabled={!canEdit} checked={v.released} onChange={(e) => onSave({ released: e.target.checked })} /> {t('version.released')}</label>
       <span className="muted small v-count">{t('version.issues', { n: count })}</span>
-      {canDelete ? <button className="icon-btn danger" title={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span />}
+      {canDelete ? <button className="icon-btn danger v-del" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span className="v-del" />}
     </div>
   )
 }

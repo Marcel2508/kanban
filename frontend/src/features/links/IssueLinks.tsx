@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { nextPanelState } from '../../components/layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
 import { useInvalidate, useIssues, useRun } from '../../hooks'
 import { useT, type TKey } from '../../i18n'
@@ -14,6 +15,7 @@ import './links.css'
 /** Links section in the issue panel (blocks / blocked by / duplicates / relates). */
 export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetail; data: ProjectData; canEdit: boolean }) {
   const t = useT()
+  const location = useLocation()
   const run = useRun()
   const invalidate = useInvalidate()
   const projectKey = issue.project_key
@@ -78,7 +80,7 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
                     const lane = other ? data.lanes.find((l) => l.id === other.lane_id) : undefined
                     return (
                       <div key={e.id} className="link-row">
-                        <Link to={`?issue=${e.otherKey}`}>
+                        <Link to={`?issue=${e.otherKey}`} state={nextPanelState(location.state)}>
                           {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                           <span className="issue-key">{e.otherKey}</span>
                           <span className={`link-title ${lane?.is_done ? 'done' : ''}`}>{other?.title ?? ''}</span>

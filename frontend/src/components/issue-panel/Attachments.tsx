@@ -5,6 +5,7 @@ import { relativeTime, useLang, useT } from '../../i18n'
 import { formatSize } from '../../lib/format'
 import { confirmDialog } from '../Dialog'
 import { IconClip, IconFile, IconTrash, toast } from '../ui'
+import { isCoarsePointer } from '../../lib/viewport'
 
 /** Attachment grid with thumbnails plus a drop zone / file picker. Hidden for viewers without attachments. */
 export function Attachments({ issue, canEdit, onChange }: { issue: IssueDetail; canEdit: boolean; onChange: () => void }) {
@@ -68,7 +69,7 @@ export function Attachments({ issue, canEdit, onChange }: { issue: IssueDetail; 
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
           >
-            <IconClip /> {busy ? t('issue.uploading') : t('issue.dropFiles')}
+            <IconClip /> {busy ? t('issue.uploading') : isCoarsePointer() ? t('issue.addFilesTouch') : t('issue.dropFiles')}
             <input ref={input} type="file" multiple hidden onChange={(e) => { if (e.target.files) upload(e.target.files); e.target.value = '' }} />
           </div>
         )}

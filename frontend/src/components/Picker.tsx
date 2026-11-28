@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
+import { isCoarsePointer } from '../lib/viewport'
 import { IconChevronDown } from './ui'
 
 export interface PickerOption {
@@ -30,18 +31,20 @@ interface Props {
   searchPlaceholder?: string
   /** dynamic entry derived from the search text, e.g. "Create version 'x'" */
   extraOption?: (query: string) => PickerOption | null
+  /** on-screen keyboard for the search box, e.g. "decimal" for numbers */
+  searchInputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']
 }
 
 /**
  * Accessible dropdown picker rendered in a portal (so it is never clipped by
  * scroll containers like the issue panel). Arrow keys, Enter, Esc, type-to-search.
  */
-export function Picker({ value, options, onChange, children, ariaLabel, disabled, searchable, width = 248, align = 'left', className = '', title, searchPlaceholder, extraOption }: Props) {
+export function Picker({ value, options, onChange, children, ariaLabel, disabled, searchable, width = 248, align = 'left', className = '', title, searchPlaceholder, extraOption, searchInputMode }: Props) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -55,16 +58,19 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
 
   const place = () => {
     const r = btn.current?.getBoundingClientRect()
-    if (!r) return
+    if (!r) return false
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const w = Math.min(width, vw - 16)
+    if (r.bottom < 0 || r.top > vh) return false // trigger scrolled out of view
+    // form-style triggers (Select) get a menu at least as wide as the field
+    const w = Math.min(className.includes('as-input') ? Math.max(width, r.width) : width, vw - 16)
     let left = align === 'right' ? r.right - w : r.left
     left = Math.max(8, Math.min(left, vw - w - 8))
     const below = vh - r.bottom - 12
     const above = r.top - 12
-    if (below >= 220 || below >= above) setPos({ left, top: r.bottom + 6, maxHeight: Math.min(360, below) })
-    else setPos({ left, bottom: vh - r.top + 6, maxHeight: Math.min(360, above) })
+    if (below >= 220 || below >= above) setPos({ left, width: w, top: r.bottom + 6, maxHeight: Math.min(360, below) })
+    else setPos({ left, width: w, bottom: vh - r.top + 6, maxHeight: Math.min(360, above) })
+    return true
   }
 
   const openMenu = () => {
@@ -85,27 +91,37 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
 
   useLayoutEffect(() => {
     if (!open) return
-    if (searchable) search.current?.focus()
-    else menu.current?.focus()
+    // Touch: focusing the search box would pop up the keyboard (covering the list) on every tap.
+    if (searchable && !isCoarsePointer()) search.current?.focus()
+    else menu.current?.focus({ preventScroll: true })
   }, [open, searchable])
 
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => {
+    // pointerdown (not mousedown): iOS only synthesizes mouse events for some tap targets
+    const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (menu.current?.contains(target) || btn.current?.contains(target)) return
       close(false)
     }
     const onScroll = (e: Event) => {
-      if (menu.current?.contains(e.target as Node)) return
-      close(false)
+      const target = e.target
+      if (target instanceof Node && menu.current?.contains(target)) return
+      // A scroller that doesn't contain the trigger can't move it (e.g. a text field resetting
+      // its scrollLeft on blur, or another list on the page).
+      if (target instanceof Element && btn.current && !target.contains(btn.current)) return
+      // The page or a container around the trigger scrolled (incl. iOS panning for the
+      // keyboard): follow the trigger, close only once it is out of view.
+      if (!place()) close(false)
     }
-    const onResize = () => close(false)
-    document.addEventListener('mousedown', onDown)
+    // Only width changes count: on phones the height changes whenever the keyboard or browser bars move.
+    const startWidth = window.innerWidth
+    const onResize = () => { if (window.innerWidth !== startWidth || !place()) close(false) }
+    document.addEventListener('pointerdown', onDown)
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', onResize)
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerdown', onDown)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', onResize)
     }
@@ -146,13 +162,14 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
           role="listbox"
           tabIndex={-1}
           aria-label={ariaLabel}
-          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxHeight }}
+          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }}
           onKeyDown={onKey}
         >
           {searchable && (
             <input
               ref={search}
               className="menu-search"
+              inputMode={searchInputMode}
               placeholder={searchPlaceholder ?? t('app.search')}
               value={q}
               onChange={(e) => { setQ(e.target.value); setSel(0) }}

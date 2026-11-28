@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import {
-  createUser, removeMember, setMemberRole, updateUser, type Lang, type Project, type Role, type User, type UserFields,
+  createUser, deleteUser, removeMember, setMemberRole, updateUser, type Lang, type Project, type Role, type User, type UserFields,
 } from '../../api'
+import { confirmDialog } from '../../components/Dialog'
 import { Select } from '../../components/Picker'
 import { ErrorNote, Field, Modal } from '../../components/ui'
 import { useInvalidate, useMeData, useProjects, useRun, useSubmit, useUserProjects } from '../../hooks'
 import { useT } from '../../i18n'
 import { ROLES } from '../../lib/roles'
+import { isCoarsePointer } from '../../lib/viewport'
 
 type TextField = 'name' | 'username' | 'email' | 'password'
 
@@ -58,6 +60,20 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
     invalidate.project(p.key)
   }
 
+  const remove = async () => {
+    if (!user) return
+    const ok = await confirmDialog({
+      title: t('admin.deleteUserTitle', { name: user.name }),
+      message: t('admin.deleteUserMessage'),
+      confirmLabel: t('admin.deleteUser'),
+      danger: true,
+    })
+    if (!ok || !(await run(() => deleteUser(user.id))).ok) return
+    invalidate.users()
+    invalidate.allProjects()
+    onClose()
+  }
+
   const roleFor = (p: Project): Role | '' => {
     if (!user) return newAccess[p.id] ?? ''
     return access.data?.find((a) => a.project_id === p.id)?.role ?? ''
@@ -67,9 +83,9 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
     <Modal title={user ? t('admin.editUser') : t('admin.newUser')} onClose={onClose} width={640}>
       <form className="stack" onSubmit={save}>
         <div className="grid2">
-          <Field label={t('user.name')}><input className="input" value={f.name} onChange={set('name')} required autoFocus /></Field>
-          <Field label={t('user.username')}><input className="input" value={f.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{2,32}" /></Field>
-          <Field label={t('user.email')}><input className="input" type="email" value={f.email} onChange={set('email')} required /></Field>
+          <Field label={t('user.name')}><input className="input" value={f.name} onChange={set('name')} required autoFocus={!user && !isCoarsePointer()} /></Field>
+          <Field label={t('user.username')}><input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{2,32}" /></Field>
+          <Field label={t('user.email')}><input className="input" type="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.email} onChange={set('email')} required /></Field>
           <Field label={t('user.lang')}>
             <Select ariaLabel={t('user.lang')} value={f.lang} onChange={(v) => setF({ ...f, lang: v as Lang })} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} />
           </Field>
@@ -106,6 +122,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
 
         <ErrorNote error={error} />
         <div className="row-end">
+          {user && !isSelf && <button type="button" className="btn btn-danger-ghost push-left" onClick={remove}>{t('admin.deleteUser')}</button>}
           <button type="button" className="btn" onClick={onClose}>{t('app.cancel')}</button>
           <button className="btn btn-primary">{user ? t('app.save') : t('app.create')}</button>
         </div>

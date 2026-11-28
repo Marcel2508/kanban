@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { nextPanelState } from '../layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
 import IssueRefs from '../../features/gitlab/IssueRefs'
 import IssueLinks from '../../features/links/IssueLinks'
@@ -50,6 +51,7 @@ export default function IssuePanel({ issueKey, onClose }: { issueKey: string; on
 
 function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: ProjectData; onClose: () => void }) {
   const t = useT()
+  const location = useLocation()
   const me = useMeData()
   const canEdit = issue.role !== 'viewer'
   const [tab, setTab] = useState<'comments' | 'activity'>('comments')
@@ -62,7 +64,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
       <div className="panel-top">
         <div className="panel-crumbs">
           <Link to={`/p/${issue.project_key}/board`}>{issue.project_key}</Link>
-          {issue.parent_key && <><span>/</span><Link to={`?issue=${issue.parent_key}`}>{issue.parent_key}</Link></>}
+          {issue.parent_key && <><span>/</span><Link to={`?issue=${issue.parent_key}`} state={nextPanelState(location.state)}>{issue.parent_key}</Link></>}
           <span>/</span>
           <span className="issue-key strong">{issue.key}</span>
         </div>
