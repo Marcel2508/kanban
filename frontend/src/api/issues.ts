@@ -29,9 +29,8 @@ export const uploadAttachments = (issueKey: string, files: { file: File; name?: 
   upload<Attachment[]>(`/issues/${seg(issueKey)}/attachments`, files)
 export const deleteAttachment = (id: number) => del(`/attachments/${seg(id)}`)
 
-/** URL to view (images/PDF inline) or download an attachment. */
+/** URL to view (inline: only types the server allows, see features/attachments/viewer.ts) or download an attachment. */
 export function attachmentUrl(a: Pick<Attachment, 'id' | 'mime'>, inline = false): string {
   return `/api/attachments/${a.id}${inline ? '?inline=1' : ''}`
 }
-export const isInlineMime = (mime: string) => mime.startsWith('image/') || mime === 'application/pdf'
 export const isPreviewImage = (mime: string) => mime.startsWith('image/') && mime !== 'image/svg+xml'

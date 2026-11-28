@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { logout } from '../../api'
+import { AttachmentViewerHost } from '../../features/attachments/AttachmentViewer'
 import NotificationBell from '../../features/notifications/NotificationBell'
 import { useNotificationStream } from '../../features/notifications/api'
 import { Brand } from '../../features/theme/Brand'
@@ -92,6 +93,7 @@ export default function Layout() {
       )}
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
       {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}
+      <AttachmentViewerHost />
       <DialogHost />
     </div>
   )

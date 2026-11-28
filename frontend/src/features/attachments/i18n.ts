@@ -1,0 +1,31 @@
+// Translations for the attachment viewer. Keep de/en keys identical (type-checked in i18n/index.tsx).
+export const attachmentsI18n = {
+  de: {
+    'viewer.download': 'Herunterladen',
+    'viewer.openTab': 'In neuem Tab öffnen',
+    'viewer.open': 'Öffnen',
+    'viewer.close': 'Schließen',
+    'viewer.prev': 'Vorheriger Anhang',
+    'viewer.next': 'Nächster Anhang',
+    'viewer.noPreview': 'Für diesen Dateityp gibt es keine Vorschau.',
+    'viewer.pdfHint': 'PDF-Dokument – öffnet im PDF-Viewer des Browsers.',
+    'viewer.playError': 'Diese Datei kann der Browser nicht abspielen.',
+    'viewer.textTruncated': 'Gekürzt – die ganze Datei gibt es über „Herunterladen“.',
+    'viewer.loadError': 'Die Datei konnte nicht geladen werden.',
+    'viewer.counter': '{n} von {total}',
+  },
+  en: {
+    'viewer.download': 'Download',
+    'viewer.openTab': 'Open in new tab',
+    'viewer.open': 'Open',
+    'viewer.close': 'Close',
+    'viewer.prev': 'Previous attachment',
+    'viewer.next': 'Next attachment',
+    'viewer.noPreview': 'There is no preview for this file type.',
+    'viewer.pdfHint': 'PDF document – opens in the browser’s PDF viewer.',
+    'viewer.playError': 'Your browser can’t play this file.',
+    'viewer.textTruncated': 'Truncated – download the file to see all of it.',
+    'viewer.loadError': 'The file could not be loaded.',
+    'viewer.counter': '{n} of {total}',
+  },
+}

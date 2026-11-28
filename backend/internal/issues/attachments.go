@@ -143,9 +143,12 @@ func (svc *Service) attachmentForUser(u *domain.User, id int64) (*domain.Attachm
 	return &at, stored, s, role, nil
 }
 
+// Keep in sync with viewerKind in frontend/src/features/attachments/viewer.ts.
 var inlineSafe = map[string]bool{
 	"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/avif": true,
-	"application/pdf": true, "text/plain": true, "video/mp4": true,
+	"application/pdf": true, "text/plain": true,
+	"video/mp4": true, "video/webm": true, "video/quicktime": true,
+	"audio/mpeg": true, "audio/mp4": true, "audio/ogg": true, "audio/wav": true, "audio/webm": true, "audio/aac": true,
 }
 
 // DownloadAttachment streams an attachment; ?inline=1 renders safe types inline, everything is sandboxed.

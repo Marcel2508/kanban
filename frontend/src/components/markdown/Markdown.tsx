@@ -1,6 +1,7 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../../i18n'
+import { markdownImageItem, openViewer } from '../../features/attachments/viewer'
 import { highlightMentions, isAttachmentImage } from '../../lib/markdown'
 
 // Minimal hast shape for the plugin below (avoids a dependency on @types/hast).
@@ -41,7 +42,11 @@ export function Markdown({ text, onToggleTask }: { text: string; onToggleTask?: 
               return <a href={s} target="_blank" rel="noopener noreferrer" className="md-img-external" title={t('editor.externalImage')}>{alt || s}</a>
             }
             return (
-              <a href={s} target="_blank" rel="noopener noreferrer" className="md-img-link" title={t('editor.openImage')} onClick={(e) => e.stopPropagation()}>
+              <a href={s} target="_blank" rel="noopener noreferrer" className="md-img-link" title={t('editor.openImage')} onClick={(e) => {
+                e.stopPropagation()
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+                if (openViewer([markdownImageItem(s, alt ?? '')])) e.preventDefault()
+              }}>
                 <img src={s} alt={alt ?? ''} loading="lazy" className="md-img" />
               </a>
             )

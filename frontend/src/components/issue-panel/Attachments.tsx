@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { attachmentUrl, deleteAttachment, isInlineMime, isPreviewImage, uploadAttachments, type IssueDetail } from '../../api'
+import { attachmentUrl, deleteAttachment, isPreviewImage, uploadAttachments, type IssueDetail } from '../../api'
+import { attachmentItem, openViewer } from '../../features/attachments/viewer'
 import { useMeData, useRun } from '../../hooks'
 import { relativeTime, useLang, useT } from '../../i18n'
 import { formatSize } from '../../lib/format'
@@ -33,6 +34,12 @@ export function Attachments({ issue, canEdit, onChange }: { issue: IssueDetail; 
     if (ok && (await run(() => deleteAttachment(id))).ok) onChange()
   }
 
+  // Opens the viewer; plain clicks only (Ctrl/⌘-click keeps "open in new tab").
+  const view = (e: React.MouseEvent, index: number) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+    if (openViewer(issue.attachments.map(attachmentItem), index)) e.preventDefault()
+  }
+
   if (!canEdit && issue.attachments.length === 0) return null
   const canDelete = (userId: number | null) => canEdit && (userId === me.user.id || issue.role === 'owner')
 
@@ -42,13 +49,13 @@ export function Attachments({ issue, canEdit, onChange }: { issue: IssueDetail; 
       <div className="attachments">
         {issue.attachments.length > 0 && (
           <div className="att-grid">
-            {issue.attachments.map((a) => (
+            {issue.attachments.map((a, i) => (
               <div key={a.id} className="attachment">
-                <a href={attachmentUrl(a, isInlineMime(a.mime))} target="_blank" rel="noreferrer" className="att-thumb">
-                  {isPreviewImage(a.mime) ? <img src={attachmentUrl(a, true)} alt={a.filename} loading="lazy" /> : <IconFile />}
+                <a href={attachmentItem(a).url} className="att-thumb" onClick={(e) => view(e, i)} aria-label={a.filename}>
+                  {isPreviewImage(a.mime) ? <img src={attachmentUrl(a, true)} alt="" loading="lazy" /> : <IconFile />}
                 </a>
                 <div className="att-info">
-                  <a href={attachmentUrl(a)} className="att-name" title={a.filename}>{a.filename}</a>
+                  <a href={attachmentItem(a).url} className="att-name" title={a.filename} onClick={(e) => view(e, i)}>{a.filename}</a>
                   <span className="muted small">{formatSize(a.size)} · {relativeTime(a.created_at, lang)}</span>
                 </div>
                 {canDelete(a.user_id) && (

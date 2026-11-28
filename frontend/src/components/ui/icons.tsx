@@ -35,3 +35,7 @@ export const IconKey = () => <I><circle cx="5" cy="11" r="3" /><path d="M7.2 8.8
 export const IconCopy = () => <I size={14}><rect x="5" y="5" width="9" height="9" rx="1.5" /><path d="M11 5V3.5A1.5 1.5 0 009.5 2h-6A1.5 1.5 0 002 3.5v6A1.5 1.5 0 003.5 11H5" /></I>
 export const IconGauge = () => <I size={13}><path d="M2.5 11a5.5 5.5 0 1111 0" /><path d="M8 11l2.5-3.5" /></I>
 export const IconFilter = () => <I size={14}><path d="M2 3.5h12l-4.5 5.2v4.3l-3-1.5V8.7z" /></I>
+export const IconChevronLeft = ({ size = 16 }: { size?: number }) => <I size={size}><path d="M10 3.5L5.5 8l4.5 4.5" /></I>
+export const IconChevronRight = ({ size = 16 }: { size?: number }) => <I size={size}><path d="M6 3.5L10.5 8 6 12.5" /></I>
+export const IconDownload = () => <I><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10" /></I>
+export const IconExternal = () => <I><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v4h-9v-9h4" /></I>

@@ -18,7 +18,7 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Backlog & sprints**, optional per project. The sprint header shows goal, remaining time and progress in issues and story points.
   Without sprints, the backlog is simply the prioritized list of all open issues.
 - **Issues** in a side panel: status, assignee, priority, estimate (story points or hours), version, sprint,
-  **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments**,
+  **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio and text open in a built-in viewer),
   **comments with @mentions** and a complete **history**.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
