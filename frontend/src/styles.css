@@ -431,6 +431,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
    Backlog
    ========================================================================= */
 .backlog { display: flex; flex-direction: column; gap: 18px; }
+/* The backlog grows with the screen up to a readable width, then stays centred (like the settings pages). */
+.page.page-backlog { max-width: calc(1600px + 64px); margin-inline: auto; } /* 1600px content + page padding */
 .bl-section { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-xs); overflow: hidden; }
 .bl-section.is-active { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
 .bl-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 8px; background: var(--bg-sunken); border-bottom: 1px solid var(--border); flex-wrap: wrap; min-height: 52px; }
