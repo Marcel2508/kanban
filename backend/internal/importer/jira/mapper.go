@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"kanban/internal/importer"
 	"math"
+	"path"
 	"sort"
 	"strings"
 )
@@ -78,14 +79,44 @@ func (m *mapper) user(u *apiUser) string {
 // text converts a description or comment; att maps attachment file names of the issue to their
 // ids, so that wiki images and attachment links point to the imported files.
 func (m *mapper) text(raw json.RawMessage, att map[string]string) string {
-	if m.s.api == "3" {
-		return adfToMarkdown(raw)
+	if m.s.api != "3" {
+		var str string
+		if json.Unmarshal(raw, &str) == nil {
+			return wikiConv{att: att}.markdown(str)
+		}
 	}
-	var str string
-	if json.Unmarshal(raw, &str) == nil {
-		return wikiConv{att: att}.markdown(str)
+	return linkADFMedia(adfToMarkdown(raw), att) // some v2 fields may still carry ADF on Cloud
+}
+
+// linkADFMedia points the "📎 name" references the ADF conversion leaves for media nodes to the
+// issue's attachment of that name (ADF media ids are Atlassian media ids, not attachment ids).
+func linkADFMedia(md string, att map[string]string) string {
+	if len(att) == 0 || !strings.Contains(md, "📎 ") {
+		return md
 	}
-	return adfToMarkdown(raw) // some v2 fields may still carry ADF on Cloud
+	names := make([]string, 0, len(att))
+	for n := range att {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool { return len(names[i]) > len(names[j]) }) // longest first
+	// one pass, longest names first: a replacement is never matched again
+	pairs := make([]string, 0, 2*len(names))
+	for _, n := range names {
+		if isImageName(n) {
+			pairs = append(pairs, "📎 "+n, "!["+mdLinkText(n)+"](attachment:"+att[n]+")")
+		} else {
+			pairs = append(pairs, "📎 "+n, "[📎 "+mdLinkText(n)+"](attachment:"+att[n]+")")
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace(md)
+}
+
+func isImageName(n string) bool {
+	switch strings.ToLower(path.Ext(n)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		return true
+	}
+	return false
 }
 
 func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {

@@ -111,7 +111,7 @@ func TestJiraCloudImport(t *testing.T) {
 		"- [x] Entwurf\n- [ ] Review",
 		"```css\n.hero { height: 60vh; }\n```",
 		"| Breakpoint | Spalten |\n| --- | --- |\n| md | 2 |",
-		"📎 screen.png",
+		"![screen.png](attachment:20001)",
 	} {
 		if !strings.Contains(i1.Description, want) {
 			t.Errorf("ABC-1 description lacks %q:\n%s", want, i1.Description)

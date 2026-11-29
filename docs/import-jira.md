@@ -94,7 +94,8 @@ watchers, votes, change history, permission schemes, dashboards and filters.
 ## Known limitations
 
 - Sub-tasks whose parent issue is excluded by `--jql`/`--since` are imported as regular issues (with a warning).
-- Jira Cloud images (Atlassian media) appear as a reference “📎 filename”; the file itself is in the issue's attachments.
+- Embedded images and files are linked to the imported attachment by file name; if the file is not an attachment of the
+  issue (or `--no-attachments` is used), a reference “📎 filename” remains.
 - Formatting without a Markdown equivalent (colors, underline, macros) is lost; the text is kept.
 - When rate-limited (HTTP 429/503), the import waits automatically (`Retry-After`) and retries.
 - Credentials are only sent to the given Jira address; redirects to other hosts are rejected
