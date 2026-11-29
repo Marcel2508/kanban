@@ -22,6 +22,8 @@ export function useInvalidate() {
       allIssueLists: () => inv(qk.allIssueLists),
       /** one issue detail (plus its GitLab refs) */
       issue: (key: string) => inv(qk.issue(key)),
+      /** every cached issue detail (e.g. a label or type they reference was deleted) */
+      allIssues: () => inv(qk.allIssues),
       /** an issue changed: its detail, the project's lists and the parent's subtask list */
       issueChanged: (projectKey: string, issueKey?: string, parentKey?: string | null) => {
         inv(qk.issues(projectKey))

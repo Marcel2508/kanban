@@ -34,7 +34,7 @@ export function TypeIcon({ type, icon, color, title }: { type?: IssueType; icon?
   return <span className={`type-icon lc-${type?.color ?? color ?? 'gray'}`} title={title ?? type?.name}>{GLYPHS[i] ?? GLYPHS.task}</span>
 }
 
-/** Issue type picker (panel, create dialog); "no type" only when the issue has none or `allowNone`. */
+/** Issue type picker (panel, create dialog); "no type" is always offered (a type is optional). */
 export function TypePicker({ types, value, onChange, disabled, className = 'pill', caret = true }: {
   types: IssueType[]
   value: number | null

@@ -3,7 +3,7 @@ import { BlockedBadge } from '../../features/links/BlockedBadge'
 import { memberName } from '../../lib/format'
 import { Avatar, IconClip, IconComment, IconSub, PriorityIcon } from '../ui'
 import { EstimateChip, VersionChip } from './IssueFields'
-import { LabelChips } from './Labels'
+import { LabelChips, labelsOf } from './Labels'
 import { TypeIcon, typeOf } from './Types'
 import { SubtaskProgress } from './SubtaskProgress'
 
@@ -36,7 +36,7 @@ export function IssueCard({ issue, members, versions = [], labels = [], types = 
         <PriorityIcon p={issue.priority} />
       </div>
       <div className="card-title">{issue.title}</div>
-      {issue.label_ids?.length > 0 && <div className="card-labels"><LabelChips labels={labels} ids={issue.label_ids} max={4} /></div>}
+      {labelsOf(labels, issue.label_ids).length > 0 && <div className="card-labels"><LabelChips labels={labels} ids={issue.label_ids} max={4} /></div>}
       <div className="card-foot">
         <span className="meta">
           <EstimateChip value={issue.estimate} mode={estimation} />

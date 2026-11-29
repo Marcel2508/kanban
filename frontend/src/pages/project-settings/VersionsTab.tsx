@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createVersion, deleteVersion, updateVersion, type ProjectData, type Version } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { sortVersions } from '../../components/issue/IssueFields'
@@ -6,6 +6,7 @@ import { IconTag, IconTrash } from '../../components/ui'
 import { useInvalidate, useIssues, useRun } from '../../hooks'
 import { formatDate, useLang, useT } from '../../i18n'
 import { canEditRole, canManageRole } from '../../lib/roles'
+import { NameInput } from './fields'
 
 /** Versions (release targets): rename, release date, released flag, issue count, delete (owners). */
 export function VersionsTab({ data }: { data: ProjectData }) {
@@ -77,16 +78,11 @@ function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
 }) {
   const t = useT()
   const lang = useLang()
-  const [name, setName] = useState(v.name)
-  useEffect(() => setName(v.name), [v.name])
   return (
     <div className={`version-row ${v.released ? 'released' : ''}`}>
       <span className="row-gap v-name" style={{ gap: 8, minWidth: 0 }}>
         <span className="muted"><IconTag /></span>
-        <input className="input input-sm" disabled={!canEdit} value={name} aria-label={t('version.name')}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => { if (name.trim() && name !== v.name) onSave({ name: name.trim() }); else setName(v.name) }}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        <NameInput value={v.name} disabled={!canEdit} ariaLabel={t('version.name')} onSave={(name) => onSave({ name })} />
       </span>
       <input className="input input-sm v-date" type="date" disabled={!canEdit} value={v.release_date ?? ''} title={formatDate(v.release_date, lang)} aria-label={t('version.releaseDate')}
         onChange={(e) => onSave({ release_date: e.target.value || null })} />
