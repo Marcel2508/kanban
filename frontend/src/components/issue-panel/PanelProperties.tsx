@@ -15,7 +15,8 @@ interface Props {
   issue: IssueDetail
   data: ProjectData
   canEdit: boolean
-  update: (body: IssuePatch) => void
+  /** resolves once the change is saved (or failed) */
+  update: (body: IssuePatch) => Promise<void> | void
 }
 
 /** Status/priority/assignee pills directly under the title. */

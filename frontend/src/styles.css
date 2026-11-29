@@ -838,7 +838,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .column-sum { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 1px 7px; border-radius: 9px; background: var(--bg-elev); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .column-quick { padding: 0 8px 2px; }
 .section-sum { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* Labels: one hue per colour name; chips tint it, in light and dark mode alike */
+/* Labels: one hue per colour name; chips tint it, in light and dark mode alike (60% text mix: >= 4.5:1 in both) */
 .lc-blue { --lc: #3b7ddd; } .lc-green { --lc: #2f9a57; } .lc-orange { --lc: #df7a1c; } .lc-purple { --lc: #9152d6; }
 .lc-red { --lc: #d9453d; } .lc-teal { --lc: #13958c; } .lc-pink { --lc: #d04a8c; } .lc-yellow { --lc: #c19a0b; }
 .lc-indigo { --lc: #5b5fd6; } .lc-gray { --lc: #7a808c; }
@@ -846,10 +846,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .label-chip {
   display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; max-width: 160px;
   font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--lc) 72%, var(--text)); background: color-mix(in srgb, var(--lc) 14%, transparent);
+  color: color-mix(in srgb, var(--lc) 60%, var(--text)); background: color-mix(in srgb, var(--lc) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--lc) 26%, transparent);
 }
-.label-chip.lc-gray { color: var(--muted); }
 .label-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); }
 .label-dot.auto { background: conic-gradient(#3b7ddd, #2f9a57, #df7a1c, #d9453d, #9152d6, #3b7ddd); }
 .card-labels { margin: -4px 0 10px; }

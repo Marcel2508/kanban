@@ -7,6 +7,7 @@ import { ErrorNote, Field, IconGrip, IconTrash, Modal, StatusDot } from '../../c
 import { useInvalidate, useIssues, useRun, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { laneTone } from '../../lib/lanes'
+import { NameInput } from './fields'
 
 /** Lane list with drag-to-reorder, inline rename, done flag, WIP limit and delete. */
 export function LanesTab({ data, canManage }: { data: ProjectData; canManage: boolean }) {
@@ -119,13 +120,7 @@ function WipInput({ lane, disabled, onSave }: { lane: Lane; disabled: boolean; o
 
 /** Inline lane rename; empty names revert. */
 function LaneName({ lane, disabled, onSave }: { lane: Lane; disabled: boolean; onSave: (n: string) => void }) {
-  const [v, setV] = useState(lane.name)
-  useEffect(() => setV(lane.name), [lane.name])
-  return (
-    <input className="input input-sm lane-name" aria-label={lane.name} disabled={disabled} value={v} onChange={(e) => setV(e.target.value)}
-      onBlur={() => { if (v.trim() && v !== lane.name) onSave(v.trim()); else setV(lane.name) }}
-      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-  )
+  return <NameInput className="lane-name" value={lane.name} ariaLabel={lane.name} disabled={disabled} onSave={onSave} />
 }
 
 /** Deleting a non-empty lane: choose where its issues go. */

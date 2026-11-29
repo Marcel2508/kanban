@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createIssueType, deleteIssueType, updateIssueType, type IssueType, type ProjectData, type TypeIcon as TypeIconName } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { TYPE_ICONS, TypeIcon } from '../../components/issue/Types'
@@ -7,9 +7,12 @@ import { IconChevronDown, IconTrash } from '../../components/ui'
 import { useInvalidate, useIssues, useRun } from '../../hooks'
 import { useT, type TKey } from '../../i18n'
 import { canManageRole } from '../../lib/roles'
-import { ColorPicker } from './LabelsTab'
+import { ColorPicker, NameInput } from './fields'
 
 type TypeFields = Partial<Pick<IssueType, 'name' | 'icon' | 'color' | 'is_default'>>
+
+/** Longest type name the server accepts (planning.CleanTypeName). */
+const MAX_TYPE_NAME = 30
 
 /** Issue types of the project (owners): name, icon, colour, default for new issues, delete. */
 export function TypesTab({ data }: { data: ProjectData }) {
@@ -37,6 +40,7 @@ export function TypesTab({ data }: { data: ProjectData }) {
     if (!ok || !(await run(() => deleteIssueType(x.id))).ok) return
     refresh()
     invalidate.issues(key)
+    invalidate.allIssues()
   }
   const count = (id: number) => (issues.data ?? []).filter((i) => i.type_id === id).length
 
@@ -55,7 +59,7 @@ export function TypesTab({ data }: { data: ProjectData }) {
       )}
       {canManage && (
         <form className="inline-form" onSubmit={add}>
-          <input className="input input-sm" placeholder={t('type.name')} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input input-sm" placeholder={t('type.name')} aria-label={t('type.name')} maxLength={MAX_TYPE_NAME} value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn btn-sm" disabled={!name.trim()}>{t('type.add')}</button>
         </form>
       )}
@@ -89,16 +93,11 @@ function TypeRow({ x, count, canManage, onSave, onDelete }: {
   onDelete: () => void
 }) {
   const t = useT()
-  const [name, setName] = useState(x.name)
-  useEffect(() => setName(x.name), [x.name])
   return (
     <div className="type-row">
       <IconPicker value={x.icon} color={x.color} disabled={!canManage} onChange={(icon) => icon !== x.icon && onSave({ icon })} />
       <ColorPicker value={x.color} disabled={!canManage} onChange={(color) => color !== x.color && onSave({ color })} />
-      <input className="input input-sm" disabled={!canManage} value={name} maxLength={30} aria-label={t('type.name')}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => { if (name.trim() && name !== x.name) onSave({ name: name.trim() }); else setName(x.name) }}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <NameInput value={x.name} disabled={!canManage} maxLength={MAX_TYPE_NAME} ariaLabel={t('type.name')} onSave={(name) => onSave({ name })} />
       <label className="check t-default" title={t('type.defaultHint')}>
         <input type="radio" name="default-type" disabled={!canManage} checked={x.is_default} onChange={() => onSave({ is_default: true })} /> {t('type.default')}
       </label>

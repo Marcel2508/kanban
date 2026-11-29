@@ -2,6 +2,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import type { Label } from '../../api'
 import { issue, member, version } from '../../test/fixtures'
 import { renderWithProviders } from '../../test/render'
 import { IssueCard } from './IssueCard'
@@ -44,5 +45,13 @@ describe('IssueCard', () => {
     expect(container.querySelector('.card')?.className).toContain('card-blocked')
     await user.click(screen.getByText('Blocked one'))
     expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+  it('shows label chips and leaves out the row when the labels were deleted', () => {
+    const labels: Label[] = [{ id: 1, project_id: 1, name: 'Bug', color: 'red' }]
+    const { container, unmount } = renderWithProviders(<IssueCard issue={issue({ label_ids: [1] })} members={[]} labels={labels} onOpen={() => {}} />)
+    expect(container.querySelector('.card-labels')?.textContent).toBe('Bug')
+    unmount()
+    const stale = renderWithProviders(<IssueCard issue={issue({ label_ids: [42] })} members={[]} labels={labels} onOpen={() => {}} />)
+    expect(stale.container.querySelector('.card-labels')).toBeNull()
   })
 })

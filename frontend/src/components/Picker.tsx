@@ -90,7 +90,11 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
   const choose = (o: PickerOption) => {
     if (multi) {
       onChange(o.value)
+      // The search clears, so keep the highlight on the toggled option within the full list
+      // and the focus in the search box for the next pick.
       setQ('')
+      setSel(Math.max(0, options.findIndex((x) => x.value === o.value)))
+      if (searchable && !isCoarsePointer()) search.current?.focus()
       return
     }
     close()
