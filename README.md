@@ -17,13 +17,13 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Kanban board** with freely configurable lanes, done lanes and WIP limits. Drag & drop on board and backlog.
 - **Backlog & sprints**, optional per project. The sprint header shows goal, remaining time and progress in issues and story points.
   Without sprints, the backlog is simply the prioritized list of all open issues.
-- **Issues** in a side panel: status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
+- **Issues** in a side panel: **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
   **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio and text open in a built-in viewer),
   **comments with @mentions** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
   can be turned into an issue of its own.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
-- **Search** (`⌘/Ctrl+K`), **filters** by text, person, priority, version, label, status (the backlog can also show done issues)
+- **Search** (`⌘/Ctrl+K`), **filters** by text, person, type, priority, version, label, status (the backlog can also show done issues)
   and blocked / not estimated, **keyboard shortcuts** (`C` new issue, `/` filter,
   `G`→`B`/`L`/`S`, `?` overview). Shortcuts never fire while you are typing.
 

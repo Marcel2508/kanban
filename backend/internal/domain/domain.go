@@ -86,6 +86,17 @@ type Label struct {
 	Color     string `json:"color"`
 }
 
+// IssueType is a kind of issue configured per project (Task, Bug, Story …).
+type IssueType struct {
+	ID        int64  `json:"id"`
+	ProjectID int64  `json:"project_id"`
+	Name      string `json:"name"`
+	Icon      string `json:"icon"`
+	Color     string `json:"color"`
+	Position  int    `json:"position"`
+	IsDefault bool   `json:"is_default"`
+}
+
 // IssueSummary is an issue as listed on the board and in the backlog.
 type IssueSummary struct {
 	ID              int64    `json:"id"`
@@ -110,6 +121,7 @@ type IssueSummary struct {
 	Estimate        *float64 `json:"estimate"`
 	VersionID       *int64   `json:"version_id"`
 	LabelIDs        []int64  `json:"label_ids"`
+	TypeID          *int64   `json:"type_id"`
 }
 
 // IssueDetail is an issue with comments, attachments, history, subtasks and links (issue panel).

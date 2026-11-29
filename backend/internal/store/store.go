@@ -299,6 +299,31 @@ CREATE TABLE issue_labels (
 );
 CREATE INDEX issue_labels_label ON issue_labels(label_id);
 `,
+	// 15: issue types per project (Task, Bug, Story …); existing projects get the defaults in their
+	// owner's language, existing issues keep no type
+	`
+CREATE TABLE issue_types (
+	id         INTEGER PRIMARY KEY,
+	project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL COLLATE NOCASE,
+	icon       TEXT NOT NULL,
+	color      TEXT NOT NULL,
+	position   INTEGER NOT NULL DEFAULT 0,
+	is_default INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	UNIQUE (project_id, name)
+);
+ALTER TABLE issues ADD COLUMN type_id INTEGER REFERENCES issue_types(id) ON DELETE SET NULL;
+CREATE INDEX issues_type ON issues(type_id);
+INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at)
+	SELECT p.id, CASE WHEN COALESCE((SELECT u.lang FROM project_members m JOIN users u ON u.id = m.user_id
+		WHERE m.project_id = p.id AND m.role = 'owner' ORDER BY m.user_id LIMIT 1), 'de') = 'en' THEN 'Task' ELSE 'Aufgabe' END,
+		'task', 'blue', 0, 1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM projects p;
+INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at)
+	SELECT id, 'Bug', 'bug', 'red', 1, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM projects;
+INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at)
+	SELECT id, 'Story', 'story', 'green', 2, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM projects;
+`,
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

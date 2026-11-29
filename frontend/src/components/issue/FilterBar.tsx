@@ -1,4 +1,4 @@
-import type { Label, Lane, Member, Version } from '../../api'
+import type { IssueType, Label, Lane, Member, Version } from '../../api'
 import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
 import { emptyFilter, isFiltered, type Filter } from '../../lib/filters'
@@ -7,6 +7,7 @@ import { Picker } from '../Picker'
 import { Avatar, IconChevronDown, IconFilter, IconSearch, IconTag, PriorityIcon, StatusDot } from '../ui'
 import { sortVersions } from './IssueFields'
 import { LabelDot } from './Labels'
+import { TypeIcon } from './Types'
 import { priorityOptions, statusOptions } from './options'
 import { laneTone } from '../../lib/lanes'
 
@@ -17,12 +18,13 @@ const MAX_AVATARS = 7
  * Text search, avatar quick filters and assignee/priority/version/"more" pickers above board and
  * backlog. With `lanes` (backlog) there is also a status filter, which can show done issues.
  */
-export function FilterBar({ filter, onChange, members, versions = [], labels = [], lanes, shown, total }: {
+export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], lanes, shown, total }: {
   filter: Filter
   onChange: (f: Filter) => void
   members: Member[]
   versions?: Version[]
   labels?: Label[]
+  types?: IssueType[]
   /** shows the status filter (backlog; on the board the lanes are the status) */
   lanes?: Lane[]
   shown: number
@@ -43,6 +45,9 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
   const label = filter.label ?? 'all'
   const labelSel = labels.find((l) => String(l.id) === label)
   const labelLabel = label === 'all' ? `${t('filter.label')}: ${t('filter.all')}` : label === 'none' ? t('label.none') : labelSel?.name ?? t('filter.label')
+  const type = filter.type ?? 'all'
+  const typeSel = types.find((x) => String(x.id) === type)
+  const typeLabel = type === 'all' ? `${t('filter.type')}: ${t('filter.all')}` : type === 'none' ? t('type.none') : typeSel?.name ?? t('filter.type')
   const status = filter.status ?? 'open'
   const statusLane = lanes?.find((l) => String(l.id) === status)
   const statusLabel =
@@ -103,6 +108,23 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
         >
           <span className="label">{assigneeLabel}</span><span className="caret"><IconChevronDown /></span>
         </Picker>
+        {types.length > 0 && (
+          <Picker
+            className={`pill ${type !== 'all' ? 'active' : ''}`}
+            ariaLabel={t('filter.type')}
+            value={type}
+            onChange={(v) => onChange({ ...filter, type: v })}
+            options={[
+              { value: 'all', label: t('filter.all') },
+              ...types.map((x) => ({ value: String(x.id), label: x.name, icon: <TypeIcon type={x} /> })),
+              { value: 'none', label: t('type.none') },
+            ]}
+          >
+            {typeSel && <TypeIcon type={typeSel} />}
+            <span className="label">{typeLabel}</span>
+            <span className="caret"><IconChevronDown /></span>
+          </Picker>
+        )}
         <Picker
           className={`pill ${filter.priority !== 'all' ? 'active' : ''}`}
           ariaLabel={t('filter.priority')}

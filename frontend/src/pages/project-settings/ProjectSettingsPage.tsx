@@ -10,6 +10,7 @@ import { DangerZone, GeneralTab } from './GeneralTab'
 import { LanesTab } from './LanesTab'
 import { MembersTab } from './MembersTab'
 import { LabelsTab } from './LabelsTab'
+import { TypesTab } from './TypesTab'
 import { VersionsTab } from './VersionsTab'
 
 /** Remount per project so form state never leaks across projects. */
@@ -43,7 +44,7 @@ function ProjectSettings() {
   )
 }
 
-type SettingsTab = 'general' | 'lanes' | 'versions' | 'labels' | 'members' | 'integrations'
+type SettingsTab = 'general' | 'lanes' | 'versions' | 'types' | 'labels' | 'members' | 'integrations'
 
 function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boolean }) {
   const t = useT()
@@ -51,6 +52,7 @@ function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boole
     { id: 'general', label: t('settings.general') },
     { id: 'lanes', label: t('settings.lanes') },
     { id: 'versions', label: t('version.title') },
+    { id: 'types', label: t('type.title') },
     { id: 'labels', label: t('label.title') },
     { id: 'members', label: t('settings.members') },
     { id: 'integrations', label: t('settings.integrations') },
@@ -63,6 +65,7 @@ function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boole
       {tab === 'general' && <><GeneralTab data={data} canManage={canManage} /><DangerZone data={data} /></>}
       {tab === 'lanes' && <LanesTab data={data} canManage={canManage} />}
       {tab === 'versions' && <VersionsTab data={data} />}
+      {tab === 'types' && <TypesTab data={data} />}
       {tab === 'labels' && <LabelsTab data={data} />}
       {tab === 'members' && <MembersTab data={data} canManage={canManage} />}
       {tab === 'integrations' && <GitLabSettings data={data} canManage={canManage} />}

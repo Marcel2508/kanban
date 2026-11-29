@@ -1,9 +1,10 @@
-import type { Estimation, Issue, Label, Member, Version } from '../../api'
+import type { Estimation, Issue, IssueType, Label, Member, Version } from '../../api'
 import { BlockedBadge } from '../../features/links/BlockedBadge'
 import { memberName } from '../../lib/format'
 import { Avatar, IconClip, IconComment, IconSub, PriorityIcon } from '../ui'
 import { EstimateChip, VersionChip } from './IssueFields'
 import { LabelChips } from './Labels'
+import { TypeIcon, typeOf } from './Types'
 import { SubtaskProgress } from './SubtaskProgress'
 
 export interface IssueCardProps {
@@ -11,6 +12,7 @@ export interface IssueCardProps {
   members: Member[]
   versions?: Version[]
   labels?: Label[]
+  types?: IssueType[]
   estimation?: Estimation
   onOpen: () => void
   dragging?: boolean
@@ -19,7 +21,7 @@ export interface IssueCardProps {
 }
 
 /** Board card. */
-export function IssueCard({ issue, members, versions = [], labels = [], estimation = 'none', onOpen, dragging, blockedBy }: IssueCardProps) {
+export function IssueCard({ issue, members, versions = [], labels = [], types = [], estimation = 'none', onOpen, dragging, blockedBy }: IssueCardProps) {
   return (
     <div
       className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
@@ -27,6 +29,7 @@ export function IssueCard({ issue, members, versions = [], labels = [], estimati
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
     >
       <div className="card-top">
+        <TypeIcon type={typeOf(types, issue.type_id)} />
         <span className="issue-key">{issue.key}</span>
         {issue.parent_key && <span className="parent-ref" title={issue.parent_key}><IconSub />{issue.parent_key}</span>}
         <BlockedBadge blockedBy={blockedBy} />

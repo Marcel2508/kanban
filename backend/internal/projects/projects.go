@@ -82,6 +82,9 @@ func Insert(tx *sql.Tx, in Input, ownerID int64, lang string) (int64, error) {
 	if _, err := tx.Exec(`INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'owner')`, pid, ownerID); err != nil {
 		return 0, err
 	}
+	if err := planning.InsertDefaultTypes(tx, pid, lang); err != nil {
+		return 0, err
+	}
 	return pid, nil
 }
 
@@ -146,7 +149,7 @@ func MembersFor(q store.Querier, pid int64) ([]domain.Member, error) {
 	return out, rows.Err()
 }
 
-// Get serves GET /api/projects/{key}: project, lanes, members, sprints, versions and labels.
+// Get serves GET /api/projects/{key}: project, lanes, members, sprints, versions, labels and issue types.
 func (svc *Service) Get(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	p, err := svc.Auth.Project(u, r.PathValue("key"))
 	if err != nil {
@@ -172,7 +175,11 @@ func (svc *Service) Get(w http.ResponseWriter, r *http.Request, u *domain.User) 
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, 200, map[string]any{"project": p, "lanes": lanes, "members": members, "sprints": sprints, "versions": versions, "labels": labels})
+	types, err := planning.TypesFor(svc.DB, p.ID)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, map[string]any{"project": p, "lanes": lanes, "members": members, "sprints": sprints, "versions": versions, "labels": labels, "issue_types": types})
 	return nil
 }
 

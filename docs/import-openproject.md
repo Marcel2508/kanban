@@ -57,7 +57,7 @@ Common options such as `--dry-run`, `--into`, `--create-users` and `--no-attachm
 | Project (name, description) | Project; key derived from the identifier |
 | Statuses (order, “closed”) | Lanes in workflow order: the default / “new”-like status first, closed statuses last (they become done lanes), OpenProject’s status order in between. Only statuses actually in use |
 | Work package: subject, description | Issue with title and Markdown description. The number is preserved (`#1234` → `WR-1234`) as long as it is free in the target project |
-| Type (Task, Bug, Epic, Phase, Milestone …) | kept as information; all types become regular issues |
+| Type (Task, Bug, Epic, Phase, Milestone …) | Issue type of the same name (created if missing) |
 | Priority | Immediate/Urgent → Critical, High → High, Normal → Medium, Low → Low; unknown priorities by their position |
 | Assignee (otherwise accountable) | Assignee |
 | Author | Reporter |

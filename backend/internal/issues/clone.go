@@ -13,8 +13,8 @@ import (
 )
 
 // Clone serves POST /api/issues/{key}/clone: a fresh copy of the issue (optionally with its
-// subtasks) in the project's first lane. Copied: title, description, priority, estimate, version,
-// labels, sprint (unless closed) and parent. Not copied: assignee, comments, attachments, links, watchers,
+// subtasks) in the project's first lane. Copied: title, description, type, priority, estimate,
+// version, labels, sprint (unless closed) and parent. Not copied: assignee, comments, attachments, links, watchers,
 // history. The copy is linked to the original ("relates") and starts with a "cloned" activity.
 func (svc *Service) Clone(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	s, role, err := svc.ForUser(u, r.PathValue("key"))
@@ -63,8 +63,8 @@ func (svc *Service) Clone(w http.ResponseWriter, r *http.Request, u *domain.User
 		}
 		rank += RankStep
 		now := store.Now()
-		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id)
-			SELECT project_id, ?, title, description, ?, ?, ?, priority, NULL, ?, ?, ?, ?, estimate, version_id FROM issues WHERE id = ?`,
+		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id)
+			SELECT project_id, ?, title, description, ?, ?, ?, priority, NULL, ?, ?, ?, ?, estimate, version_id, type_id FROM issues WHERE id = ?`,
 			num, lane, sprint, parent, u.ID, rank, now, now, srcID)
 		if err != nil {
 			return 0, "", err

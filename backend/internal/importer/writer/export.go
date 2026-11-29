@@ -92,7 +92,8 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		return id(n.Int64)
 	}
 	issueIdx := map[int64]int{}
-	rows, err = svc.DB.Query(`SELECT id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, created_at, updated_at, estimate, version_id
+	rows, err = svc.DB.Query(`SELECT id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, created_at, updated_at, estimate, version_id,
+		COALESCE((SELECT t.name FROM issue_types t WHERE t.id = issues.type_id), '')
 		FROM issues WHERE project_id = ? ORDER BY rank, id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -102,7 +103,7 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		var iid, lane int64
 		var sprint, parent, assignee, reporter, version sql.NullInt64
 		var est sql.NullFloat64
-		if err := rows.Scan(&iid, &is.Number, &is.Title, &is.Description, &lane, &sprint, &parent, &is.Priority, &assignee, &reporter, &is.CreatedAt, &is.UpdatedAt, &est, &version); err != nil {
+		if err := rows.Scan(&iid, &is.Number, &is.Title, &is.Description, &lane, &sprint, &parent, &is.Priority, &assignee, &reporter, &is.CreatedAt, &is.UpdatedAt, &est, &version, &is.Type); err != nil {
 			rows.Close()
 			return nil, err
 		}

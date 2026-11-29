@@ -111,6 +111,7 @@ export interface Issue {
   estimate: number | null
   version_id: number | null
   label_ids: number[]
+  type_id: number | null
 }
 
 export interface Comment {
@@ -161,6 +162,20 @@ export interface ProjectData {
   sprints: Sprint[]
   versions: Version[]
   labels: Label[]
+  issue_types: IssueType[]
+}
+
+export type TypeIcon = 'task' | 'bug' | 'story' | 'feature' | 'epic' | 'improvement' | 'question' | 'chore'
+
+/** Kind of issue configured per project (Task, Bug, Story …); one of them is the default for new issues. */
+export interface IssueType {
+  id: number
+  project_id: number
+  name: string
+  icon: TypeIcon
+  color: LabelColor
+  position: number
+  is_default: boolean
 }
 
 export const LABEL_COLORS = ['blue', 'green', 'orange', 'purple', 'red', 'teal', 'pink', 'yellow', 'indigo', 'gray'] as const
@@ -212,6 +227,8 @@ export interface IssueCreate {
   estimate?: number | null
   version_id?: number | null
   label_ids?: number[]
+  /** omitted: the project's default type */
+  type_id?: number | null
   /** 'top' inserts above all other issues (quick add on the board) */
   position?: 'top'
 }
@@ -228,4 +245,5 @@ export type IssuePatch = Partial<{
   estimate: number | null
   version_id: number | null
   label_ids: number[]
+  type_id: number | null
 }>

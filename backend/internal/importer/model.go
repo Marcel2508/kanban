@@ -90,7 +90,7 @@ type Issue struct {
 	Description string   `json:"description"` // Markdown (adapters convert ADF / wiki markup / HTML)
 	StatusID    string   `json:"status_id"`   // Status.ExternalID
 	Priority    string   `json:"priority"`    // highest | high | medium | low | lowest
-	Type        string   `json:"type"`        // source issue type (Bug, Story, Task, Epic, …) — informational
+	Type        string   `json:"type"`        // source issue type (Bug, Story, Task, Epic, …); mapped to a project type by name
 	AssigneeID  string   `json:"assignee_id"` // User.ExternalID or ""
 	ReporterID  string   `json:"reporter_id"`
 	ParentID    string   `json:"parent_id"`  // Issue.ExternalID — subtask parent (one level only)

@@ -12,6 +12,7 @@ import (
 type agentIssue struct {
 	Key         string   `json:"key"`
 	Title       string   `json:"title"`
+	Type        string   `json:"type,omitempty"`
 	Status      string   `json:"status"`
 	Done        bool     `json:"done"`
 	Priority    string   `json:"priority"`
@@ -35,7 +36,7 @@ func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
 		Key: i.Key, Title: i.Title, Priority: i.Priority, Estimate: i.Estimate,
 		Assignee: b.username(i.AssigneeID), Reporter: b.username(i.ReporterID),
 		Sprint: b.sprintName(i.SprintID), Version: b.versionName(i.VersionID), Parent: i.ParentKey,
-		Labels:   b.labelNames(i.LabelIDs),
+		Labels: b.labelNames(i.LabelIDs), Type: b.typeName(i.TypeID),
 		Comments: i.CommentCount, Attachments: i.AttachmentCount,
 		UpdatedAt: i.UpdatedAt, URL: c.b.AppURL() + "/i/" + i.Key,
 	}

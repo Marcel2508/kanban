@@ -62,6 +62,7 @@ If everything looks right, run the same command without `--dry-run`. A second ru
 | Fix versions | Versions; with several fix versions the first one counts |
 | Story points | Estimate in story points; without story points: original estimate in hours |
 | Rank (backlog order) | Order in backlog and board |
+| Issue type (Bug, Story, Task, Epic …) | Issue type of the same name (created if missing) |
 | Labels | Labels |
 | Comments | Comments with original author and time |
 | Attachments | Attachments (downloaded) |

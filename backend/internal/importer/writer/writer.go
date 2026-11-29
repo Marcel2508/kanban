@@ -160,6 +160,7 @@ type importWriter struct {
 	sprints   map[string]int64
 	versions  map[string]int64
 	labels    map[string]int64 // lower-case label name → label id (created on first use)
+	types     map[string]int64 // lower-case issue type name → type id (created on first use)
 
 	byExt      map[string]*importer.Issue
 	issues     map[string]int64 // ImportIssue.ExternalID → local issue id
@@ -194,7 +195,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 		svc: svc, ctx: ctx, b: b, opt: opt, rep: rep, logf: logf,
 		source: b.Source, sourceURL: strings.TrimRight(b.SourceURL, "/"),
 		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{},
-		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{},
+		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{}, types: map[string]int64{},
 		byExt: map[string]*importer.Issue{}, issues: map[string]int64{}, numbers: map[string]int64{},
 		existing: map[string]bool{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
 		attachments: map[string]struct {
@@ -978,6 +979,10 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 		}
 	}
 	var assignee, sprint, version any
+	typeID, err := w.issueType(tx, is)
+	if err != nil {
+		return err
+	}
 	if id := w.users[is.AssigneeID]; id != 0 {
 		assignee = id
 	}
@@ -1006,17 +1011,17 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 
 	if w.existing[is.ExternalID] {
 		id := w.issues[is.ExternalID]
-		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, updated_at = ? WHERE id = ?`,
-			title, desc, lane, assignee, prio, estimate, sprint, version, updated, id); err != nil {
+		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, type_id = COALESCE(?, type_id), updated_at = ? WHERE id = ?`,
+			title, desc, lane, assignee, prio, estimate, sprint, version, typeID, updated, id); err != nil {
 			return err
 		}
 		w.rep.count("issues").Updated++
 		w.touchedIssues[id] = true
 		return w.writeLabels(tx, id, is)
 	}
-	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version)
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version, typeID)
 	if err != nil {
 		return err
 	}
@@ -1039,6 +1044,41 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	}
 	w.rep.count("issues").Created++
 	return w.writeLabels(tx, id, is)
+}
+
+// issueType maps the source issue type by name to a project type, creating it if missing
+// (nil when the source has none).
+func (w *importWriter) issueType(tx *sql.Tx, is *importer.Issue) (any, error) {
+	if strings.TrimSpace(is.Type) == "" {
+		return nil, nil
+	}
+	name, err := planning.CleanTypeName(is.Type)
+	if err != nil {
+		w.rep.warn("%s: issue type %q skipped: %v", firstNonEmpty(is.Key, is.ExternalID), is.Type, err)
+		return nil, nil
+	}
+	if id, ok := w.types[strings.ToLower(name)]; ok {
+		return id, nil
+	}
+	var id int64
+	err = tx.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		var pos, n int
+		if err := tx.QueryRow(`SELECT COALESCE(MAX(position), -1) + 1, COUNT(*) FROM issue_types WHERE project_id = ?`, w.pid).Scan(&pos, &n); err != nil {
+			return nil, err
+		}
+		icon, color := planning.GuessTypeIcon(name)
+		res, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			w.pid, name, icon, color, pos, n == 0, store.Now())
+		if err != nil {
+			return nil, err
+		}
+		id, _ = res.LastInsertId()
+	} else if err != nil {
+		return nil, err
+	}
+	w.types[strings.ToLower(name)] = id
+	return id, nil
 }
 
 // writeLabels gives an issue exactly the bundle's labels, creating missing project labels by name.

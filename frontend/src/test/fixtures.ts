@@ -29,6 +29,7 @@ export function issue(p: Partial<Issue> = {}): Issue {
     estimate: null,
     version_id: null,
     label_ids: [],
+    type_id: null,
     ...p,
   }
 }
@@ -78,5 +79,6 @@ export const projectData = (p: Partial<ProjectData> = {}): ProjectData => ({
   sprints: [],
   versions: [],
   labels: [],
+  issue_types: [],
   ...p,
 })

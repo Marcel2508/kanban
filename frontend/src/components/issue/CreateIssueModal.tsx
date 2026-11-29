@@ -10,6 +10,7 @@ import { projectBadge } from '../../lib/format'
 import { Picker } from '../Picker'
 import { Avatar, ErrorNote, IconTarget, Modal, PriorityIcon, StatusDot, toast } from '../ui'
 import { EstimatePicker, VersionPicker } from './IssueFields'
+import { TypePicker } from './Types'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
 
 export interface CreateIssueDefaults {
@@ -29,6 +30,7 @@ interface Draft {
   sprint_id: string
   estimate: number | null
   version_id: number | null
+  type_id: number | null
 }
 
 /** "New issue" dialog (Linear-style: big title, description editor, property pills). Lazy-loaded. */
@@ -52,6 +54,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
     sprint_id: defaults?.sprint_id == null ? '' : String(defaults.sprint_id),
     estimate: null,
     version_id: null,
+    type_id: (data.issue_types.find((x) => x.is_default) ?? data.issue_types[0])?.id ?? null,
   })
   const [another, setAnother] = useState(false)
   // Images pasted before the issue exists are uploaded right after creation.
@@ -75,6 +78,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
         parent_id: defaults?.parent_id ?? null,
         estimate: f.estimate,
         version_id: f.version_id,
+        type_id: f.type_id,
       })
       if (pendingUploads.current.size > 0) {
         const r = await flushDeferredUploads(created.key, f.description, pendingUploads.current)
@@ -111,6 +115,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
           upload={{ defer: (token, file) => pendingUploads.current.set(token, file) }}
         />
         <div className="create-props">
+          {data.issue_types.length > 0 && <TypePicker caret={false} types={data.issue_types} value={f.type_id} onChange={(v) => setF({ ...f, type_id: v })} />}
           <Picker className="pill" ariaLabel={t('issue.status')} value={String(f.lane_id)} options={statusOptions(lanes)} onChange={(v) => setF({ ...f, lane_id: Number(v) })}>
             {lane && <StatusDot tone={laneTone(lane, lanes)} />}<span className="label">{lane?.name}</span>
           </Picker>

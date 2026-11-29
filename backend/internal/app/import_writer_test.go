@@ -35,7 +35,7 @@ func sampleImportBundle() *importer.Bundle {
 			{
 				ExternalID: "i5", Key: "ABC-5", Number: 5, Title: "Five", Description: "see ABC-7", StatusID: "s-prog",
 				Priority: "high", AssigneeID: "u-mia", ReporterID: "u-ext", SprintID: "sp2", VersionID: "v1", Estimate: &est,
-				Labels: []string{"ui", "bug"}, Rank: 1, CreatedAt: "2025-12-01T10:00:00.000+0100", UpdatedAt: "2025-12-03T10:00:00Z",
+				Type: "Bug", Labels: []string{"ui", "bug"}, Rank: 1, CreatedAt: "2025-12-01T10:00:00.000+0100", UpdatedAt: "2025-12-03T10:00:00Z",
 				Comments: []importer.Comment{
 					{ExternalID: "c1", AuthorID: "u-ext", Body: "hello", CreatedAt: "2025-12-02T10:00:00Z"},
 					{ExternalID: "c2", AuthorID: "u-mia", Body: "hi ABC-7"},
@@ -105,6 +105,9 @@ func TestImportNewProject(t *testing.T) {
 	}
 	if ls := f.projectLabels(five.Key[:strings.Index(five.Key, "-")]); len(ls) != 2 || ls[0].Name != "bug" || ls[1].Name != "ui" {
 		t.Fatalf("imported labels %+v", ls)
+	}
+	if ts := f.projectTypes(five.Key[:strings.Index(five.Key, "-")]); len(ts) != 1 || ts[0].Name != "Bug" || ts[0].Icon != "bug" || five.TypeID == nil || *five.TypeID != ts[0].ID {
+		t.Fatalf("imported types %+v / %v", ts, five.TypeID)
 	}
 	if len(five.Comments) != 2 || five.Comments[0].UserID != nil || !strings.HasPrefix(five.Comments[0].Body, "**Eva Extern** (importiert):") ||
 		five.Comments[0].CreatedAt != "2025-12-02T10:00:00Z" || five.Comments[1].UserID == nil || *five.Comments[1].UserID != f.uid["mia"] {

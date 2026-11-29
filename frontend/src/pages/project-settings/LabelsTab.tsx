@@ -64,7 +64,7 @@ export function LabelsTab({ data }: { data: ProjectData }) {
   )
 }
 
-function ColorPicker({ value, onChange, disabled, auto }: { value: LabelColor; onChange: (c: LabelColor) => void; disabled?: boolean; auto?: boolean }) {
+export function ColorPicker({ value, onChange, disabled, auto }: { value: LabelColor; onChange: (c: LabelColor) => void; disabled?: boolean; auto?: boolean }) {
   const t = useT()
   return (
     <Picker

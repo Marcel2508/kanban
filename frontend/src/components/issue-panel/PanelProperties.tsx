@@ -6,6 +6,7 @@ import { memberName } from '../../lib/format'
 import { laneTone } from '../../lib/lanes'
 import { EstimatePicker, VersionPicker } from '../issue/IssueFields'
 import { LabelPicker } from '../issue/Labels'
+import { TypePicker } from '../issue/Types'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '../issue/options'
 import { Picker } from '../Picker'
 import { Avatar, IconChevronDown, IconTarget, PriorityIcon, StatusDot } from '../ui'
@@ -26,6 +27,9 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
   const isMember = data.members.some((m) => m.user_id === me.user.id)
   return (
     <div className="panel-quick">
+      {(data.issue_types.length > 0 || issue.type_id != null) && (
+        <TypePicker types={data.issue_types} disabled={!canEdit} value={issue.type_id} onChange={(v) => update({ type_id: v })} />
+      )}
       <Picker className="status-pill" ariaLabel={t('issue.status')} disabled={!canEdit} value={String(issue.lane_id)} options={statusOptions(data.lanes)} onChange={(v) => update({ lane_id: Number(v) })}>
         {lane && <StatusDot tone={laneTone(lane, data.lanes)} />}<span className="label">{lane?.name}</span><span className="caret"><IconChevronDown /></span>
       </Picker>

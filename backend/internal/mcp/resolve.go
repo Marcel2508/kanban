@@ -13,12 +13,13 @@ import (
 
 // projectBundle is the JSON of GET /api/projects/{key}.
 type projectBundle struct {
-	Project  domain.Project    `json:"project"`
-	Lanes    []domain.Lane     `json:"lanes"`
-	Members  []domain.Member   `json:"members"`
-	Sprints  []*domain.Sprint  `json:"sprints"`
-	Versions []*domain.Version `json:"versions"`
-	Labels   []*domain.Label   `json:"labels"`
+	Project  domain.Project      `json:"project"`
+	Lanes    []domain.Lane       `json:"lanes"`
+	Members  []domain.Member     `json:"members"`
+	Sprints  []*domain.Sprint    `json:"sprints"`
+	Versions []*domain.Version   `json:"versions"`
+	Labels   []*domain.Label     `json:"labels"`
+	Types    []*domain.IssueType `json:"issue_types"`
 }
 
 func projectOfIssue(issueKey string) string {
@@ -155,4 +156,30 @@ func (b *projectBundle) labelNames(ids []int64) []string {
 		}
 	}
 	return out
+}
+
+func (b *projectBundle) issueType(ref string) (*domain.IssueType, error) {
+	ref = strings.TrimSpace(ref)
+	for _, t := range b.Types {
+		if strings.EqualFold(t.Name, ref) || strconv.FormatInt(t.ID, 10) == ref {
+			return t, nil
+		}
+	}
+	names := make([]string, len(b.Types))
+	for i, t := range b.Types {
+		names[i] = t.Name
+	}
+	return nil, fmt.Errorf("unknown type %q; valid: %s", ref, strings.Join(names, ", "))
+}
+
+func (b *projectBundle) typeName(id *int64) string {
+	if id == nil {
+		return ""
+	}
+	for _, t := range b.Types {
+		if t.ID == *id {
+			return t.Name
+		}
+	}
+	return ""
 }

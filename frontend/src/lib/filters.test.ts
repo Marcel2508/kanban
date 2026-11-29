@@ -40,6 +40,14 @@ describe('applyFilter', () => {
     const stale = { ...emptyFilter, label: '9' }
     expect(sanitizeFilter(stale, [], [], [], [{ id: 4, project_id: 1, name: 'Bug', color: 'red' }])).toEqual(emptyFilter)
   })
+  it('filters by issue type: one type or none', () => {
+    const list = [issue({ id: 1, type_id: 2 }), issue({ id: 2, type_id: 3 }), issue({ id: 3 })]
+    const ty = (type: string) => applyFilter(list, { ...emptyFilter, type }, me).map((i) => i.id)
+    expect(ty('2')).toEqual([1])
+    expect(ty('none')).toEqual([3])
+    expect(isFiltered({ ...emptyFilter, type: '2' })).toBe(true)
+    expect(sanitizeFilter({ ...emptyFilter, type: '9' }, [], [], [], [], [])).toEqual(emptyFilter)
+  })
   it('filters by version', () => {
     expect(run({ version: '3' })).toEqual([1])
     expect(run({ version: 'none' })).toEqual([2, 3])

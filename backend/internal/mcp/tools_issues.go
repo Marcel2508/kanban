@@ -22,6 +22,7 @@ var toolListIssues = tool{
 		"priority":     prioritySchema,
 		"version":      p("string", `Version name, or "none" for issues without version`),
 		"label":        p("string", `Only issues with this label (name), or "none" for issues without labels`),
+		"type":         p("string", `Only issues of this type (name, e.g. Bug), or "none"`),
 		"text":         p("string", "Case-insensitive substring of the title or key"),
 		"include_done": p("boolean", "Include issues in done statuses (default false)"),
 		"top_level":    p("boolean", "Exclude subtasks (default false)"),
@@ -96,6 +97,19 @@ var toolListIssues = tool{
 				return nil, fmt.Errorf("unknown label %q; existing: %s", s, strings.Join(b.labelNames(allLabelIDs(b)), ", "))
 			}
 		}
+		var typeID int64 = -1
+		wantNoType := false
+		if s, ok := a.str("type"); ok && s != "" {
+			if strings.EqualFold(s, "none") {
+				wantNoType = true
+			} else {
+				t, err := b.issueType(s)
+				if err != nil {
+					return nil, err
+				}
+				typeID = t.ID
+			}
+		}
 		lc, err := c.linkContext(b)
 		if err != nil {
 			return nil, err
@@ -122,6 +136,8 @@ var toolListIssues = tool{
 				wantNoVersion && i.VersionID != nil,
 				labelID >= 0 && !slices.Contains(i.LabelIDs, labelID),
 				wantNoLabel && len(i.LabelIDs) > 0,
+				typeID >= 0 && (i.TypeID == nil || *i.TypeID != typeID),
+				wantNoType && i.TypeID != nil,
 				prio != "" && i.Priority != prio,
 				text != "" && !strings.Contains(strings.ToLower(i.Title), text) && !strings.Contains(strings.ToLower(i.Key), text),
 				a.bool("top_level") && i.ParentID != nil,
@@ -193,6 +209,7 @@ var toolCreateIssue = tool{
 	Schema: obj([]string{"project_key", "title"}, map[string]any{
 		"project_key": p("string", "Project key, e.g. WEB"),
 		"title":       p("string", "Short title"),
+		"type":        p("string", "Issue type name (see get_project; default: the project's default type)"),
 		"description": p("string", "Markdown description"),
 		"status":      p("string", "Lane name (default: first lane)"),
 		"priority":    prioritySchema,
@@ -251,6 +268,13 @@ var toolCreateIssue = tool{
 				return nil, err
 			}
 		}
+		if s, ok := a.str("type"); ok && s != "" {
+			t, err := b.issueType(s)
+			if err != nil {
+				return nil, err
+			}
+			body["type_id"] = t.ID
+		}
 		if s, ok := a.str("assignee"); ok && s != "" {
 			m, err := b.member(s, c.user)
 			if err != nil {
@@ -286,6 +310,7 @@ var toolUpdateIssue = tool{
 	Schema: obj([]string{"issue_key"}, map[string]any{
 		"issue_key":   p("string", "Issue key, e.g. WEB-42"),
 		"title":       p("string", "New title"),
+		"type":        pNullable("Issue type name (see get_project), or null for none"),
 		"description": p("string", "New Markdown description (replaces the old one)"),
 		"status":      p("string", "Lane name to move the issue to"),
 		"priority":    prioritySchema,
@@ -323,6 +348,18 @@ var toolUpdateIssue = tool{
 		} else if ok {
 			if body["label_ids"], err = c.labelIDs(b, names); err != nil {
 				return nil, err
+			}
+		}
+		if a.present("type") {
+			if a.isNull("type") {
+				body["type_id"] = nil
+			} else {
+				s, _ := a.str("type")
+				t, err := b.issueType(s)
+				if err != nil {
+					return nil, err
+				}
+				body["type_id"] = t.ID
 			}
 		}
 		if a.present("assignee") {
@@ -496,7 +533,7 @@ var toolDeleteIssue = tool{
 
 var toolCloneIssue = tool{
 	Name: "clone_issue", Title: "Clone issue",
-	Description: "Creates a copy of an issue in the first lane: title, description, priority, estimate, version, labels, sprint and parent are copied; " +
+	Description: "Creates a copy of an issue in the first lane: title, description, type, priority, estimate, version, labels, sprint and parent are copied; " +
 		"assignee, comments, attachments, links and history are not. The copy is linked to the original (relates). Returns the new issue.",
 	Schema: obj([]string{"issue_key"}, map[string]any{
 		"issue_key": p("string", "Issue key, e.g. WEB-42"),

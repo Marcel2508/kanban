@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Draggable, Droppable } from '@hello-pangea/dnd'
-import type { Estimation, Issue, Label, Lane, Member, Version } from '../../api'
+import type { Estimation, Issue, IssueType, Label, Lane, Member, Version } from '../../api'
 import { EstimateChip, VersionChip } from '../../components/issue/IssueFields'
 import { LabelChips } from '../../components/issue/Labels'
 import { LanePill } from '../../components/issue/LanePill'
+import { TypeIcon, typeOf } from '../../components/issue/Types'
 import { SubtaskProgress } from '../../components/issue/SubtaskProgress'
 import { Avatar, IconChevron, PriorityIcon } from '../../components/ui'
 import { BlockedBadge } from '../../features/links/BlockedBadge'
@@ -22,6 +23,7 @@ interface Props {
   members: Member[]
   versions: Version[]
   labels: Label[]
+  types: IssueType[]
   estimation: Estimation
   /** show the estimate sum in the header */
   showSum?: boolean
@@ -66,6 +68,7 @@ export function BacklogSection(props: Props) {
                       onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
                     >
                       <PriorityIcon p={issue.priority} />
+                      <TypeIcon type={typeOf(props.types, issue.type_id)} />
                       <span className="issue-key">{issue.key}</span>
                       <span className="bl-title">{issue.title}</span>
                       <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />

@@ -45,7 +45,7 @@ var toolListProjects = tool{
 
 var toolGetProject = tool{
 	Name: "get_project", Title: "Get project", ReadOnly: true,
-	Description: "Project details: workflow statuses (lanes, in board order), members with roles, sprints, versions and labels. Call this before creating or updating issues to learn valid status names and usernames.",
+	Description: "Project details: workflow statuses (lanes, in board order), members with roles, sprints, versions, labels and issue types. Call this before creating or updating issues to learn valid status names and usernames.",
 	Schema:      obj([]string{"project_key"}, map[string]any{"project_key": p("string", "Project key, e.g. WEB")}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("project_key")
@@ -78,8 +78,12 @@ var toolGetProject = tool{
 		for _, l := range b.Labels {
 			labels = append(labels, map[string]any{"name": l.Name, "color": l.Color})
 		}
+		types := []map[string]any{}
+		for _, t := range b.Types {
+			types = append(types, map[string]any{"name": t.Name, "icon": t.Icon, "is_default": t.IsDefault})
+		}
 		return map[string]any{
-			"versions": versions, "labels": labels,
+			"versions": versions, "labels": labels, "issue_types": types,
 			"key": b.Project.Key, "name": b.Project.Name, "description": b.Project.Description,
 			"uses_sprints": b.Project.UseSprints, "your_role": b.Project.Role,
 			"estimation_unit": b.Project.Estimation,

@@ -857,6 +857,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .prop.wide { grid-column: 1 / -1; }
 .prop.wide .picker-trigger { height: auto; min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
 .prop.wide .picker-trigger .label-chips { flex-wrap: wrap; }
+.type-icon { display: inline-grid; place-items: center; flex: none; color: var(--lc); }
+.card-top .type-icon { margin-right: -2px; }
+.type-row { display: grid; grid-template-columns: auto auto minmax(0, 260px) auto 1fr 32px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.type-row:first-child { border-top: 0; }
+.type-row .l-count { text-align: right; }
 .label-list { display: flex; flex-direction: column; }
 .label-row { display: grid; grid-template-columns: auto minmax(0, 260px) minmax(0, 1fr) 90px 32px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
 .label-row:first-child { border-top: 0; }
@@ -895,6 +900,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
   .bl-row .version-chip, .bl-row .label-chips { display: none; }
   .label-row { grid-template-columns: auto minmax(0, 1fr) auto 36px; }
   .label-row .l-preview { display: none; }
+  .type-row { grid-template-columns: auto auto minmax(0, 1fr) 36px; grid-template-areas: "icon color name del" "def def cnt cnt"; gap: 6px 10px; }
+  .type-row > :nth-child(1) { grid-area: icon; } .type-row > :nth-child(2) { grid-area: color; } .type-row > :nth-child(3) { grid-area: name; }
+  .type-row .t-default { grid-area: def; } .type-row .l-count { grid-area: cnt; } .type-row > :nth-child(6) { grid-area: del; }
   .copy-label { display: none; }
   .token-row { flex-wrap: wrap; }
   .token-row .token-main { flex: 1 1 calc(100% - 44px); }

@@ -37,7 +37,7 @@ const issueSelect = `SELECT i.id, i.project_id, i.number, p.key || '-' || i.numb
 	(SELECT COUNT(*) FROM comments WHERE issue_id = i.id),
 	(SELECT COUNT(*) FROM attachments WHERE issue_id = i.id),
 	i.estimate, i.version_id,
-	COALESCE((SELECT group_concat(label_id) FROM issue_labels WHERE issue_id = i.id), '')
+	COALESCE((SELECT group_concat(label_id) FROM issue_labels WHERE issue_id = i.id), ''), i.type_id
 FROM issues i JOIN projects p ON p.id = i.project_id `
 
 func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.IssueSummary, error) {
@@ -47,9 +47,10 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	var estimate sql.NullFloat64
 	var version sql.NullInt64
 	var labels string
+	var typ sql.NullInt64
 	dest := append([]any{&s.ID, &s.ProjectID, &s.Number, &s.Key, &s.Title, &s.LaneID, &sprint, &parent, &parentKey,
 		&s.Priority, &assignee, &reporter, &s.Rank, &s.CreatedAt, &s.UpdatedAt,
-		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels}, extra...)
+		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels, &typ}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -57,6 +58,7 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	s.ParentKey = store.NullStr(parentKey)
 	s.VersionID = store.NullInt(version)
 	s.LabelIDs = planning.ParseLabelIDs(labels)
+	s.TypeID = store.NullInt(typ)
 	if estimate.Valid {
 		v := estimate.Float64
 		s.Estimate = &v
@@ -240,17 +242,18 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return httpx.ErrForbidden
 	}
 	var in struct {
-		Title       string   `json:"title"`
-		Description string   `json:"description"`
-		LaneID      *int64   `json:"lane_id"`
-		SprintID    *int64   `json:"sprint_id"`
-		ParentID    *int64   `json:"parent_id"`
-		Priority    string   `json:"priority"`
-		AssigneeID  *int64   `json:"assignee_id"`
-		Position    string   `json:"position"` // "top" | "bottom"
-		Estimate    *float64 `json:"estimate"`
-		VersionID   *int64   `json:"version_id"`
-		LabelIDs    []int64  `json:"label_ids"`
+		Title       string     `json:"title"`
+		Description string     `json:"description"`
+		LaneID      *int64     `json:"lane_id"`
+		SprintID    *int64     `json:"sprint_id"`
+		ParentID    *int64     `json:"parent_id"`
+		Priority    string     `json:"priority"`
+		AssigneeID  *int64     `json:"assignee_id"`
+		Position    string     `json:"position"` // "top" | "bottom"
+		Estimate    *float64   `json:"estimate"`
+		VersionID   *int64     `json:"version_id"`
+		LabelIDs    []int64    `json:"label_ids"`
+		TypeID      optionalID `json:"type_id"` // omitted: the project's default type; null: none
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -312,6 +315,12 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err != nil {
 		return err
 	}
+	typeID := in.TypeID.V
+	if !in.TypeID.Set {
+		typeID = planning.DefaultTypeID(tx, p.ID)
+	} else if err := planning.CheckType(tx, p.ID, typeID); err != nil {
+		return err
+	}
 	if in.Position == "top" {
 		var m sql.NullFloat64
 		_ = tx.QueryRow(`SELECT MIN(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
@@ -322,9 +331,9 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		rank = m.Float64 + RankStep
 	}
 	now := store.Now()
-	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, num, in.Title, in.Description, *in.LaneID, in.SprintID, in.ParentID, in.Priority, in.AssigneeID, u.ID, rank, now, now, in.Estimate, in.VersionID)
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, num, in.Title, in.Description, *in.LaneID, in.SprintID, in.ParentID, in.Priority, in.AssigneeID, u.ID, rank, now, now, in.Estimate, in.VersionID, typeID)
 	if err != nil {
 		return err
 	}
@@ -359,6 +368,26 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		svc.Notifier.Notify(notify.Notification{Kind: "assigned", IssueID: id, ActorID: u.ID, Recipients: []int64{*in.AssigneeID}})
 	}
 	httpx.WriteJSON(w, 201, issue)
+	return nil
+}
+
+// optionalID is an id field that tells "absent" from null.
+type optionalID struct {
+	Set bool
+	V   *int64
+}
+
+func (o *optionalID) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		o.V = nil
+		return nil
+	}
+	var v int64
+	if err := json.Unmarshal(b, &v); err != nil {
+		return httpx.BadRequest("invalid id")
+	}
+	o.V = &v
 	return nil
 }
 
@@ -560,6 +589,21 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			}
 			set("version_id", vid)
 			if err := AddActivity(tx, s.ID, u.ID, "updated", "version", planning.VersionName(tx, s.VersionID), planning.VersionName(tx, vid)); err != nil {
+				return err
+			}
+		}
+	}
+	if v, ok := raw["type_id"]; ok {
+		tid, err := httpx.NullableInt(v)
+		if err != nil {
+			return err
+		}
+		if !eqPtr(tid, s.TypeID) {
+			if err := planning.CheckType(tx, s.ProjectID, tid); err != nil {
+				return err
+			}
+			set("type_id", tid)
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "type", planning.TypeName(tx, s.TypeID), planning.TypeName(tx, tid)); err != nil {
 				return err
 			}
 		}

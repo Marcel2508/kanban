@@ -182,6 +182,9 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/sprints/{id}/complete", a.authed(a.planning.CompleteSprint))
 	m.HandleFunc("DELETE /api/sprints/{id}", a.authed(a.planning.DeleteSprint))
 
+	m.HandleFunc("POST /api/projects/{key}/issue-types", a.authed(a.planning.CreateType))
+	m.HandleFunc("PATCH /api/issue-types/{id}", a.authed(a.planning.UpdateType))
+	m.HandleFunc("DELETE /api/issue-types/{id}", a.authed(a.planning.DeleteType))
 	m.HandleFunc("POST /api/projects/{key}/labels", a.authed(a.planning.CreateLabel))
 	m.HandleFunc("PATCH /api/labels/{id}", a.authed(a.planning.UpdateLabel))
 	m.HandleFunc("DELETE /api/labels/{id}", a.authed(a.planning.DeleteLabel))

@@ -104,7 +104,7 @@ function Backlog() {
     setCollapsed(n)
   }
 
-  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone }
+  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone }
 
   return (
     <div className="page page-backlog">
@@ -122,7 +122,7 @@ function Backlog() {
 
       {!useSprints && <p className="muted small hint-line">{t('backlog.noSprintsHint')}</p>}
 
-      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} lanes={data.lanes} shown={shown} total={total} />
+      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} lanes={data.lanes} shown={shown} total={total} />
 
       <DragDropContext onDragEnd={onDragEnd}>
         <div className="backlog">
