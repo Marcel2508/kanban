@@ -433,6 +433,7 @@ export const de = {
   'err.not_found': 'Nicht gefunden.',
   'err.nested_subtask': 'Subtickets können keine eigenen Subtickets haben.',
   'err.last_lane': 'Ein Projekt braucht mindestens eine Lane.',
+  'err.lane_not_empty': 'Die Lane enthält noch Tickets – wähle, wohin sie verschoben werden.',
   'err.sprint_active': 'Es läuft bereits ein anderer Sprint.',
   'err.self_demote': 'Du kannst dir selbst diese Rechte nicht entziehen.',
   'err.self_delete': 'Du kannst dein eigenes Konto nicht löschen.',

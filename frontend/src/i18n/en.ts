@@ -420,6 +420,7 @@ export const en: Record<keyof typeof de, string> = {
   'err.not_found': 'Not found.',
   'err.nested_subtask': 'Subtasks cannot have subtasks of their own.',
   'err.last_lane': 'A project needs at least one lane.',
+  'err.lane_not_empty': 'The lane still has issues – choose where to move them.',
   'err.sprint_active': 'Another sprint is already running.',
   'err.self_demote': 'You cannot remove these rights from yourself.',
   'err.self_delete': 'You cannot delete your own account.',

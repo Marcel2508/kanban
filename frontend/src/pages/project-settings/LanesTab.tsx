@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
-import { createLane, deleteLane, reorderLanes, updateLane, type Lane, type ProjectData } from '../../api'
+import { ApiError, createLane, deleteLane, reorderLanes, updateLane, type Lane, type ProjectData } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { Select } from '../../components/Picker'
 import { ErrorNote, Field, IconGrip, IconTrash, Modal, StatusDot } from '../../components/ui'
 import { useInvalidate, useIssues, useRun, useSubmit } from '../../hooks'
-import { useT } from '../../i18n'
+import { errorText, useT } from '../../i18n'
+import { toast } from '../../components/ui/toast'
 import { laneTone } from '../../lib/lanes'
 import { NameInput } from './fields'
 
@@ -46,10 +47,18 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
   }
 
   const askDelete = async (l: Lane) => {
-    // Lanes with issues need a target lane (separate dialog).
+    // Lanes with issues need a target lane (separate dialog). The loaded issue list may not hold
+    // every issue (e.g. older done ones), so the server's "lane_not_empty" opens the dialog too.
     if ((issues.data ?? []).some((i) => i.lane_id === l.id)) { setDeleting(l); return }
     const ok = await confirmDialog({ title: t('settings.deleteLaneTitle', { name: l.name }), confirmLabel: t('app.delete'), danger: true })
-    if (ok && (await run(() => deleteLane(l.id))).ok) refresh()
+    if (!ok) return
+    try {
+      await deleteLane(l.id)
+      refresh()
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'lane_not_empty') setDeleting(l)
+      else toast(errorText(t, e), 'err')
+    }
   }
 
   return (
