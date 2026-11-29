@@ -279,7 +279,7 @@ func (c wikiConv) inline(s string) string {
 			return hold("![" + mdLinkText(name) + "](attachment:" + id + ")")
 		}
 		if safeURL(name) && (strings.HasPrefix(name, "http://") || strings.HasPrefix(name, "https://")) {
-			return hold("[🖼 " + mdLinkText(name) + "](" + name + ")")
+			return hold("[🖼 " + mdLinkText(name) + "](" + mdLinkURL(name) + ")")
 		}
 		return hold("📎 " + name)
 	})

@@ -166,6 +166,21 @@ func TestMCPLabels(t *testing.T) {
 	}
 	m.fails("update_issue", map[string]any{"issue_key": "WEB-1", "labels": []any{1}}, "list of strings")
 
+	// Label names that look like ids are names: "<id of Bug>" creates a new label of that name.
+	bugID := itoa(f.projectLabels("WEB")[0].ID)
+	m.ok("update_issue", map[string]any{"issue_key": "WEB-1", "labels": []string{bugID}}, &up)
+	if !slices.Equal(up.Updated.Labels, []string{bugID}) || len(f.projectLabels("WEB")) != 3 {
+		t.Fatalf("numeric label name resolved as id: %v", up.Updated.Labels)
+	}
+	m.ok("list_issues", map[string]any{"project_key": "WEB", "label": bugID}, &list)
+	if len(list.Issues) != 1 || list.Issues[0].Key != "WEB-1" {
+		t.Fatalf("filter by numeric label name = %+v", list.Issues)
+	}
+	f.mcpFor(f.owner).ok("delete_label", map[string]any{"project_key": "WEB", "label": bugID}, nil)
+	if ls := f.projectLabels("WEB"); len(ls) != 2 || ls[0].Name != "Bug" {
+		t.Fatalf("delete_label by numeric name removed the wrong label: %+v", ls)
+	}
+
 	var proj struct {
 		Labels []struct{ Name, Color string }
 	}

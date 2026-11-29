@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"kanban/internal/access"
@@ -21,14 +22,8 @@ import (
 // TypeIcons is the fixed icon set an issue type can use (see domain.TypeIcons).
 var TypeIcons = domain.TypeIcons
 
-func validIcon(s string) bool {
-	for _, x := range TypeIcons {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
+// ValidIcon reports whether s is an icon of the fixed set.
+func ValidIcon(s string) bool { return slices.Contains(TypeIcons, s) }
 
 // DefaultTypes are the types every new project starts with (the first one is the default).
 func DefaultTypes(lang string) []domain.IssueType {
@@ -165,9 +160,9 @@ func (svc *Service) typeForUser(u *domain.User, id int64) (*domain.IssueType, st
 
 var errTypeExists = httpx.NewError(409, "type_exists", "an issue type with this name already exists")
 
-// makeDefault clears the default flag of the project's other types.
-func makeDefault(tx *sql.Tx, pid, id int64) error {
-	_, err := tx.Exec(`UPDATE issue_types SET is_default = (id = ?) WHERE project_id = ?`, id, pid)
+// MakeDefaultType makes type id the default of project pid and clears the flag of the others.
+func MakeDefaultType(q store.Querier, pid, id int64) error {
+	_, err := q.Exec(`UPDATE issue_types SET is_default = (id = ?) WHERE project_id = ?`, id, pid)
 	return err
 }
 
@@ -200,10 +195,10 @@ func (svc *Service) CreateType(w http.ResponseWriter, r *http.Request, u *domain
 	if in.Color == "" {
 		in.Color = gc
 	}
-	if !validIcon(in.Icon) {
+	if !ValidIcon(in.Icon) {
 		return httpx.BadRequest("invalid icon")
 	}
-	if !validColor(in.Color) {
+	if !ValidColor(in.Color) {
 		return httpx.BadRequest("invalid color")
 	}
 	tx, err := svc.DB.Begin()
@@ -225,7 +220,7 @@ func (svc *Service) CreateType(w http.ResponseWriter, r *http.Request, u *domain
 	}
 	id, _ := res.LastInsertId()
 	if in.IsDefault || n == 0 {
-		if err := makeDefault(tx, p.ID, id); err != nil {
+		if err := MakeDefaultType(tx, p.ID, id); err != nil {
 			return err
 		}
 	}
@@ -268,7 +263,7 @@ func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain
 	if x, ok := raw["icon"]; ok {
 		var s string
 		_ = json.Unmarshal(x, &s)
-		if !validIcon(s) {
+		if !ValidIcon(s) {
 			return httpx.BadRequest("invalid icon")
 		}
 		t.Icon = s
@@ -276,7 +271,7 @@ func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain
 	if x, ok := raw["color"]; ok {
 		var s string
 		_ = json.Unmarshal(x, &s)
-		if !validColor(s) {
+		if !ValidColor(s) {
 			return httpx.BadRequest("invalid color")
 		}
 		t.Color = s
@@ -308,7 +303,7 @@ func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	if makeDef {
-		if err := makeDefault(tx, t.ProjectID, t.ID); err != nil {
+		if err := MakeDefaultType(tx, t.ProjectID, t.ID); err != nil {
 			return err
 		}
 		t.IsDefault = true
@@ -345,7 +340,7 @@ func (svc *Service) DeleteType(w http.ResponseWriter, r *http.Request, u *domain
 	}
 	if t.IsDefault { // another type becomes the default
 		if next := DefaultTypeID(tx, t.ProjectID); next != nil {
-			if err := makeDefault(tx, t.ProjectID, *next); err != nil {
+			if err := MakeDefaultType(tx, t.ProjectID, *next); err != nil {
 				return err
 			}
 		}

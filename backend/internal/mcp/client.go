@@ -120,14 +120,15 @@ func (c *session) apiFile(id int64, max int64) (data []byte, total int64, filena
 	return nil, 0, "", fmt.Errorf("%s (%s)", e.Message, e.Error)
 }
 
-// labelIDs resolves label names of project b; unknown names are created on the fly.
+// labelIDs resolves label names of project b; unknown names are created on the fly. Only names
+// count here (no ids): an unknown label "42" is created rather than taken for label id 42.
 func (c *session) labelIDs(b *projectBundle, names []string) ([]int64, error) {
 	ids := []int64{}
 	for _, n := range names {
-		l := b.label(n)
+		l := b.labelByName(n)
 		if l == nil {
 			var created domain.Label
-			if err := c.api("POST", "/projects/"+url.PathEscape(b.Project.Key)+"/labels", map[string]any{"name": n}, &created); err != nil {
+			if err := c.api("POST", projectPath(b.Project.Key, "/labels"), map[string]any{"name": n}, &created); err != nil {
 				return nil, err
 			}
 			l = &created
