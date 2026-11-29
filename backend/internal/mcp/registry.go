@@ -68,7 +68,7 @@ var registry = newRegistry(
 	toolLinkIssues, toolUnlinkIssues, toolDeleteIssue,
 	// comments and attachments (tools_comments.go, tools_attachments.go)
 	toolAddComment, toolUpdateComment, toolDeleteComment,
-	toolUploadAttachment, toolCreateUploadLink, toolDeleteAttachment,
+	toolGetAttachment, toolUploadAttachment, toolCreateUploadLink, toolCreateDownloadLink, toolDeleteAttachment,
 	// sprints (tools_sprints.go)
 	toolCreateSprint, toolStartSprint, toolCompleteSprint,
 	// versions (tools_versions.go)

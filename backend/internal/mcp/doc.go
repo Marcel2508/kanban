@@ -40,4 +40,5 @@ Issues can be linked (blocks, duplicates, relates); get_issue shows links and bl
 Descriptions and comments support Markdown; mention people in comments with @username (they get notified).
 Comments can be edited (by their author) and deleted; get_issue lists comment and attachment ids.
 To attach a file from your disk, call create_upload_link and upload with curl -F "file=@path" <upload_url>; small or generated files can go inline via upload_attachment.
+To read an attachment, use get_attachment (text and images inline) or create_download_link and curl -o <file> <download_url>.
 You act with the permissions of the token's owner.`

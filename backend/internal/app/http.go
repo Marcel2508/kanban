@@ -202,6 +202,8 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/uploads/{ticket}", public(a.issues.UploadViaLink)) // the one-time link is the credential
 	m.HandleFunc("GET /api/attachments/{id}", a.authed(a.issues.DownloadAttachment))
 	m.HandleFunc("DELETE /api/attachments/{id}", a.authed(a.issues.DeleteAttachment))
+	m.HandleFunc("POST /api/attachments/{id}/download-link", a.authed(a.issues.CreateDownloadLink))
+	m.HandleFunc("GET /api/downloads/{ticket}", public(a.issues.DownloadViaLink)) // the one-time link is the credential
 
 	m.HandleFunc("GET /api/search", a.authed(a.issues.Search))
 

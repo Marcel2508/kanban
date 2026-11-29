@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -76,4 +78,43 @@ func (c *session) bundle(key string) (*projectBundle, error) {
 	}
 	c.bundles[key] = &b
 	return &b, nil
+}
+
+// apiFile reads the first max bytes of an attachment in-process (a Range request, so large
+// files are not loaded) and reports its total size and file name.
+func (c *session) apiFile(id int64, max int64) (data []byte, total int64, filename string, err error) {
+	req, err := http.NewRequestWithContext(c.ctx, "GET", fmt.Sprintf("/api/attachments/%d", id), nil)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	req.Header.Set("Authorization", c.auth)
+	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", max-1))
+	req.RemoteAddr = "127.0.0.1:0"
+	rec := httptest.NewRecorder()
+	c.b.APIHandler().ServeHTTP(rec, req)
+	if _, params, perr := mime.ParseMediaType(rec.Header().Get("Content-Disposition")); perr == nil {
+		filename = params["filename"]
+	}
+	switch rec.Code {
+	case http.StatusOK:
+		return rec.Body.Bytes(), int64(rec.Body.Len()), filename, nil
+	case http.StatusPartialContent:
+		// Content-Range: bytes 0-99/12345
+		cr := rec.Header().Get("Content-Range")
+		if i := strings.LastIndexByte(cr, '/'); i >= 0 {
+			total, _ = strconv.ParseInt(cr[i+1:], 10, 64)
+		}
+		return rec.Body.Bytes(), total, filename, nil
+	case http.StatusRequestedRangeNotSatisfiable: // empty file
+		return nil, 0, filename, nil
+	}
+	var e struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &e)
+	if e.Message == "" {
+		e.Message = http.StatusText(rec.Code)
+	}
+	return nil, 0, "", fmt.Errorf("%s (%s)", e.Message, e.Error)
 }

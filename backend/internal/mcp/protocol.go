@@ -52,3 +52,7 @@ func toolResult(text string, isError bool) map[string]any {
 		"isError": isError,
 	}
 }
+
+// toolContent is a tool result made of several content blocks (e.g. text plus an image);
+// tools return it instead of a JSON-able value when they need non-text content.
+type toolContent []map[string]any

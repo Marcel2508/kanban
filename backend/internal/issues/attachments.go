@@ -167,6 +167,11 @@ func (svc *Service) DownloadAttachment(w http.ResponseWriter, r *http.Request, u
 	if err != nil {
 		return err
 	}
+	return svc.serveAttachment(w, r, at, stored, r.URL.Query().Get("inline") == "1")
+}
+
+// serveAttachment streams a stored file; inline renders safe types inline, everything is sandboxed.
+func (svc *Service) serveAttachment(w http.ResponseWriter, r *http.Request, at *domain.Attachment, stored string, inline bool) error {
 	f, err := svc.Attachments.Open(stored)
 	if err != nil {
 		return httpx.ErrNotFound
@@ -178,7 +183,7 @@ func (svc *Service) DownloadAttachment(w http.ResponseWriter, r *http.Request, u
 	}
 	disp := "attachment"
 	ct := "application/octet-stream"
-	if r.URL.Query().Get("inline") == "1" && inlineSafe[at.Mime] {
+	if inline && inlineSafe[at.Mime] {
 		disp = "inline"
 		ct = at.Mime
 		if ct == "text/plain" {

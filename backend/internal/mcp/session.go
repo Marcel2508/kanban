@@ -93,6 +93,9 @@ func handleToolsCall(s *session, params json.RawMessage) (any, *RPCError) {
 	if err != nil {
 		return toolResult("Error: "+err.Error(), true), nil
 	}
+	if blocks, ok := result.(toolContent); ok {
+		return map[string]any{"content": []map[string]any(blocks), "isError": false}, nil
+	}
 	text, _ := json.MarshalIndent(result, "", "  ")
 	return toolResult(string(text), false), nil
 }

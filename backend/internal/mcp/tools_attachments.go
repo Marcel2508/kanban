@@ -1,19 +1,22 @@
 package mcp
 
-// Tools that upload and delete attachments. Small files can be sent inline (text or
-// base64); files on the agent's disk go through a one-time upload link and curl, so
-// their bytes never pass through the model.
+// Tools that read, upload and delete attachments. Small files travel inline (text, base64,
+// images as MCP image content); files on the agent's disk go through one-time upload and
+// download links and curl, so their bytes never pass through the model.
 
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"kanban/internal/domain"
 	"mime/multipart"
+	"net/http"
 	"net/textproto"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
 var toolUploadAttachment = tool{
@@ -156,4 +159,96 @@ func attachmentView(c *session, at domain.Attachment) map[string]any {
 		"created_at":  at.CreatedAt,
 		"url":         fmt.Sprintf("%s/api/attachments/%d", c.b.AppURL(), at.ID),
 	}
+}
+
+// Inline read limits for get_attachment.
+const (
+	maxInlineText  = 512 << 10
+	maxInlineImage = 5 << 20
+)
+
+// inlineImages are the image types MCP clients can display.
+var inlineImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
+
+var toolGetAttachment = tool{
+	Name: "get_attachment", Title: "Read attachment", ReadOnly: true,
+	Description: "Returns an attachment's content: text files (up to 512 KB) as text, images (PNG, JPEG, GIF, WebP up to 5 MB) " +
+		"as an image you can look at. For other or larger files use create_download_link. Attachment ids are listed by get_issue.",
+	Schema: obj([]string{"attachment_id"}, map[string]any{"attachment_id": p("integer", "Attachment id (from get_issue)")}),
+	Run: func(c *session, a args) (any, error) {
+		id, err := a.id("attachment_id")
+		if err != nil {
+			return nil, err
+		}
+		data, total, name, err := c.apiFile(id, maxInlineImage)
+		if err != nil {
+			return nil, err
+		}
+		meta := map[string]any{"attachment_id": id, "filename": name, "size": total}
+		tooLarge := func(kind string, limit int64) error {
+			return fmt.Errorf("%s is too large to read inline (%d bytes, limit %d); use create_download_link", kind, total, limit)
+		}
+		if mt := http.DetectContentType(data); inlineImages[mt] {
+			if total > maxInlineImage {
+				return nil, tooLarge("image", maxInlineImage)
+			}
+			meta["mime"] = mt
+			text, _ := json.Marshal(meta)
+			return toolContent{
+				{"type": "text", "text": string(text)},
+				{"type": "image", "data": base64.StdEncoding.EncodeToString(data), "mimeType": mt},
+			}, nil
+		}
+		if !utf8.Valid(data[:validPrefix(data)]) || bytes.IndexByte(data, 0) >= 0 {
+			return nil, fmt.Errorf("%q is a binary file; use create_download_link to fetch it", name)
+		}
+		if total > maxInlineText {
+			return nil, tooLarge("text file", maxInlineText)
+		}
+		meta["content"] = string(data)
+		return meta, nil
+	},
+}
+
+// validPrefix cuts a possibly truncated trailing UTF-8 sequence off a partial read.
+func validPrefix(b []byte) int {
+	n := len(b)
+	for i := 0; i < utf8.UTFMax && n > 0; i++ {
+		if r, size := utf8.DecodeLastRune(b[:n]); r != utf8.RuneError || size != 1 {
+			break
+		}
+		n--
+	}
+	return n
+}
+
+var toolCreateDownloadLink = tool{
+	Name: "create_download_link", Title: "Create download link",
+	Description: "Returns a one-time URL for downloading an attachment to your disk (valid 15 minutes, works once, acts as you). " +
+		"Download with: curl -sS -o <file> <download_url>. Attachment ids are listed by get_issue.",
+	Schema: obj([]string{"attachment_id"}, map[string]any{"attachment_id": p("integer", "Attachment id (from get_issue)")}),
+	Run: func(c *session, a args) (any, error) {
+		id, err := a.id("attachment_id")
+		if err != nil {
+			return nil, err
+		}
+		var out struct {
+			Path      string `json:"path"`
+			ExpiresAt string `json:"expires_at"`
+			Filename  string `json:"filename"`
+			Size      int64  `json:"size"`
+		}
+		if err := c.api("POST", fmt.Sprintf("/attachments/%d/download-link", id), nil, &out); err != nil {
+			return nil, err
+		}
+		u := c.b.AppURL() + out.Path
+		return map[string]any{
+			"attachment_id": id,
+			"filename":      out.Filename,
+			"size":          out.Size,
+			"download_url":  u,
+			"expires_at":    out.ExpiresAt,
+			"example":       fmt.Sprintf(`curl -sS -o %q %s`, out.Filename, u),
+		}, nil
+	},
 }

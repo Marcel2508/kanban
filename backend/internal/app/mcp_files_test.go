@@ -170,3 +170,114 @@ func TestMCPCommentTools(t *testing.T) {
 		t.Fatalf("comments left: %d", len(d.Comments))
 	}
 }
+
+func TestMCPReadAttachments(t *testing.T) {
+	f := newFixture(t)
+	f.createIssue(f.member, map[string]any{"title": "files"})
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 50)...)
+	st, data := f.member.upload("/api/issues/WEB-1/attachments", map[string][]byte{
+		"notes.md": []byte("# Hällo\nworld"), "shot.png": png, "blob.bin": {0, 1, 2, 3}, "empty.txt": {},
+	})
+	if st != 201 {
+		t.Fatalf("upload %d %s", st, data)
+	}
+	ids := map[string]int64{}
+	for _, at := range f.issue("WEB-1").Attachments {
+		ids[at.Filename] = at.ID
+	}
+	m := f.mcpFor(f.viewer) // reading needs no edit rights
+
+	var txt struct {
+		Filename string `json:"filename"`
+		Content  string `json:"content"`
+		Size     int64  `json:"size"`
+	}
+	m.ok("get_attachment", map[string]any{"attachment_id": ids["notes.md"]}, &txt)
+	if txt.Content != "# Hällo\nworld" || txt.Filename != "notes.md" || txt.Size != int64(len("# Hällo\nworld")) {
+		t.Fatalf("text = %+v", txt)
+	}
+	m.ok("get_attachment", map[string]any{"attachment_id": ids["empty.txt"]}, &txt)
+	if txt.Content != "" || txt.Size != 0 {
+		t.Fatalf("empty = %+v", txt)
+	}
+	m.fails("get_attachment", map[string]any{"attachment_id": ids["blob.bin"]}, "create_download_link")
+	f.mcpFor(f.outsider).fails("get_attachment", map[string]any{"attachment_id": ids["notes.md"]}, "not found")
+
+	// images come back as MCP image content
+	r := m.rpc("tools/call", map[string]any{"name": "get_attachment", "arguments": map[string]any{"attachment_id": ids["shot.png"]}})
+	var res struct {
+		Content []struct {
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Data     string `json:"data"`
+			MimeType string `json:"mimeType"`
+		} `json:"content"`
+		IsError bool `json:"isError"`
+	}
+	mustJSON(t, r.Result, &res)
+	if res.IsError || len(res.Content) != 2 || res.Content[1].Type != "image" || res.Content[1].MimeType != "image/png" ||
+		res.Content[1].Data != base64.StdEncoding.EncodeToString(png) || !strings.Contains(res.Content[0].Text, "shot.png") {
+		t.Fatalf("image result = %+v", res)
+	}
+
+	// download link: plain GET, works once, viewers may use it, outsiders can't get one
+	var link struct {
+		DownloadURL string `json:"download_url"`
+		Filename    string `json:"filename"`
+		Example     string `json:"example"`
+	}
+	m.ok("create_download_link", map[string]any{"attachment_id": ids["blob.bin"]}, &link)
+	if link.Filename != "blob.bin" || !strings.HasPrefix(link.DownloadURL, "http://kanban.test/api/downloads/") || !strings.Contains(link.Example, "curl") {
+		t.Fatalf("link = %+v", link)
+	}
+	local := f.srv.URL + strings.TrimPrefix(link.DownloadURL, "http://kanban.test")
+	get := func() (int, []byte, http.Header) {
+		res, err := http.Get(local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, b, res.Header
+	}
+	st, body, hdr := get()
+	if st != 200 || !bytes.Equal(body, []byte{0, 1, 2, 3}) || !strings.HasPrefix(hdr.Get("Content-Disposition"), "attachment") ||
+		hdr.Get("Content-Type") != "application/octet-stream" || !strings.Contains(hdr.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("download: %d %q %v", st, body, hdr)
+	}
+	if st, _, _ := get(); st != 404 {
+		t.Fatalf("reused download link: %d", st)
+	}
+	f.mcpFor(f.outsider).fails("create_download_link", map[string]any{"attachment_id": ids["blob.bin"]}, "not found")
+
+	// an upload link is not a download link (and vice versa)
+	var up struct {
+		UploadURL string `json:"upload_url"`
+	}
+	f.mcpFor(f.member).ok("create_upload_link", map[string]any{"issue_key": "WEB-1"}, &up)
+	tok := up.UploadURL[strings.LastIndexByte(up.UploadURL, '/')+1:]
+	if res, _ := http.Get(f.srv.URL + "/api/downloads/" + tok); res.StatusCode != 404 {
+		t.Fatalf("upload link used for download: %d", res.StatusCode)
+	}
+}
+
+func TestMCPDownloadLinkRechecksAccess(t *testing.T) {
+	f := newFixture(t)
+	f.createIssue(f.member, map[string]any{"title": "x"})
+	f.member.upload("/api/issues/WEB-1/attachments", map[string][]byte{"a.txt": []byte("secret")})
+	id := f.issue("WEB-1").Attachments[0].ID
+	var link struct {
+		DownloadURL string `json:"download_url"`
+	}
+	f.mcpFor(f.viewer).ok("create_download_link", map[string]any{"attachment_id": id}, &link)
+	f.owner.must("DELETE", "/api/projects/WEB/members/"+itoa(f.uid["vic"]), nil, 200, nil)
+	res, err := http.Get(f.srv.URL + strings.TrimPrefix(link.DownloadURL, "http://kanban.test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 404 || strings.Contains(string(b), "secret") {
+		t.Fatalf("link after removal: %d %s", res.StatusCode, b)
+	}
+}

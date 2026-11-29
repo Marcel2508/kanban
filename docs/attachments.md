@@ -33,9 +33,10 @@ recorded in the issue's history.
 
 ## From AI agents
 
-Agents connected through MCP can attach files too: `upload_attachment` sends small or generated files inline, and
-`create_upload_link` hands out a one-time URL (15 minutes, single use) that an agent with a shell uploads local files to
-with `curl -F file=@…`. Details in [API.md](API.md#setting-up-mcp).
+Agents connected through MCP can work with attachments too: `get_attachment` reads text files and images (an agent
+can look at a screenshot), `upload_attachment` sends small or generated files inline, and `create_upload_link` /
+`create_download_link` hand out one-time URLs (15 minutes, single use) that an agent with a shell uses with curl to move
+files between its disk and the issue. Details in [API.md](API.md#setting-up-mcp).
 
 ## Security and storage
 

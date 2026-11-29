@@ -43,6 +43,7 @@ var publicRoutes = []string{
 	"GET /api/theme/logo",
 	"POST /api/webhooks/gitlab/{key}", // authenticated by per-project X-Gitlab-Token secret
 	"POST /api/uploads/{ticket}",      // authenticated by the one-time upload link itself
+	"GET /api/downloads/{ticket}",     // authenticated by the one-time download link itself
 	"GET /api/auth/oidc/config",
 	"GET /api/auth/oidc/start",
 	"GET /api/auth/oidc/callback",
@@ -117,6 +118,7 @@ var protectedRoutes = []string{
 	"POST /api/issues/{key}/upload-link",
 	"GET /api/attachments/{id}",
 	"DELETE /api/attachments/{id}",
+	"POST /api/attachments/{id}/download-link",
 	"GET /api/search",
 	"GET /api/me/tokens",
 	"POST /api/me/tokens",
@@ -715,8 +717,8 @@ func TestSecViewerCannotMutate(t *testing.T) {
 	vt := s.tenv.bearerClient(newToken(t, s.viewer, "v"))
 	for _, r := range protectedRoutes {
 		method, pattern := splitRoute(r)
-		if !isMutating(method) || !projectScoped(pattern) || strings.HasSuffix(pattern, "/watch") {
-			continue // watching is allowed for viewers
+		if !isMutating(method) || !projectScoped(pattern) || strings.HasSuffix(pattern, "/watch") || strings.HasSuffix(pattern, "/download-link") {
+			continue // watching and downloading are allowed for viewers
 		}
 		p := s.path(pattern)
 		for name, c := range map[string]*client{"cookie": s.viewer, "token": vt} {
@@ -859,7 +861,7 @@ func TestSecCSRFOnEveryMutation(t *testing.T) {
 			// One-time upload links are CSRF-exempt too: they ignore cookies and only the
 			// unguessable link authorizes, so a session alone must never suffice.
 			st, body = adm.upload(p, map[string][]byte{"x.txt": []byte("x")})
-			if st != 404 || errCode(body) != "upload_link_invalid" {
+			if st != 404 || errCode(body) != "link_invalid" {
 				t.Errorf("cookie-only %s %s must be rejected: %d %s", method, p, st, body)
 			}
 			continue

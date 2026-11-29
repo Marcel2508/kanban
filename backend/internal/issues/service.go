@@ -27,6 +27,6 @@ type Service struct {
 	Attachments blob.Store
 	Limits      Limits
 	Notifier    Notifier
-	Clock       clock.Clock // nil: system clock
-	UploadLinks UploadLinks
+	Clock       clock.Clock  // nil: system clock
+	Links       OneTimeLinks // one-time upload/download links
 }
