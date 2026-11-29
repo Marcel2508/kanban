@@ -100,8 +100,11 @@ func TestImportNewProject(t *testing.T) {
 	if five.CreatedAt != "2025-12-01T09:00:00Z" || five.UpdatedAt != "2025-12-03T10:00:00Z" {
 		t.Fatalf("timestamps %s %s", five.CreatedAt, five.UpdatedAt)
 	}
-	if !strings.Contains(five.Description, "see ABC-7") || !strings.HasSuffix(five.Description, "Labels: ui, bug") {
+	if !strings.Contains(five.Description, "see ABC-7") || strings.Contains(five.Description, "Labels:") || len(five.LabelIDs) != 2 {
 		t.Fatalf("description %q", five.Description)
+	}
+	if ls := f.projectLabels(five.Key[:strings.Index(five.Key, "-")]); len(ls) != 2 || ls[0].Name != "bug" || ls[1].Name != "ui" {
+		t.Fatalf("imported labels %+v", ls)
 	}
 	if len(five.Comments) != 2 || five.Comments[0].UserID != nil || !strings.HasPrefix(five.Comments[0].Body, "**Eva Extern** (importiert):") ||
 		five.Comments[0].CreatedAt != "2025-12-02T10:00:00Z" || five.Comments[1].UserID == nil || *five.Comments[1].UserID != f.uid["mia"] {

@@ -1,5 +1,5 @@
 import { Draggable, Droppable } from '@hello-pangea/dnd'
-import type { Estimation, Issue, Lane, Member, Version } from '../../api'
+import type { Estimation, Issue, Label, Lane, Member, Version } from '../../api'
 import { IssueCard } from '../../components/issue/IssueCard'
 import { QuickAdd } from '../../components/issue/QuickAdd'
 import { IconPlus, StatusDot } from '../../components/ui'
@@ -15,6 +15,7 @@ interface Props {
   projectKey: string
   members: Member[]
   versions: Version[]
+  labels: Label[]
   estimation: Estimation
   canEdit: boolean
   /** active sprint id for quick-added issues (null without sprints) */
@@ -30,7 +31,7 @@ interface Props {
 }
 
 /** One lane of the board: header with counters/WIP/sum, quick add, droppable card list. */
-export function BoardColumn({ lane, lanes, col, projectKey, members, versions, estimation, canEdit, sprintId, blocked, filtered, quickAdd, setQuickAdd, expanded, setExpanded, onOpen }: Props) {
+export function BoardColumn({ lane, lanes, col, projectKey, members, versions, labels, estimation, canEdit, sprintId, blocked, filtered, quickAdd, setQuickAdd, expanded, setExpanded, onOpen }: Props) {
   const t = useT()
   const over = lane.wip_limit > 0 && col.total > lane.wip_limit
   const laneEst = estimation !== 'none' ? sumEstimates(col.shown) : 0
@@ -67,7 +68,7 @@ export function BoardColumn({ lane, lanes, col, projectKey, members, versions, e
                     aria-label={`${issue.key} ${issue.title}`}
                     onKeyDown={(e) => { if (e.key === 'Enter') onOpen(issue) }}
                   >
-                    <IssueCard issue={issue} members={members} versions={versions} estimation={estimation} onOpen={() => onOpen(issue)} dragging={s.isDragging} blockedBy={blocked.get(issue.id)} />
+                    <IssueCard issue={issue} members={members} versions={versions} labels={labels} estimation={estimation} onOpen={() => onOpen(issue)} dragging={s.isDragging} blockedBy={blocked.get(issue.id)} />
                   </div>
                 )}
               </Draggable>

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Draggable, Droppable } from '@hello-pangea/dnd'
-import type { Estimation, Issue, Lane, Member, Version } from '../../api'
+import type { Estimation, Issue, Label, Lane, Member, Version } from '../../api'
 import { EstimateChip, VersionChip } from '../../components/issue/IssueFields'
+import { LabelChips } from '../../components/issue/Labels'
 import { LanePill } from '../../components/issue/LanePill'
 import { SubtaskProgress } from '../../components/issue/SubtaskProgress'
 import { Avatar, IconChevron, PriorityIcon } from '../../components/ui'
@@ -20,6 +21,7 @@ interface Props {
   lanes: Lane[]
   members: Member[]
   versions: Version[]
+  labels: Label[]
   estimation: Estimation
   /** show the estimate sum in the header */
   showSum?: boolean
@@ -67,6 +69,7 @@ export function BacklogSection(props: Props) {
                       <span className="issue-key">{issue.key}</span>
                       <span className="bl-title">{issue.title}</span>
                       <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />
+                      <LabelChips labels={props.labels} ids={issue.label_ids} max={3} />
                       <VersionChip version={props.versions.find((v) => v.id === issue.version_id)} />
                       <EstimateChip value={issue.estimate} mode={props.estimation} />
                       <span className="chip" style={{ background: 'none', padding: 0 }}><SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} /></span>

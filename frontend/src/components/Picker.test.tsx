@@ -136,4 +136,25 @@ describe('Picker / Select', () => {
     await user.click(screen.getByRole('button', { name: 'Estimate' }))
     expect(document.querySelector('.menu-search')?.getAttribute('inputmode')).toBe('decimal')
   })
+
+  it('multi-select keeps the menu open, toggles and checks every selected value', async () => {
+    const user = userEvent.setup()
+    function Multi() {
+      const [sel, setSel] = useState<string[]>(['low'])
+      return (
+        <Picker ariaLabel="Tags" value="" multi={sel} options={OPTIONS} onChange={(v) => setSel((s) => (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]))}>
+          <span>{sel.join(',') || 'none'}</span>
+        </Picker>
+      )
+    }
+    renderWithProviders(<Multi />)
+    await user.click(screen.getByRole('button', { name: 'Tags' }))
+    expect(screen.getByRole('listbox').getAttribute('aria-multiselectable')).toBe('true')
+    await user.click(screen.getByRole('option', { name: 'High' }))
+    await user.click(screen.getByRole('option', { name: 'Low' }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'High' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('option', { name: 'Low' }).getAttribute('aria-selected')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Tags' }).textContent).toBe('high')
+  })
 })

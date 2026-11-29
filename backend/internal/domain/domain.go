@@ -78,6 +78,14 @@ type Version struct {
 	CreatedAt   string  `json:"created_at"`
 }
 
+// Label is a coloured tag of a project; issues can carry any number of them.
+type Label struct {
+	ID        int64  `json:"id"`
+	ProjectID int64  `json:"project_id"`
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+}
+
 // IssueSummary is an issue as listed on the board and in the backlog.
 type IssueSummary struct {
 	ID              int64    `json:"id"`
@@ -101,6 +109,7 @@ type IssueSummary struct {
 	AttachmentCount int      `json:"attachment_count"`
 	Estimate        *float64 `json:"estimate"`
 	VersionID       *int64   `json:"version_id"`
+	LabelIDs        []int64  `json:"label_ids"`
 }
 
 // IssueDetail is an issue with comments, attachments, history, subtasks and links (issue panel).

@@ -97,7 +97,7 @@ type Issue struct {
 	SprintID    string   `json:"sprint_id"`  // Sprint.ExternalID or ""
 	VersionID   string   `json:"version_id"` // Version.ExternalID or "" (first fix version)
 	Estimate    *float64 `json:"estimate"`   // in the project's estimation unit
-	Labels      []string `json:"labels"`     // no label feature (yet): writer appends them to the description footer
+	Labels      []string `json:"labels"`     // label names; missing project labels are created
 	Rank        int      `json:"rank"`       // relative order, ascending (backlog/board order)
 	CreatedAt   string   `json:"created_at"` // RFC3339
 	UpdatedAt   string   `json:"updated_at"` // RFC3339

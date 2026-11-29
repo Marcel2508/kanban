@@ -18,6 +18,7 @@ type projectBundle struct {
 	Members  []domain.Member   `json:"members"`
 	Sprints  []*domain.Sprint  `json:"sprints"`
 	Versions []*domain.Version `json:"versions"`
+	Labels   []*domain.Label   `json:"labels"`
 }
 
 func projectOfIssue(issueKey string) string {
@@ -131,4 +132,27 @@ func (b *projectBundle) sprintName(id *int64) *string {
 		}
 	}
 	return nil
+}
+
+func (b *projectBundle) label(ref string) *domain.Label {
+	ref = strings.Join(strings.Fields(ref), " ")
+	for _, l := range b.Labels {
+		if strings.EqualFold(l.Name, ref) || strconv.FormatInt(l.ID, 10) == ref {
+			return l
+		}
+	}
+	return nil
+}
+
+// labelNames maps label ids to names (unknown ids are skipped).
+func (b *projectBundle) labelNames(ids []int64) []string {
+	out := []string{}
+	for _, id := range ids {
+		for _, l := range b.Labels {
+			if l.ID == id {
+				out = append(out, l.Name)
+			}
+		}
+	}
+	return out
 }

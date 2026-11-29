@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"kanban/internal/domain"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -117,4 +118,22 @@ func (c *session) apiFile(id int64, max int64) (data []byte, total int64, filena
 		e.Message = http.StatusText(rec.Code)
 	}
 	return nil, 0, "", fmt.Errorf("%s (%s)", e.Message, e.Error)
+}
+
+// labelIDs resolves label names of project b; unknown names are created on the fly.
+func (c *session) labelIDs(b *projectBundle, names []string) ([]int64, error) {
+	ids := []int64{}
+	for _, n := range names {
+		l := b.label(n)
+		if l == nil {
+			var created domain.Label
+			if err := c.api("POST", "/projects/"+url.PathEscape(b.Project.Key)+"/labels", map[string]any{"name": n}, &created); err != nil {
+				return nil, err
+			}
+			l = &created
+			b.Labels = append(b.Labels, l)
+		}
+		ids = append(ids, l.ID)
+	}
+	return ids, nil
 }

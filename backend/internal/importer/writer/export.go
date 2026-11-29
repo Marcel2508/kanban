@@ -125,6 +125,21 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		}
 		is.Rank = len(b.Issues)
 		is.Comments, is.Attachments, is.Labels = []importer.Comment{}, []importer.Attachment{}, []string{}
+		lrows, err := svc.DB.Query(`SELECT l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ? ORDER BY l.name COLLATE NOCASE`, iid)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		for lrows.Next() {
+			var n string
+			if err := lrows.Scan(&n); err != nil {
+				lrows.Close()
+				rows.Close()
+				return nil, err
+			}
+			is.Labels = append(is.Labels, n)
+		}
+		lrows.Close()
 		issueIdx[iid] = len(b.Issues)
 		b.Issues = append(b.Issues, is)
 	}

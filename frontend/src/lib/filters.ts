@@ -1,6 +1,6 @@
 // Issue filters shared by board and backlog (text, assignee, priority, version, status, more).
 
-import type { Issue, Lane, Member, Priority, Version } from '../api'
+import type { Issue, Label, Lane, Member, Priority, Version } from '../api'
 
 export interface Filter {
   text: string
@@ -9,6 +9,8 @@ export interface Filter {
   priority: 'all' | Priority
   /** 'all' | 'none' | '<version id>' (optional for filters stored before versions existed) */
   version?: string
+  /** 'all' | 'none' | '<label id>' */
+  label?: string
   /**
    * Backlog only: 'open' (default: the backlog hides done issues, sprints show all of theirs) |
    * 'all' (done issues too) | 'done' | '<lane id>'.
@@ -18,7 +20,7 @@ export interface Filter {
   more?: 'all' | 'blocked' | 'unestimated'
 }
 
-export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', status: 'open', more: 'all' }
+export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', label: 'all', status: 'open', more: 'all' }
 
 const isId = (v: string | undefined): v is string => !!v && /^\d+$/.test(v)
 
@@ -32,9 +34,10 @@ export function parseFilter(raw: string | null): Filter {
   }
 }
 
-/** Drops assignee/version/lane filter values that no longer exist in the project. */
-export function sanitizeFilter(f: Filter, members: Member[], versions: Version[], lanes: Lane[] = []): Filter {
+/** Drops assignee/version/label/lane filter values that no longer exist in the project. */
+export function sanitizeFilter(f: Filter, members: Member[], versions: Version[], lanes: Lane[] = [], labels: Label[] = []): Filter {
   let out = f
+  if (isId(f.label) && !labels.some((l) => String(l.id) === f.label)) out = { ...out, label: 'all' }
   if (isId(f.assignee) && !members.some((m) => String(m.user_id) === f.assignee)) out = { ...out, assignee: 'all' }
   if (isId(f.version) && !versions.some((v) => String(v.id) === f.version)) out = { ...out, version: 'all' }
   if (isId(f.status) && lanes.length > 0 && !lanes.some((l) => String(l.id) === f.status)) out = { ...out, status: 'open' }
@@ -42,7 +45,7 @@ export function sanitizeFilter(f: Filter, members: Member[], versions: Version[]
 }
 
 export function isFiltered(f: Filter) {
-  return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all' ||
+  return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all' || (f.label ?? 'all') !== 'all' ||
     (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all'
 }
 
@@ -56,6 +59,7 @@ export interface FilterContext {
 export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: FilterContext = {}): Issue[] {
   const q = f.text.trim().toLowerCase()
   const version = f.version ?? 'all'
+  const label = f.label ?? 'all'
   const status = f.status ?? 'open'
   const more = f.more ?? 'all'
   return issues.filter((i) => {
@@ -66,6 +70,8 @@ export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: Filte
     if (f.priority !== 'all' && i.priority !== f.priority) return false
     if (version === 'none' && i.version_id !== null) return false
     if (isId(version) && i.version_id !== Number(version)) return false
+    if (label === 'none' && i.label_ids?.length) return false
+    if (isId(label) && !i.label_ids?.includes(Number(label))) return false
     if (status === 'done' && !ctx.doneLanes?.has(i.lane_id)) return false
     if (isId(status) && i.lane_id !== Number(status)) return false
     if (more === 'blocked' && !ctx.blocked?.has(i.id)) return false

@@ -65,7 +65,7 @@ kanban version
 | Attachments | downloaded and stored (the instance's upload limit applies); images embedded in text point to the new attachments |
 | Links | blocks / duplicate / relates |
 | Sprints, versions | with state and dates. Only one sprint can be active: if several are active, the most recently started stays active and the others are treated as closed. |
-| Labels | Kanban has no labels (yet); they are appended to the description as a line `Labels: a, b`. |
+| Labels | Labels of the project (created by name if missing). |
 
 Every imported issue gets an “imported from …” entry with its original key in the history.
 

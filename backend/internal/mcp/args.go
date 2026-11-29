@@ -77,3 +77,35 @@ func (a args) id(k string) (int64, error) {
 	}
 	return 0, fmt.Errorf("%s must be a positive integer", k)
 }
+
+// strList reads a list of strings given as a JSON array or as one comma-separated string.
+// ok is false when the key is absent.
+func (a args) strList(k string) (out []string, ok bool, err error) {
+	v, present := a[k]
+	if !present {
+		return nil, false, nil
+	}
+	out = []string{}
+	switch x := v.(type) {
+	case nil:
+	case string:
+		for _, p := range strings.Split(x, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+	case []any:
+		for _, e := range x {
+			s, isStr := e.(string)
+			if !isStr {
+				return nil, true, fmt.Errorf("%s must be a list of strings", k)
+			}
+			if s = strings.TrimSpace(s); s != "" {
+				out = append(out, s)
+			}
+		}
+	default:
+		return nil, true, fmt.Errorf("%s must be a list of strings", k)
+	}
+	return out, true, nil
+}

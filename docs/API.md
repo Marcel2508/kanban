@@ -46,13 +46,13 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 |---|---|
 | `whoami` | Current user and accessible projects with role |
 | `list_projects` | All accessible projects |
-| `get_project` | Lanes (order, done flag, WIP limit), members, sprints, versions, estimation unit |
-| `list_issues` | Issues of a project in rank order, including the estimate sum. Filters: `status`, `assignee` (`me`/`none`/username), `sprint` (`active`/`backlog`/name), `version` (name/`none`), `priority`, `blocked`, `text`, `include_done`, `top_level`, `limit` |
+| `get_project` | Lanes (order, done flag, WIP limit), members, sprints, versions, labels, estimation unit |
+| `list_issues` | Issues of a project in rank order, including the estimate sum. Filters: `status`, `assignee` (`me`/`none`/username), `sprint` (`active`/`backlog`/name), `version` (name/`none`), `label` (name/`none`), `priority`, `blocked`, `text`, `include_done`, `top_level`, `limit` |
 | `get_issue` | Issue with description, subtasks, links, comments, attachments and history |
 | `search_issues` | Full-text search across all accessible projects |
-| `create_issue` | Create an issue or a subtask (`parent_key`) |
+| `create_issue` | Create an issue or a subtask (`parent_key`); `labels` is a list of names, unknown ones are created |
 | `clone_issue` | Copy an issue (optionally with its subtasks) into the first lane, linked to the original |
-| `update_issue` | Change fields, including `estimate` and `version`. `null` clears assignee, sprint, version, estimate or parent |
+| `update_issue` | Change fields, including `estimate`, `version` and `labels` (the complete new list of names; `[]` removes all). `null` clears assignee, sprint, version, estimate or parent |
 | `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
 | `delete_issue` | Delete an issue permanently (marked as destructive) |
 | `add_comment` | Markdown comment; `@username` notifies the user |
@@ -102,7 +102,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET · POST · DELETE | `/me/tokens` · `/me/tokens/{id}` | List, create (`name`, `expires_in_days`) and revoke API tokens (browser session only) |
 | GET | `/projects` | Accessible projects |
 | POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |
-| GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions` |
+| GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels` |
 | PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
@@ -113,11 +113,11 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | Method | Path | Description |
 |---|---|---|
 | GET | `/projects/{key}/issues` | Issues (without closed sprints; `?include_closed=1` for all) |
-| POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `estimate`, `position` (`top`/`bottom`) |
+| POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `label_ids`, `estimate`, `position` (`top`/`bottom`) |
 | GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `comments`, `attachments`, `activities` |
-| PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values |
+| PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values. `label_ids` replaces the issue's labels |
 | POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
-| POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, priority, estimate, version, sprint (unless closed) and parent; not assignee, comments, attachments, links. Links the copy to the original (relates) |
+| POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, priority, estimate, version, labels, sprint (unless closed) and parent; not assignee, comments, attachments, links. Links the copy to the original (relates) |
 | DELETE | `/issues/{KEY-n}` | Delete (including subtasks) |
 | POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
@@ -137,6 +137,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST · PATCH · DELETE | `/projects/{key}/sprints` · `/sprints/{id}` | `name`, `goal`, `start_date`, `end_date` |
 | POST | `/sprints/{id}/start` · `/sprints/{id}/complete` | Start (`start_date`, `end_date`) · complete (`move_to`: sprint ID or `null`) |
 | POST · PATCH · DELETE | `/projects/{key}/versions` · `/versions/{id}` | Versions: `name`, `description`, `release_date`, `released` (delete: owner only) |
+| POST · PATCH · DELETE | `/projects/{key}/labels` · `/labels/{id}` | Labels: `name` (unique per project, max 40), `color` (`blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray`; default: next in that order). Delete: owner only, removes the label from all issues |
 
 ### Notifications and integrations
 

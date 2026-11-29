@@ -1,4 +1,4 @@
-import type { Lane, Member, Version } from '../../api'
+import type { Label, Lane, Member, Version } from '../../api'
 import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
 import { emptyFilter, isFiltered, type Filter } from '../../lib/filters'
@@ -6,6 +6,7 @@ import { memberName } from '../../lib/format'
 import { Picker } from '../Picker'
 import { Avatar, IconChevronDown, IconFilter, IconSearch, IconTag, PriorityIcon, StatusDot } from '../ui'
 import { sortVersions } from './IssueFields'
+import { LabelDot } from './Labels'
 import { priorityOptions, statusOptions } from './options'
 import { laneTone } from '../../lib/lanes'
 
@@ -16,11 +17,12 @@ const MAX_AVATARS = 7
  * Text search, avatar quick filters and assignee/priority/version/"more" pickers above board and
  * backlog. With `lanes` (backlog) there is also a status filter, which can show done issues.
  */
-export function FilterBar({ filter, onChange, members, versions = [], lanes, shown, total }: {
+export function FilterBar({ filter, onChange, members, versions = [], labels = [], lanes, shown, total }: {
   filter: Filter
   onChange: (f: Filter) => void
   members: Member[]
   versions?: Version[]
+  labels?: Label[]
   /** shows the status filter (backlog; on the board the lanes are the status) */
   lanes?: Lane[]
   shown: number
@@ -38,6 +40,9 @@ export function FilterBar({ filter, onChange, members, versions = [], lanes, sho
     version === 'all' ? `${t('filter.version')}: ${t('filter.all')}`
       : version === 'none' ? t('version.none')
         : versions.find((v) => String(v.id) === version)?.name ?? t('filter.version')
+  const label = filter.label ?? 'all'
+  const labelSel = labels.find((l) => String(l.id) === label)
+  const labelLabel = label === 'all' ? `${t('filter.label')}: ${t('filter.all')}` : label === 'none' ? t('label.none') : labelSel?.name ?? t('filter.label')
   const status = filter.status ?? 'open'
   const statusLane = lanes?.find((l) => String(l.id) === status)
   const statusLabel =
@@ -124,6 +129,24 @@ export function FilterBar({ filter, onChange, members, versions = [], lanes, sho
           >
             <IconTag />
             <span className="label">{versionLabel}</span>
+            <span className="caret"><IconChevronDown /></span>
+          </Picker>
+        )}
+        {labels.length > 0 && (
+          <Picker
+            className={`pill ${label !== 'all' ? 'active' : ''}`}
+            ariaLabel={t('filter.label')}
+            searchable={labels.length > 6}
+            value={label}
+            onChange={(v) => onChange({ ...filter, label: v })}
+            options={[
+              { value: 'all', label: t('filter.all') },
+              { value: 'none', label: t('label.none') },
+              ...labels.map((l) => ({ value: String(l.id), label: l.name, icon: <LabelDot color={l.color} /> })),
+            ]}
+          >
+            {labelSel && <LabelDot color={labelSel.color} />}
+            <span className="label">{labelLabel}</span>
             <span className="caret"><IconChevronDown /></span>
           </Picker>
         )}

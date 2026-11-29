@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"kanban/internal/domain"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +21,7 @@ var toolListIssues = tool{
 		"sprint":       p("string", `Sprint name or id, "active", or "backlog" (no sprint)`),
 		"priority":     prioritySchema,
 		"version":      p("string", `Version name, or "none" for issues without version`),
+		"label":        p("string", `Only issues with this label (name), or "none" for issues without labels`),
 		"text":         p("string", "Case-insensitive substring of the title or key"),
 		"include_done": p("boolean", "Include issues in done statuses (default false)"),
 		"top_level":    p("boolean", "Exclude subtasks (default false)"),
@@ -83,6 +85,17 @@ var toolListIssues = tool{
 				versionID = v.ID
 			}
 		}
+		var labelID int64 = -1
+		wantNoLabel := false
+		if s, ok := a.str("label"); ok && s != "" {
+			if strings.EqualFold(s, "none") {
+				wantNoLabel = true
+			} else if l := b.label(s); l != nil {
+				labelID = l.ID
+			} else {
+				return nil, fmt.Errorf("unknown label %q; existing: %s", s, strings.Join(b.labelNames(allLabelIDs(b)), ", "))
+			}
+		}
 		lc, err := c.linkContext(b)
 		if err != nil {
 			return nil, err
@@ -107,6 +120,8 @@ var toolListIssues = tool{
 				wantBacklog && i.SprintID != nil,
 				versionID >= 0 && (i.VersionID == nil || *i.VersionID != versionID),
 				wantNoVersion && i.VersionID != nil,
+				labelID >= 0 && !slices.Contains(i.LabelIDs, labelID),
+				wantNoLabel && len(i.LabelIDs) > 0,
 				prio != "" && i.Priority != prio,
 				text != "" && !strings.Contains(strings.ToLower(i.Title), text) && !strings.Contains(strings.ToLower(i.Key), text),
 				a.bool("top_level") && i.ParentID != nil,
@@ -185,6 +200,7 @@ var toolCreateIssue = tool{
 		"sprint":      p("string", `Sprint name/id or "active"; omit for backlog. Ignored for subtasks (they follow the parent).`),
 		"parent_key":  p("string", "Create as subtask of this issue"),
 		"version":     p("string", "Target version name (must exist; see get_project / create_version)"),
+		"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Label names; unknown ones are created"},
 		"estimate":    map[string]any{"type": []string{"number", "null"}, "description": "Estimate in the project's estimation unit (story points or hours, see get_project), e.g. 1, 2, 3, 5, 8, 13. null clears it."},
 		"position":    map[string]any{"type": "string", "enum": []string{"top", "bottom"}, "description": "Rank position (default bottom)"},
 	}),
@@ -228,6 +244,13 @@ var toolCreateIssue = tool{
 			}
 			body["lane_id"] = l.ID
 		}
+		if names, ok, err := a.strList("labels"); err != nil {
+			return nil, err
+		} else if ok {
+			if body["label_ids"], err = c.labelIDs(b, names); err != nil {
+				return nil, err
+			}
+		}
 		if s, ok := a.str("assignee"); ok && s != "" {
 			m, err := b.member(s, c.user)
 			if err != nil {
@@ -270,6 +293,7 @@ var toolUpdateIssue = tool{
 		"sprint":      pNullable(`Sprint name/id, "active", or null for backlog`),
 		"parent_key":  pNullable("Make it a subtask of this issue, or null to detach"),
 		"version":     pNullable("Target version name, or null to clear"),
+		"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The issue's complete new set of label names (replaces the old set; [] removes all). Unknown names are created."},
 		"estimate":    map[string]any{"type": []string{"number", "null"}, "description": "Estimate in the project's estimation unit (story points or hours, see get_project), e.g. 1, 2, 3, 5, 8, 13. null clears it."},
 	}),
 	Run: func(c *session, a args) (any, error) {
@@ -293,6 +317,13 @@ var toolUpdateIssue = tool{
 				return nil, err
 			}
 			body["lane_id"] = l.ID
+		}
+		if names, ok, err := a.strList("labels"); err != nil {
+			return nil, err
+		} else if ok {
+			if body["label_ids"], err = c.labelIDs(b, names); err != nil {
+				return nil, err
+			}
 		}
 		if a.present("assignee") {
 			if a.isNull("assignee") {
@@ -465,7 +496,7 @@ var toolDeleteIssue = tool{
 
 var toolCloneIssue = tool{
 	Name: "clone_issue", Title: "Clone issue",
-	Description: "Creates a copy of an issue in the first lane: title, description, priority, estimate, version, sprint and parent are copied; " +
+	Description: "Creates a copy of an issue in the first lane: title, description, priority, estimate, version, labels, sprint and parent are copied; " +
 		"assignee, comments, attachments, links and history are not. The copy is linked to the original (relates). Returns the new issue.",
 	Schema: obj([]string{"issue_key"}, map[string]any{
 		"issue_key": p("string", "Issue key, e.g. WEB-42"),
@@ -486,4 +517,12 @@ var toolCloneIssue = tool{
 		}
 		return map[string]any{"created": c.view(b, created)}, nil
 	},
+}
+
+func allLabelIDs(b *projectBundle) []int64 {
+	ids := make([]int64, len(b.Labels))
+	for i, l := range b.Labels {
+		ids[i] = l.ID
+	}
+	return ids
 }

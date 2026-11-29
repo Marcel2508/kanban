@@ -1,14 +1,16 @@
-import type { Estimation, Issue, Member, Version } from '../../api'
+import type { Estimation, Issue, Label, Member, Version } from '../../api'
 import { BlockedBadge } from '../../features/links/BlockedBadge'
 import { memberName } from '../../lib/format'
 import { Avatar, IconClip, IconComment, IconSub, PriorityIcon } from '../ui'
 import { EstimateChip, VersionChip } from './IssueFields'
+import { LabelChips } from './Labels'
 import { SubtaskProgress } from './SubtaskProgress'
 
 export interface IssueCardProps {
   issue: Issue
   members: Member[]
   versions?: Version[]
+  labels?: Label[]
   estimation?: Estimation
   onOpen: () => void
   dragging?: boolean
@@ -17,7 +19,7 @@ export interface IssueCardProps {
 }
 
 /** Board card. */
-export function IssueCard({ issue, members, versions = [], estimation = 'none', onOpen, dragging, blockedBy }: IssueCardProps) {
+export function IssueCard({ issue, members, versions = [], labels = [], estimation = 'none', onOpen, dragging, blockedBy }: IssueCardProps) {
   return (
     <div
       className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
@@ -31,6 +33,7 @@ export function IssueCard({ issue, members, versions = [], estimation = 'none', 
         <PriorityIcon p={issue.priority} />
       </div>
       <div className="card-title">{issue.title}</div>
+      {issue.label_ids?.length > 0 && <div className="card-labels"><LabelChips labels={labels} ids={issue.label_ids} max={4} /></div>}
       <div className="card-foot">
         <span className="meta">
           <EstimateChip value={issue.estimate} mode={estimation} />

@@ -19,6 +19,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -35,7 +36,8 @@ const issueSelect = `SELECT i.id, i.project_id, i.number, p.key || '-' || i.numb
 	(SELECT COUNT(*) FROM issues c JOIN lanes l ON l.id = c.lane_id WHERE c.parent_id = i.id AND l.is_done = 1),
 	(SELECT COUNT(*) FROM comments WHERE issue_id = i.id),
 	(SELECT COUNT(*) FROM attachments WHERE issue_id = i.id),
-	i.estimate, i.version_id
+	i.estimate, i.version_id,
+	COALESCE((SELECT group_concat(label_id) FROM issue_labels WHERE issue_id = i.id), '')
 FROM issues i JOIN projects p ON p.id = i.project_id `
 
 func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.IssueSummary, error) {
@@ -44,15 +46,17 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	var parentKey sql.NullString
 	var estimate sql.NullFloat64
 	var version sql.NullInt64
+	var labels string
 	dest := append([]any{&s.ID, &s.ProjectID, &s.Number, &s.Key, &s.Title, &s.LaneID, &sprint, &parent, &parentKey,
 		&s.Priority, &assignee, &reporter, &s.Rank, &s.CreatedAt, &s.UpdatedAt,
-		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version}, extra...)
+		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
 	s.SprintID, s.ParentID, s.AssigneeID, s.ReporterID = store.NullInt(sprint), store.NullInt(parent), store.NullInt(assignee), store.NullInt(reporter)
 	s.ParentKey = store.NullStr(parentKey)
 	s.VersionID = store.NullInt(version)
+	s.LabelIDs = planning.ParseLabelIDs(labels)
 	if estimate.Valid {
 		v := estimate.Float64
 		s.Estimate = &v
@@ -246,6 +250,7 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		Position    string   `json:"position"` // "top" | "bottom"
 		Estimate    *float64 `json:"estimate"`
 		VersionID   *int64   `json:"version_id"`
+		LabelIDs    []int64  `json:"label_ids"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -303,6 +308,10 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err := planning.CheckVersion(tx, p.ID, in.VersionID); err != nil {
 		return err
 	}
+	labels, err := planning.CheckLabels(tx, p.ID, in.LabelIDs)
+	if err != nil {
+		return err
+	}
 	if in.Position == "top" {
 		var m sql.NullFloat64
 		_ = tx.QueryRow(`SELECT MIN(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
@@ -321,6 +330,9 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	}
 	id, _ := res.LastInsertId()
 	if err := AddActivity(tx, id, u.ID, "created", "", "", ""); err != nil {
+		return err
+	}
+	if err := setLabels(tx, id, labels); err != nil {
 		return err
 	}
 	if err := AddWatcher(tx, id, u.ID); err != nil {
@@ -347,6 +359,19 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		svc.Notifier.Notify(notify.Notification{Kind: "assigned", IssueID: id, ActorID: u.ID, Recipients: []int64{*in.AssigneeID}})
 	}
 	httpx.WriteJSON(w, 201, issue)
+	return nil
+}
+
+// setLabels replaces an issue's labels (ids already checked).
+func setLabels(q store.Querier, issueID int64, ids []int64) error {
+	if _, err := q.Exec(`DELETE FROM issue_labels WHERE issue_id = ?`, issueID); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := q.Exec(`INSERT INTO issue_labels (issue_id, label_id) VALUES (?, ?)`, issueID, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -539,6 +564,26 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			}
 		}
 	}
+	touched := false
+	if v, ok := raw["label_ids"]; ok {
+		var ids []int64
+		if json.Unmarshal(v, &ids) != nil {
+			return httpx.BadRequest("label_ids must be a list of label ids")
+		}
+		ids, err := planning.CheckLabels(tx, s.ProjectID, ids)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(ids, s.LabelIDs) {
+			if err := setLabels(tx, s.ID, ids); err != nil {
+				return err
+			}
+			if err := AddActivity(tx, s.ID, u.ID, "updated", "labels", planning.LabelNames(tx, s.LabelIDs), planning.LabelNames(tx, ids)); err != nil {
+				return err
+			}
+			touched = true
+		}
+	}
 	if v, ok := raw["estimate"]; ok {
 		var est *float64
 		if json.Unmarshal(v, &est) != nil {
@@ -637,7 +682,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		}
 	}
 
-	if len(sets) > 0 {
+	if len(sets) > 0 || touched {
 		set("updated_at", store.Now())
 		args = append(args, s.ID)
 		if _, err := tx.Exec(`UPDATE issues SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {

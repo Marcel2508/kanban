@@ -5,6 +5,7 @@ import { formatDate, relativeTime, useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
 import { laneTone } from '../../lib/lanes'
 import { EstimatePicker, VersionPicker } from '../issue/IssueFields'
+import { LabelPicker } from '../issue/Labels'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '../issue/options'
 import { Picker } from '../Picker'
 import { Avatar, IconChevronDown, IconTarget, PriorityIcon, StatusDot } from '../ui'
@@ -56,6 +57,9 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
 
   return (
     <div className="props">
+      <Prop label={t('label.label')} wide>
+        <LabelPicker projectKey={issue.project_key} labels={data.labels} disabled={!canEdit} canCreate={canEdit} value={issue.label_ids ?? []} onChange={(ids) => update({ label_ids: ids })} />
+      </Prop>
       {data.project.estimation !== 'none' && (
         <Prop label={t('est.label')}>
           <EstimatePicker className="full" mode={data.project.estimation} disabled={!canEdit} value={issue.estimate} onChange={(v) => update({ estimate: v })} />
@@ -105,9 +109,9 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
   )
 }
 
-function Prop({ label, children }: { label: string; children: ReactNode }) {
+function Prop({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="prop">
+    <div className={`prop ${wide ? 'wide' : ''}`}>
       <div className="prop-label">{label}</div>
       <div className="prop-value">{children}</div>
     </div>

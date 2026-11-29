@@ -30,6 +30,16 @@ describe('applyFilter', () => {
     expect(run({ priority: 'high' })).toEqual([1, 3])
     expect(run({ priority: 'high', assignee: 'none' })).toEqual([3])
   })
+  it('filters by label: one label or none', () => {
+    const list = [issue({ id: 1, label_ids: [4, 5] }), issue({ id: 2, label_ids: [5] }), issue({ id: 3 })]
+    const lb = (label: string) => applyFilter(list, { ...emptyFilter, label }, me).map((i) => i.id)
+    expect(lb('5')).toEqual([1, 2])
+    expect(lb('4')).toEqual([1])
+    expect(lb('none')).toEqual([3])
+    expect(isFiltered({ ...emptyFilter, label: '4' })).toBe(true)
+    const stale = { ...emptyFilter, label: '9' }
+    expect(sanitizeFilter(stale, [], [], [], [{ id: 4, project_id: 1, name: 'Bug', color: 'red' }])).toEqual(emptyFilter)
+  })
   it('filters by version', () => {
     expect(run({ version: '3' })).toEqual([1])
     expect(run({ version: 'none' })).toEqual([2, 3])

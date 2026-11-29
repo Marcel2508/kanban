@@ -33,13 +33,15 @@ interface Props {
   extraOption?: (query: string) => PickerOption | null
   /** on-screen keyboard for the search box, e.g. "decimal" for numbers */
   searchInputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']
+  /** Multi-select: these values are checked, choosing one calls onChange and keeps the menu open. */
+  multi?: string[]
 }
 
 /**
  * Accessible dropdown picker rendered in a portal (so it is never clipped by
  * scroll containers like the issue panel). Arrow keys, Enter, Esc, type-to-search.
  */
-export function Picker({ value, options, onChange, children, ariaLabel, disabled, searchable, width = 248, align = 'left', className = '', title, searchPlaceholder, extraOption, searchInputMode }: Props) {
+export function Picker({ value, options, onChange, children, ariaLabel, disabled, searchable, width = 248, align = 'left', className = '', title, searchPlaceholder, extraOption, searchInputMode, multi }: Props) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -84,7 +86,13 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
     setOpen(false)
     if (focusTrigger) btn.current?.focus()
   }
+  const isOn = (v: string) => (multi ? multi.includes(v) : v === value)
   const choose = (o: PickerOption) => {
+    if (multi) {
+      onChange(o.value)
+      setQ('')
+      return
+    }
     close()
     if (o.value !== value) onChange(o.value)
   }
@@ -160,6 +168,7 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
           ref={menu}
           className="menu"
           role="listbox"
+          aria-multiselectable={multi ? true : undefined}
           tabIndex={-1}
           aria-label={ariaLabel}
           style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }}
@@ -182,15 +191,15 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
                 key={o.value}
                 type="button"
                 role="option"
-                aria-selected={o.value === value}
-                className={`menu-item ${i === sel ? 'sel' : ''} ${o.value === value ? 'current' : ''} ${o.dim ? 'dim' : ''}`}
+                aria-selected={isOn(o.value)}
+                className={`menu-item ${i === sel ? 'sel' : ''} ${isOn(o.value) ? 'current' : ''} ${o.dim ? 'dim' : ''}`}
                 onMouseEnter={() => setSel(i)}
                 onClick={() => choose(o)}
               >
                 {o.icon && <span className="menu-icon">{o.icon}</span>}
                 <span className="menu-label">{o.label}</span>
                 {o.hint && <span className="menu-hint">{o.hint}</span>}
-                {o.value === value && (
+                {isOn(o.value) && (
                   <svg className="menu-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>
                 )}
               </button>

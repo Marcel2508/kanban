@@ -282,6 +282,23 @@ CREATE TABLE mail_queue (
 );
 CREATE INDEX mail_queue_user ON mail_queue(user_id, created_at);
 `,
+	// 14: labels — coloured tags per project, any number per issue
+	`
+CREATE TABLE labels (
+	id         INTEGER PRIMARY KEY,
+	project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL COLLATE NOCASE,
+	color      TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	UNIQUE (project_id, name)
+);
+CREATE TABLE issue_labels (
+	issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+	PRIMARY KEY (issue_id, label_id)
+);
+CREATE INDEX issue_labels_label ON issue_labels(label_id);
+`,
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

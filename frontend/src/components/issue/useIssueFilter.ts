@@ -22,7 +22,7 @@ export function useIssueFilter(storageKey: string, project: ProjectData | undefi
 
   useEffect(() => {
     if (!project) return
-    const clean = sanitizeFilter(f, project.members, project.versions, project.lanes)
+    const clean = sanitizeFilter(f, project.members, project.versions, project.lanes, project.labels)
     if (clean !== f) set(clean)
   }, [project, f])
 

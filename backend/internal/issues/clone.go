@@ -14,7 +14,7 @@ import (
 
 // Clone serves POST /api/issues/{key}/clone: a fresh copy of the issue (optionally with its
 // subtasks) in the project's first lane. Copied: title, description, priority, estimate, version,
-// sprint (unless closed) and parent. Not copied: assignee, comments, attachments, links, watchers,
+// labels, sprint (unless closed) and parent. Not copied: assignee, comments, attachments, links, watchers,
 // history. The copy is linked to the original ("relates") and starts with a "cloned" activity.
 func (svc *Service) Clone(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	s, role, err := svc.ForUser(u, r.PathValue("key"))
@@ -70,6 +70,9 @@ func (svc *Service) Clone(w http.ResponseWriter, r *http.Request, u *domain.User
 			return 0, "", err
 		}
 		id, _ := res.LastInsertId()
+		if _, err := tx.Exec(`INSERT INTO issue_labels (issue_id, label_id) SELECT ?, label_id FROM issue_labels WHERE issue_id = ?`, id, srcID); err != nil {
+			return 0, "", err
+		}
 		if err := AddActivity(tx, id, u.ID, "cloned", "", srcKey, ""); err != nil {
 			return 0, "", err
 		}

@@ -110,6 +110,7 @@ export interface Issue {
   attachment_count: number
   estimate: number | null
   version_id: number | null
+  label_ids: number[]
 }
 
 export interface Comment {
@@ -159,6 +160,18 @@ export interface ProjectData {
   members: Member[]
   sprints: Sprint[]
   versions: Version[]
+  labels: Label[]
+}
+
+export const LABEL_COLORS = ['blue', 'green', 'orange', 'purple', 'red', 'teal', 'pink', 'yellow', 'indigo', 'gray'] as const
+export type LabelColor = (typeof LABEL_COLORS)[number]
+
+/** Coloured tag of a project; issues carry any number of them. */
+export interface Label {
+  id: number
+  project_id: number
+  name: string
+  color: LabelColor
 }
 
 export interface Me {
@@ -198,6 +211,7 @@ export interface IssueCreate {
   parent_id?: number | null
   estimate?: number | null
   version_id?: number | null
+  label_ids?: number[]
   /** 'top' inserts above all other issues (quick add on the board) */
   position?: 'top'
 }
@@ -213,4 +227,5 @@ export type IssuePatch = Partial<{
   parent_id: number | null
   estimate: number | null
   version_id: number | null
+  label_ids: number[]
 }>

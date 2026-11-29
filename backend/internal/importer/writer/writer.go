@@ -159,6 +159,7 @@ type importWriter struct {
 	firstLane int64
 	sprints   map[string]int64
 	versions  map[string]int64
+	labels    map[string]int64 // lower-case label name → label id (created on first use)
 
 	byExt      map[string]*importer.Issue
 	issues     map[string]int64 // ImportIssue.ExternalID → local issue id
@@ -193,7 +194,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 		svc: svc, ctx: ctx, b: b, opt: opt, rep: rep, logf: logf,
 		source: b.Source, sourceURL: strings.TrimRight(b.SourceURL, "/"),
 		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{},
-		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{},
+		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{},
 		byExt: map[string]*importer.Issue{}, issues: map[string]int64{}, numbers: map[string]int64{},
 		existing: map[string]bool{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
 		attachments: map[string]struct {
@@ -961,20 +962,6 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 		title = "(ohne Titel)"
 	}
 	desc := strings.TrimSpace(w.rewriteKeys(is.Description))
-	if len(is.Labels) > 0 {
-		var labels []string
-		for _, l := range is.Labels {
-			if l = strings.TrimSpace(l); l != "" {
-				labels = append(labels, l)
-			}
-		}
-		if len(labels) > 0 {
-			if desc != "" {
-				desc += "\n\n"
-			}
-			desc += "Labels: " + strings.Join(labels, ", ")
-		}
-	}
 	if textx.RuneLen(desc) > textx.MaxDescription {
 		desc = textx.CutRunes(desc, textx.MaxDescription)
 		w.rep.warn("%s: description truncated (too long)", firstNonEmpty(is.Key, is.ExternalID))
@@ -1025,7 +1012,7 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 		}
 		w.rep.count("issues").Updated++
 		w.touchedIssues[id] = true
-		return nil
+		return w.writeLabels(tx, id, is)
 	}
 	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id)
 		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1051,6 +1038,45 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 		}
 	}
 	w.rep.count("issues").Created++
+	return w.writeLabels(tx, id, is)
+}
+
+// writeLabels gives an issue exactly the bundle's labels, creating missing project labels by name.
+func (w *importWriter) writeLabels(tx *sql.Tx, issueID int64, is *importer.Issue) error {
+	if _, err := tx.Exec(`DELETE FROM issue_labels WHERE issue_id = ?`, issueID); err != nil {
+		return err
+	}
+	for _, raw := range is.Labels {
+		name, err := planning.CleanLabelName(raw)
+		if err != nil {
+			if strings.TrimSpace(raw) != "" {
+				w.rep.warn("%s: label %q skipped: %v", firstNonEmpty(is.Key, is.ExternalID), raw, err)
+			}
+			continue
+		}
+		id, ok := w.labels[strings.ToLower(name)]
+		if !ok {
+			err := tx.QueryRow(`SELECT id FROM labels WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				var n int
+				if err := tx.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ?`, w.pid).Scan(&n); err != nil {
+					return err
+				}
+				res, err := tx.Exec(`INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)`,
+					w.pid, name, planning.LabelColors[n%len(planning.LabelColors)], store.Now())
+				if err != nil {
+					return err
+				}
+				id, _ = res.LastInsertId()
+			} else if err != nil {
+				return err
+			}
+			w.labels[strings.ToLower(name)] = id
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO issue_labels (issue_id, label_id) VALUES (?, ?)`, issueID, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
