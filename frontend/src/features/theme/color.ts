@@ -56,41 +56,37 @@ export function onColor(bg: string): string {
 }
 
 export interface AccentTokens {
-  accent: string
+  accent: string // fills: buttons, switches' track, logo, highlights — the brand color itself where possible
   hover: string
   soft: string
-  text: string
-  on: string
+  text: string // accent-colored text (links, badges): >= 4.5:1
+  line: string // thin lines, icons, focus rings: >= 3:1 against the page
+  on: string // text on the accent fill
 }
 
-/** Darken slightly (≤ 30 %) if that lets white text reach 4.5:1 – keeps the brand feel of white button labels. */
-function preferWhiteText(color: string): string {
-  for (let i = 0; i <= 6; i++) {
-    const c = mix(color, '#000000', i * 0.05)
-    if (contrast('#ffffff', c) >= 4.5) return c
-  }
-  return color
-}
+// A fill only needs to stand apart from the page a little (its label carries the meaning), so the
+// brand color is kept unless it nearly vanishes, e.g. near-white in light or near-black in dark mode.
+const MIN_FILL_CONTRAST = 1.5
 
 export function lightTokens(base: string): AccentTokens {
-  // Accent must be visible as a UI element on white (≥ 3:1) and carry readable button text.
-  const accent = preferWhiteText(adjustUntil(base, '#000000', (c) => contrast(c, LIGHT.surface) >= 3))
+  const accent = adjustUntil(base, '#000000', (c) => contrast(c, LIGHT.surface) >= MIN_FILL_CONTRAST)
   const soft = mix(LIGHT.surface, accent, 0.1)
-  // Accent-colored text (links, badges on soft background) needs ≥ 4.5:1.
-  const text = adjustUntil(accent, '#000000', (c) => contrast(c, LIGHT.surface) >= 4.5 && contrast(c, soft) >= 4.5)
-  return { accent, hover: mix(accent, '#000000', 0.1), soft, text, on: onColor(accent) }
+  const line = adjustUntil(base, '#000000', (c) => contrast(c, LIGHT.surface) >= 3 && contrast(c, LIGHT.page) >= 3)
+  const text = adjustUntil(base, '#000000', (c) => contrast(c, LIGHT.surface) >= 4.5 && contrast(c, soft) >= 4.5)
+  return { accent, hover: mix(accent, '#000000', 0.1), soft, text, line, on: onColor(accent) }
 }
 
 export function darkTokens(base: string): AccentTokens {
-  // Brighten dark brand colors so they stand out on the dark page (≥ 3.5:1).
-  const accent = adjustUntil(base, '#ffffff', (c) => contrast(c, DARK.page) >= 3.5)
+  const accent = adjustUntil(base, '#ffffff', (c) => contrast(c, DARK.page) >= MIN_FILL_CONTRAST && contrast(c, DARK.surface) >= MIN_FILL_CONTRAST)
   const soft = mix(DARK.surface, accent, 0.2)
-  const text = adjustUntil(mix(accent, '#ffffff', 0.3), '#ffffff', (c) => contrast(c, DARK.surface) >= 4.5 && contrast(c, soft) >= 4.5)
-  return { accent, hover: mix(accent, '#ffffff', 0.12), soft, text, on: onColor(accent) }
+  // Brighten dark brand colors so lines and icons stand out on the dark page (>= 3.5:1).
+  const line = adjustUntil(base, '#ffffff', (c) => contrast(c, DARK.page) >= 3.5 && contrast(c, DARK.surface) >= 3)
+  const text = adjustUntil(mix(line, '#ffffff', 0.3), '#ffffff', (c) => contrast(c, DARK.surface) >= 4.5 && contrast(c, soft) >= 4.5)
+  return { accent, hover: mix(accent, '#ffffff', 0.12), soft, text, line, on: onColor(accent) }
 }
 
 function block(t: AccentTokens): string {
-  return `--accent:${t.accent};--accent-hover:${t.hover};--accent-soft:${t.soft};--accent-text:${t.text};--on-accent:${t.on};`
+  return `--accent:${t.accent};--accent-hover:${t.hover};--accent-soft:${t.soft};--accent-text:${t.text};--accent-line:${t.line};--on-accent:${t.on};`
 }
 
 /** CSS that overrides the built-in accent tokens for both color schemes. */

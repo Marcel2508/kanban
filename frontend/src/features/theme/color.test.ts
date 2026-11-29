@@ -17,9 +17,20 @@ describe('color helpers', () => {
     expect(contrast('#777777', '#777777')).toBeCloseTo(1, 5)
   })
 
-  it('keeps white button text for mid-tones by darkening slightly', () => {
-    expect(lightTokens('#0d9488').on).toBe('#ffffff')
-    expect(contrast(lightTokens('#facc15').accent, '#ffffff')).toBeGreaterThanOrEqual(4.5) // yellow becomes ochre
+  it('keeps the brand color for fills in both modes and only adapts lines and text', () => {
+    for (const c of ['#facc15', '#ff6600', '#22c55e', '#06b6d4', '#5a57d8', '#1e3a8a']) {
+      expect(lightTokens(c).accent).toBe(c)
+      expect(darkTokens(c).accent).toBe(c)
+    }
+    const y = lightTokens('#facc15')
+    expect(y.on).not.toBe('#ffffff') // dark label on yellow
+    expect(contrast(y.line, '#ffffff')).toBeGreaterThanOrEqual(3) // yellow lines become ochre
+    expect(darkTokens('#1e3a8a').line).not.toBe('#1e3a8a') // navy lines are brightened in dark mode
+  })
+
+  it('moves near-white and near-black fills just enough to stay visible', () => {
+    expect(contrast(lightTokens('#ffffff').accent, '#ffffff')).toBeGreaterThanOrEqual(1.5)
+    expect(contrast(darkTokens('#000000').accent, '#17181d')).toBeGreaterThanOrEqual(1.5)
   })
 
   it('picks readable text on the accent', () => {
@@ -32,13 +43,16 @@ describe('accent tokens keep contrast for any brand color', () => {
   for (const c of presets) {
     it(c, () => {
       const l = lightTokens(c)
-      expect(contrast(l.accent, '#ffffff')).toBeGreaterThanOrEqual(3)
+      expect(contrast(l.accent, '#ffffff')).toBeGreaterThanOrEqual(1.5)
+      expect(contrast(l.line, '#ffffff')).toBeGreaterThanOrEqual(3)
+      expect(contrast(l.line, '#f7f7f9')).toBeGreaterThanOrEqual(3)
       expect(contrast(l.text, '#ffffff')).toBeGreaterThanOrEqual(4.5)
       expect(contrast(l.text, l.soft)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(l.on, l.accent)).toBeGreaterThanOrEqual(4.5)
 
       const d = darkTokens(c)
-      expect(contrast(d.accent, '#0f1014')).toBeGreaterThanOrEqual(3.5)
+      expect(contrast(d.accent, '#17181d')).toBeGreaterThanOrEqual(1.5)
+      expect(contrast(d.line, '#0f1014')).toBeGreaterThanOrEqual(3.5)
       expect(contrast(d.text, '#17181d')).toBeGreaterThanOrEqual(4.5)
       expect(contrast(d.text, d.soft)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(d.on, d.accent)).toBeGreaterThanOrEqual(4.5)
@@ -48,6 +62,7 @@ describe('accent tokens keep contrast for any brand color', () => {
   it('emits css for both schemes and nothing for invalid input', () => {
     const css = accentCSS(DEFAULT_ACCENT)
     expect(css).toContain('--accent:')
+    expect(css).toContain('--accent-line:')
     expect(css).toContain(':root[data-theme="dark"]')
     expect(accentCSS('red')).toBe('')
     expect(accentCSS('#12345')).toBe('')

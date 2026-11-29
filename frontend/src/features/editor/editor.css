@@ -49,7 +49,7 @@
 
 .mde-drop::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 2px dashed var(--accent-line); background: color-mix(in srgb, var(--accent-line) 8%, transparent);
 }
 
 /* mention suggestions flipped above the field (set by MarkdownEditor when there is no room below) */

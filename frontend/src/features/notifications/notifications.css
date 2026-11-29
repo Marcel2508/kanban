@@ -52,7 +52,7 @@
 .notif-meta { display: flex; gap: 8px; font-size: 11.5px; color: var(--muted); min-width: 0; }
 .notif-issue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .notif-meta > span:last-child { flex: none; }
-.notif-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; }
+.notif-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-line); margin-top: 6px; }
 
 .notif-empty {
   display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
