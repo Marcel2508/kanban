@@ -109,6 +109,7 @@ var protectedRoutes = []string{
 	"PATCH /api/issues/{key}",
 	"DELETE /api/issues/{key}",
 	"POST /api/issues/{key}/move",
+	"POST /api/issues/{key}/clone",
 	"POST /api/issues/{key}/watch",
 	"DELETE /api/issues/{key}/watch",
 	"POST /api/issues/{key}/comments",

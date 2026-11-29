@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { nextPanelState } from '../layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
 import IssueRefs from '../../features/gitlab/IssueRefs'
@@ -7,7 +7,8 @@ import IssueLinks from '../../features/links/IssueLinks'
 import { useIssue, useMeData, useProject, useWindowEvent } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { escapeLeavesField, overlayOpen } from '../../lib/keyboard'
-import { IconEye, IconLink, IconTrash, IconX } from '../ui'
+import { Picker, type PickerOption } from '../Picker'
+import { IconArrowUp, IconCopy, IconDots, IconEye, IconLink, IconTrash, IconX } from '../ui'
 import { PanelLoading } from './PanelLoading'
 import { ActivityList } from './ActivityList'
 import { Attachments } from './Attachments'
@@ -58,12 +59,22 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
   const actions = useIssueActions(issue, onClose)
   const watching = issue.watcher_ids.includes(me.user.id)
   const refresh = () => actions.refresh()
+  const navigate = useNavigate()
+
+  const more: PickerOption[] = [{ value: 'duplicate', label: t('issue.duplicate'), icon: <IconCopy /> }]
+  if (issue.subtask_count > 0) more.push({ value: 'duplicateAll', label: t('issue.duplicateWithSubtasks'), icon: <IconCopy /> })
+  if (issue.parent_key) more.push({ value: 'detach', label: t('issue.detach'), icon: <IconArrowUp /> })
+  const onMore = async (v: string) => {
+    if (v === 'detach') return actions.detach()
+    const key = await actions.duplicate(v === 'duplicateAll')
+    if (key) navigate(`?issue=${key}`, { state: nextPanelState(location.state) })
+  }
 
   return (
     <div className="panel-inner">
       <div className="panel-top">
-        <div className="panel-crumbs">
-          <Link to={`/p/${issue.project_key}/board`}>{issue.project_key}</Link>
+        <div className={`panel-crumbs ${issue.parent_key ? 'nested' : ''}`}>
+          <Link className="crumb-project" to={`/p/${issue.project_key}/board`}>{issue.project_key}</Link>
           {issue.parent_key && <><span>/</span><Link to={`?issue=${issue.parent_key}`} state={nextPanelState(location.state)}>{issue.parent_key}</Link></>}
           <span>/</span>
           <span className="issue-key strong">{issue.key}</span>
@@ -71,6 +82,11 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
         <div className="panel-actions">
           <button className={`icon-btn ${watching ? 'on' : ''}`} title={watching ? t('issue.unwatch') : t('issue.watch')} aria-pressed={watching} onClick={() => actions.toggleWatch(watching)}><IconEye /></button>
           <button className="icon-btn" title={t('app.copyLink')} onClick={actions.copyLink}><IconLink /></button>
+          {canEdit && (
+            <Picker className="icon-btn" ariaLabel={t('issue.more')} align="right" width={250} value="" options={more} onChange={onMore}>
+              <IconDots />
+            </Picker>
+          )}
           {canEdit && <button className="icon-btn danger" title={t('app.delete')} onClick={actions.remove}><IconTrash /></button>}
           <button className="icon-btn" title={`${t('app.close')} (Esc)`} onClick={onClose}><IconX /></button>
         </div>

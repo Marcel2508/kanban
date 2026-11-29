@@ -462,3 +462,28 @@ var toolDeleteIssue = tool{
 		return map[string]any{"deleted": strings.ToUpper(key)}, nil
 	},
 }
+
+var toolCloneIssue = tool{
+	Name: "clone_issue", Title: "Clone issue",
+	Description: "Creates a copy of an issue in the first lane: title, description, priority, estimate, version, sprint and parent are copied; " +
+		"assignee, comments, attachments, links and history are not. The copy is linked to the original (relates). Returns the new issue.",
+	Schema: obj([]string{"issue_key"}, map[string]any{
+		"issue_key": p("string", "Issue key, e.g. WEB-42"),
+		"subtasks":  p("boolean", "Also copy its subtasks (default false; ignored when the issue is itself a subtask)"),
+	}),
+	Run: func(c *session, a args) (any, error) {
+		key, err := a.req("issue_key")
+		if err != nil {
+			return nil, err
+		}
+		b, err := c.bundle(projectOfIssue(key))
+		if err != nil {
+			return nil, err
+		}
+		var created domain.IssueSummary
+		if err := c.api("POST", "/issues/"+url.PathEscape(key)+"/clone", map[string]any{"subtasks": a.bool("subtasks")}, &created); err != nil {
+			return nil, err
+		}
+		return map[string]any{"created": c.view(b, created)}, nil
+	},
+}

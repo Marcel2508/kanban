@@ -248,7 +248,7 @@ func TestMCPToolsList(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	want := []string{"add_comment", "complete_sprint", "create_download_link", "create_issue", "create_sprint", "create_upload_link", "create_version",
+	want := []string{"add_comment", "clone_issue", "complete_sprint", "create_download_link", "create_issue", "create_sprint", "create_upload_link", "create_version",
 		"delete_attachment", "delete_comment", "delete_issue", "get_attachment", "get_issue", "get_project",
 		"link_issues", "list_issues", "list_projects", "rank_issue", "search_issues", "start_sprint", "unlink_issues",
 		"update_comment", "update_issue", "update_version", "upload_attachment", "whoami"}

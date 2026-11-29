@@ -19,7 +19,8 @@ License: [AGPL-3.0-or-later](LICENSE)
   Without sprints, the backlog is simply the prioritized list of all open issues.
 - **Issues** in a side panel: status, assignee, priority, estimate (story points or hours), version, sprint,
   **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio and text open in a built-in viewer),
-  **comments with @mentions** and a complete **history**.
+  **comments with @mentions** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
+  can be turned into an issue of its own.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
 - **Search** (`⌘/Ctrl+K`), **filters** by text, person, priority, version, status (the backlog can also show done issues)

@@ -64,7 +64,7 @@ var registry = newRegistry(
 	// projects (tools_projects.go)
 	toolWhoami, toolListProjects, toolGetProject,
 	// issues (tools_issues.go, tools_links.go)
-	toolListIssues, toolGetIssue, toolSearchIssues, toolCreateIssue, toolUpdateIssue, toolRankIssue,
+	toolListIssues, toolGetIssue, toolSearchIssues, toolCreateIssue, toolCloneIssue, toolUpdateIssue, toolRankIssue,
 	toolLinkIssues, toolUnlinkIssues, toolDeleteIssue,
 	// comments and attachments (tools_comments.go, tools_attachments.go)
 	toolAddComment, toolUpdateComment, toolDeleteComment,

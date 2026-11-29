@@ -16,6 +16,7 @@ export function activityText(t: T, a: ActivityLike): string {
     case 'commented':
       return t(`act.${a.action}`)
     case 'imported':
+    case 'cloned':
     case 'attached':
     case 'detached':
     case 'subtask_added':

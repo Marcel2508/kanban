@@ -338,6 +338,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .picker-trigger:hover:not(:disabled), .picker-trigger.open { background: var(--bg-hover); }
 .picker-trigger:disabled { cursor: default; color: var(--text-2); }
 .picker-trigger:disabled .caret { display: none; }
+/* icon-only trigger (e.g. the issue panel's "more" menu) looks like an .icon-btn */
+.picker-trigger.icon-btn { display: inline-grid; place-items: center; width: 30px; padding: 0; color: var(--muted); }
+.picker-trigger.icon-btn:hover:not(:disabled), .picker-trigger.icon-btn.open { color: var(--text); }
 .picker-trigger.pill { height: 30px; padding: 0 10px; border-color: var(--border); background: var(--bg-elev); border-radius: 999px; box-shadow: var(--shadow-xs); font-size: 12.5px; }
 .picker-trigger.pill:hover:not(:disabled), .picker-trigger.pill.open { border-color: var(--border-strong); background: var(--bg-elev); }
 .picker-trigger.pill.active { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: var(--accent-soft); color: var(--accent-text); }
@@ -472,7 +475,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .panel-pad { padding: 16px 20px; }
 .panel-inner { display: flex; flex-direction: column; height: 100%; }
 .panel-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 22px; border-bottom: 1px solid var(--border); min-height: 52px; }
-.panel-crumbs { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.panel-crumbs { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; white-space: nowrap; }
 .panel-crumbs a { color: var(--muted); font-family: var(--mono); font-size: 12px; }
 .panel-crumbs .issue-key { font-size: 12.5px; color: var(--text); }
 .panel-actions { display: flex; gap: 2px; }
@@ -953,9 +956,12 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
   .icon-btn { width: 38px; height: 38px; }
   .mobile-bar .icon-btn, .modal-head .icon-btn { width: 40px; height: 40px; }
   .panel-actions { gap: 6px; }
+  /* little room next to five header buttons: a subtask shows only PARENT / KEY */
+  .panel-crumbs.nested > .crumb-project, .panel-crumbs.nested > .crumb-project + span { display: none; }
   .btn-sm { height: 34px; }
   .input-sm { height: 36px; }
   .picker-trigger, .picker-trigger.pill, .picker-trigger.status-pill, .picker-trigger.as-input-sm { height: 36px; }
+  .picker-trigger.icon-btn { width: 38px; height: 38px; }
   .link-btn { min-height: 32px; display: inline-flex; align-items: center; }
   input[type=checkbox], .md-task { width: 20px; height: 20px; }
   .md .task-list-item { padding-left: 2em; }

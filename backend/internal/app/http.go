@@ -193,6 +193,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("PATCH /api/issues/{key}", a.authed(a.issues.Update))
 	m.HandleFunc("DELETE /api/issues/{key}", a.authed(a.issues.Delete))
 	m.HandleFunc("POST /api/issues/{key}/move", a.authed(a.issues.Move))
+	m.HandleFunc("POST /api/issues/{key}/clone", a.authed(a.issues.Clone))
 	m.HandleFunc("POST /api/issues/{key}/watch", a.authed(a.issues.Watch))
 	m.HandleFunc("DELETE /api/issues/{key}/watch", a.authed(a.issues.Unwatch))
 	m.HandleFunc("POST /api/issues/{key}/comments", a.authed(a.issues.CreateComment))

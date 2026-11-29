@@ -32,6 +32,7 @@ export const IconTarget = () => <I size={14}><circle cx="8" cy="8" r="6" /><circ
 export const IconChevronDown = () => <I size={12}><path d="M4 6l4 4 4-4" /></I>
 export const IconTag = () => <I size={13}><path d="M2 2.5h5.5L14 9l-5 5-6.5-6.5z" /><circle cx="5.2" cy="5.7" r=".9" fill="currentColor" /></I>
 export const IconKey = () => <I><circle cx="5" cy="11" r="3" /><path d="M7.2 8.8L13.5 2.5M11 5l1.8 1.8M9.5 6.5l1.3 1.3" /></I>
+export const IconArrowUp = () => <I size={14}><path d="M8 13V3.5M4 7.5l4-4 4 4" /></I>
 export const IconCopy = () => <I size={14}><rect x="5" y="5" width="9" height="9" rx="1.5" /><path d="M11 5V3.5A1.5 1.5 0 009.5 2h-6A1.5 1.5 0 002 3.5v6A1.5 1.5 0 003.5 11H5" /></I>
 export const IconGauge = () => <I size={13}><path d="M2.5 11a5.5 5.5 0 1111 0" /><path d="M8 11l2.5-3.5" /></I>
 export const IconFilter = () => <I size={14}><path d="M2 3.5h12l-4.5 5.2v4.3l-3-1.5V8.7z" /></I>

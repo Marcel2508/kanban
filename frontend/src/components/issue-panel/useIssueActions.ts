@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { deleteIssue, qk, updateIssue, watchIssue, type IssueDetail, type IssuePatch } from '../../api'
+import { cloneIssue, deleteIssue, qk, updateIssue, watchIssue, type IssueDetail, type IssuePatch } from '../../api'
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
@@ -38,9 +38,26 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
     onClosed()
   }
 
+  /** Copies the issue (optionally with its subtasks); resolves to the new key. */
+  const duplicate = async (withSubtasks: boolean) => {
+    const res = await run(() => cloneIssue(issue.key, withSubtasks))
+    if (!res.ok) return null
+    toast(t('issue.duplicated', { key: res.value.key }))
+    refresh()
+    return res.value.key
+  }
+
+  /** Turns a subtask into a top-level issue (it keeps its sprint). */
+  const detach = async () => {
+    const res = await run(() => updateIssue(issue.key, { parent_id: null }))
+    if (!res.ok) return
+    toast(t('issue.detached', { key: issue.key }))
+    refresh(res.value)
+  }
+
   const copyLink = async () => {
     if (await copyText(`${window.location.origin}/i/${issue.key}`)) toast(t('app.copied'))
   }
 
-  return { refresh, update, toggleWatch, remove, copyLink }
+  return { refresh, update, toggleWatch, remove, copyLink, duplicate, detach }
 }

@@ -51,6 +51,7 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `get_issue` | Issue with description, subtasks, links, comments, attachments and history |
 | `search_issues` | Full-text search across all accessible projects |
 | `create_issue` | Create an issue or a subtask (`parent_key`) |
+| `clone_issue` | Copy an issue (optionally with its subtasks) into the first lane, linked to the original |
 | `update_issue` | Change fields, including `estimate` and `version`. `null` clears assignee, sprint, version, estimate or parent |
 | `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
 | `delete_issue` | Delete an issue permanently (marked as destructive) |
@@ -116,6 +117,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `comments`, `attachments`, `activities` |
 | PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values |
 | POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
+| POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, priority, estimate, version, sprint (unless closed) and parent; not assignee, comments, attachments, links. Links the copy to the original (relates) |
 | DELETE | `/issues/{KEY-n}` | Delete (including subtasks) |
 | POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |

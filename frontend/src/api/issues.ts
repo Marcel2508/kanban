@@ -17,6 +17,7 @@ export interface IssueMove {
 }
 export const moveIssue = (issueKey: string, body: IssueMove) => post<Issue>(`/issues/${seg(issueKey)}/move`, body)
 
+export const cloneIssue = (issueKey: string, subtasks: boolean) => post<Issue>(`/issues/${seg(issueKey)}/clone`, { subtasks })
 export const watchIssue = (issueKey: string, on: boolean) => (on ? post(`/issues/${seg(issueKey)}/watch`) : del(`/issues/${seg(issueKey)}/watch`))
 
 // ---- comments ----
