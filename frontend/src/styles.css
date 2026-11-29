@@ -278,6 +278,7 @@ select.input { padding-right: 6px; cursor: pointer; }
 .field-label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .field-hint { font-size: 12px; color: var(--muted); }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+input[type=radio] { accent-color: var(--accent); cursor: pointer; }
 input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 .toggle { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); transition: background .12s, border-color .12s; }
 .toggle:hover { background: var(--bg-sunken); }
@@ -292,6 +293,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .row-gap { display: flex; align-items: center; gap: 14px; }
 .inline-form { display: flex; gap: 8px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
 .inline-form .input { max-width: 300px; }
+/* the "add label" row lines up with the label rows above it */
+.inline-form.label-add { gap: 10px; }
+.inline-form.label-add .input { max-width: 260px; }
 
 .error-note { background: var(--danger-soft); color: var(--danger); padding: 9px 12px; border-radius: var(--r); font-size: 13px; font-weight: 500; }
 .note { background: var(--warn-soft); color: var(--text); padding: 11px 14px; border-radius: var(--r); font-size: 13px; margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--warn) 25%, transparent); }
@@ -366,8 +370,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .menu-item.sel { background: var(--bg-hover); }
 .menu-item.current { font-weight: 600; }
 .menu-icon { display: inline-grid; place-items: center; flex: none; min-width: 16px; }
-.menu-label { flex: 1 0 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-hint { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-label { flex: 1 1 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-hint { flex: 0 10 auto; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-check { color: var(--accent); flex: none; }
 .menu-empty { padding: 10px; color: var(--muted); font-size: 13px; }
 
@@ -838,15 +842,19 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .column-sum { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 1px 7px; border-radius: 9px; background: var(--bg-elev); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .column-quick { padding: 0 8px 2px; }
 .section-sum { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* Labels: one hue per colour name; chips tint it, in light and dark mode alike (60% text mix: >= 4.5:1 in both) */
+/* Labels: one hue per colour name; chips tint it. Text = hue mixed with --text (more text in light
+   mode, so yellow/orange/gray stay readable on white: ≥ 4.5:1) */
+:root { --lc-mix: 58%; }
+:root[data-theme="dark"] { --lc-mix: 72%; }
 .lc-blue { --lc: #3b7ddd; } .lc-green { --lc: #2f9a57; } .lc-orange { --lc: #df7a1c; } .lc-purple { --lc: #9152d6; }
 .lc-red { --lc: #d9453d; } .lc-teal { --lc: #13958c; } .lc-pink { --lc: #d04a8c; } .lc-yellow { --lc: #c19a0b; }
 .lc-indigo { --lc: #5b5fd6; } .lc-gray { --lc: #7a808c; }
 .label-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .label-chip {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; max-width: 160px;
+  /* a block (not flex) box, so a long name ends in "…" */
+  display: inline-block; height: 20px; line-height: 18px; padding: 0 7px; border-radius: 10px; max-width: 160px;
   font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--lc) 60%, var(--text)); background: color-mix(in srgb, var(--lc) 14%, transparent);
+  color: color-mix(in srgb, var(--lc) var(--lc-mix), var(--text)); background: color-mix(in srgb, var(--lc) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--lc) 26%, transparent);
 }
 .label-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); }
@@ -856,8 +864,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .prop.wide { grid-column: 1 / -1; }
 .prop.wide .picker-trigger { height: auto; min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
 .prop.wide .picker-trigger .label-chips { flex-wrap: wrap; }
+/* several rows of chips: the field name stays next to the first row */
+.prop.wide { align-items: start; }
+.prop.wide .prop-label { line-height: 36px; }
+.prop.wide .prop-value { min-height: 36px; }
 .type-icon { display: inline-grid; place-items: center; flex: none; color: var(--lc); }
 .card-top .type-icon { margin-right: -2px; }
+.type-icon.type-none { width: 14px; }
 .type-row { display: grid; grid-template-columns: auto auto minmax(0, 260px) auto 1fr 32px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
 .type-row:first-child { border-top: 0; }
 .type-row .l-count { text-align: right; }

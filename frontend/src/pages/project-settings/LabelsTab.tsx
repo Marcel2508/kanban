@@ -58,7 +58,7 @@ export function LabelsTab({ data }: { data: ProjectData }) {
         </div>
       )}
       {canEdit && (
-        <form className="inline-form" onSubmit={add}>
+        <form className="inline-form label-add" onSubmit={add}>
           <ColorPicker value={color || 'gray'} auto={!color} onChange={setColor} />
           <input className="input input-sm" placeholder={t('label.name')} aria-label={t('label.name')} maxLength={MAX_LABEL_NAME} value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn btn-sm" disabled={!name.trim()}>{t('label.add')}</button>
@@ -82,7 +82,7 @@ function LabelRow({ l, count, canEdit, canDelete, onSave, onDelete }: {
       <ColorPicker value={l.color} disabled={!canEdit} onChange={(color) => color !== l.color && onSave({ color })} />
       <NameInput value={l.name} disabled={!canEdit} maxLength={MAX_LABEL_NAME} ariaLabel={t('label.name')} onSave={(name) => onSave({ name })}
         preview={(draft) => <span className={`label-chip lc-${l.color} l-preview`}>{draft}</span>} />
-      <span className="muted small l-count">{t('version.issues', { n: count })}</span>
+      <span className="muted small l-count">{count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canDelete ? <button className="icon-btn danger" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span />}
     </div>
   )

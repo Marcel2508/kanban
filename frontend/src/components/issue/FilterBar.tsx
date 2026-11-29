@@ -116,8 +116,8 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
             onChange={(v) => onChange({ ...filter, type: v })}
             options={[
               { value: 'all', label: t('filter.all') },
-              ...types.map((x) => ({ value: String(x.id), label: x.name, icon: <TypeIcon type={x} /> })),
               { value: 'none', label: t('type.none') },
+              ...types.map((x) => ({ value: String(x.id), label: x.name, icon: <TypeIcon type={x} /> })),
             ]}
           >
             {typeSel && <TypeIcon type={typeSel} />}
