@@ -132,7 +132,7 @@ func newApp(cfg settings.Config, db *store.DB) *App {
 	a.auth = &auth.Service{DB: db, Auth: authz, Site: st, Mailer: mailer, Events: hub, Clock: clk, Limiter: limiter}
 	a.projects = &projects.Service{DB: db, Auth: authz, Events: hub, Attachments: attachments}
 	a.planning = &planning.Service{DB: db, Auth: authz, Events: hub, Clock: clk}
-	a.issues = &issues.Service{DB: db, Auth: authz, Events: hub, Attachments: attachments, Limits: st, Notifier: a.notify}
+	a.issues = &issues.Service{DB: db, Auth: authz, Events: hub, Attachments: attachments, Limits: st, Notifier: a.notify, Clock: clk}
 	a.auth.Assignments = a.issues
 	a.gitlab = &gitlab.Service{DB: db, Auth: authz, Issues: a.issues, Site: st, Notifier: a.notify, Events: hub, Clock: clk, Limiter: limiter}
 	a.imports = &writer.Writer{DB: db, Auth: authz, Site: st, Events: hub, Attachments: attachments}

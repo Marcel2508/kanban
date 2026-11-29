@@ -243,13 +243,15 @@ func TestMCPToolsList(t *testing.T) {
 		if tl.Annotations.ReadOnly != readOnly {
 			t.Errorf("tool %s: readOnlyHint=%v", tl.Name, tl.Annotations.ReadOnly)
 		}
-		if tl.Annotations.Destructive != (tl.Name == "delete_issue") {
+		if tl.Annotations.Destructive != strings.HasPrefix(tl.Name, "delete_") {
 			t.Errorf("tool %s: destructiveHint=%v", tl.Name, tl.Annotations.Destructive)
 		}
 	}
 	sort.Strings(names)
-	want := []string{"add_comment", "complete_sprint", "create_issue", "create_sprint", "create_version", "delete_issue", "get_issue", "get_project",
-		"link_issues", "list_issues", "list_projects", "rank_issue", "search_issues", "start_sprint", "unlink_issues", "update_issue", "update_version", "whoami"}
+	want := []string{"add_comment", "complete_sprint", "create_issue", "create_sprint", "create_upload_link", "create_version",
+		"delete_attachment", "delete_comment", "delete_issue", "get_issue", "get_project",
+		"link_issues", "list_issues", "list_projects", "rank_issue", "search_issues", "start_sprint", "unlink_issues",
+		"update_comment", "update_issue", "update_version", "upload_attachment", "whoami"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools = %v\nwant %v", names, want)
 	}

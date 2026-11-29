@@ -26,8 +26,8 @@ var ProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-
 // maxBatch bounds the JSON-RPC batch size (each call may run several internal requests).
 const maxBatch = 20
 
-// maxBody bounds the request body.
-const maxBody = 4 << 20
+// maxBody bounds the request body (inline attachments arrive base64-encoded in it).
+const maxBody = 32 << 20
 
 // instructions are sent to clients during initialize.
 const instructions = `Kanban project tracker. Issues are addressed by keys like "WEB-42" (project key + number).
@@ -38,4 +38,6 @@ If a project uses sprints, the board shows only the active sprint; issues withou
 Issues can be assigned to a version (release target); see versions in get_project.
 Issues can be linked (blocks, duplicates, relates); get_issue shows links and blocked_by.
 Descriptions and comments support Markdown; mention people in comments with @username (they get notified).
+Comments can be edited (by their author) and deleted; get_issue lists comment and attachment ids.
+To attach a file from your disk, call create_upload_link and upload with curl -F "file=@path" <upload_url>; small or generated files can go inline via upload_attachment.
 You act with the permissions of the token's owner.`

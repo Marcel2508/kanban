@@ -132,6 +132,7 @@ func (c *session) issueView(key string) (any, error) {
 		Author    string `json:"author"`
 		Body      string `json:"body"`
 		CreatedAt string `json:"created_at"`
+		EditedAt  string `json:"edited_at,omitempty"`
 	}
 	comments := make([]comment, 0, len(d.Comments))
 	for _, cm := range d.Comments {
@@ -139,17 +140,15 @@ func (c *session) issueView(key string) (any, error) {
 		if u := b.username(cm.UserID); u != nil {
 			author = *u
 		}
-		comments = append(comments, comment{cm.ID, author, cm.Body, cm.CreatedAt})
+		edited := ""
+		if cm.UpdatedAt != "" && cm.UpdatedAt != cm.CreatedAt {
+			edited = cm.UpdatedAt
+		}
+		comments = append(comments, comment{cm.ID, author, cm.Body, cm.CreatedAt, edited})
 	}
-	type attachment struct {
-		Filename string `json:"filename"`
-		Mime     string `json:"mime"`
-		Size     int64  `json:"size"`
-		URL      string `json:"url"`
-	}
-	atts := make([]attachment, 0, len(d.Attachments))
+	atts := make([]map[string]any, 0, len(d.Attachments))
 	for _, at := range d.Attachments {
-		atts = append(atts, attachment{at.Filename, at.Mime, at.Size, fmt.Sprintf("%s/api/attachments/%d", c.b.AppURL(), at.ID)})
+		atts = append(atts, attachmentView(c, at))
 	}
 	history := []string{}
 	for i, ac := range d.Activities {

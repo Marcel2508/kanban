@@ -55,8 +55,9 @@ func public(h httpx.PublicHandler) http.HandlerFunc {
 func csrfGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Bearer-token requests carry no ambient credentials, so CSRF does not apply.
-		// Webhooks authenticate with their own shared secret and carry no cookies.
-		if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/webhooks/") && auth.BearerToken(r) == "" {
+		// Webhooks and one-time upload links authenticate with their own secret and ignore cookies.
+		if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/webhooks/") &&
+			!strings.HasPrefix(r.URL.Path, "/api/uploads/") && auth.BearerToken(r) == "" {
 			switch r.Method {
 			case http.MethodGet, http.MethodHead, http.MethodOptions:
 			default:
@@ -197,6 +198,8 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("PATCH /api/comments/{id}", a.authed(a.issues.UpdateComment))
 	m.HandleFunc("DELETE /api/comments/{id}", a.authed(a.issues.DeleteComment))
 	m.HandleFunc("POST /api/issues/{key}/attachments", a.authed(a.issues.UploadAttachment))
+	m.HandleFunc("POST /api/issues/{key}/upload-link", a.authed(a.issues.CreateUploadLink))
+	m.HandleFunc("POST /api/uploads/{ticket}", public(a.issues.UploadViaLink)) // the one-time link is the credential
 	m.HandleFunc("GET /api/attachments/{id}", a.authed(a.issues.DownloadAttachment))
 	m.HandleFunc("DELETE /api/attachments/{id}", a.authed(a.issues.DeleteAttachment))
 

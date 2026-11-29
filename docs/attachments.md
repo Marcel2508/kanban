@@ -31,6 +31,12 @@ instead of a new tab:
 The uploader (while they can still edit the project) and project owners can delete an attachment. The deletion is
 recorded in the issue's history.
 
+## From AI agents
+
+Agents connected through MCP can attach files too: `upload_attachment` sends small or generated files inline, and
+`create_upload_link` hands out a one-time URL (15 minutes, single use) that an agent with a shell uploads local files to
+with `curl -F file=@…`. Details in [API.md](API.md#setting-up-mcp).
+
 ## Security and storage
 
 - Only the types in the table above are ever served inline; everything else (HTML, SVG, scripts, archives …) is sent

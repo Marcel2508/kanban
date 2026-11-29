@@ -27,12 +27,17 @@ func (c *session) api(method, path string, body, out any) error {
 		}
 		rdr = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(c.ctx, method, "/api"+path, rdr)
+	return c.apiRaw(method, path, "application/json", rdr, out)
+}
+
+// apiRaw is api with a ready-made body of the given content type (e.g. multipart uploads).
+func (c *session) apiRaw(method, path, contentType string, body io.Reader, out any) error {
+	req, err := http.NewRequestWithContext(c.ctx, method, "/api"+path, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", c.auth)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	req.RemoteAddr = "127.0.0.1:0"
 	rec := httptest.NewRecorder()
 	c.b.APIHandler().ServeHTTP(rec, req)

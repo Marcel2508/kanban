@@ -3,6 +3,7 @@ package issues
 import (
 	"kanban/internal/access"
 	"kanban/internal/blob"
+	"kanban/internal/clock"
 	"kanban/internal/notify"
 	"kanban/internal/realtime"
 	"kanban/internal/store"
@@ -26,4 +27,6 @@ type Service struct {
 	Attachments blob.Store
 	Limits      Limits
 	Notifier    Notifier
+	Clock       clock.Clock // nil: system clock
+	UploadLinks UploadLinks
 }

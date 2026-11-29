@@ -38,6 +38,12 @@ func (svc *Service) UploadAttachment(w http.ResponseWriter, r *http.Request, u *
 	if !access.CanEdit(role) {
 		return httpx.ErrForbidden
 	}
+	return svc.storeUploads(w, r, u, s)
+}
+
+// storeUploads reads the multipart body and stores every "file" part on issue s as u.
+// The caller has checked that u may edit s.
+func (svc *Service) storeUploads(w http.ResponseWriter, r *http.Request, u *domain.User, s *domain.IssueSummary) error {
 	limit := svc.Limits.MaxUploadMB() << 20
 	r.Body = http.MaxBytesReader(w, r.Body, limit+1<<20)
 	mr, err := r.MultipartReader()

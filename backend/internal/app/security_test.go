@@ -42,6 +42,7 @@ var publicRoutes = []string{
 	"GET /api/theme",
 	"GET /api/theme/logo",
 	"POST /api/webhooks/gitlab/{key}", // authenticated by per-project X-Gitlab-Token secret
+	"POST /api/uploads/{ticket}",      // authenticated by the one-time upload link itself
 	"GET /api/auth/oidc/config",
 	"GET /api/auth/oidc/start",
 	"GET /api/auth/oidc/callback",
@@ -113,6 +114,7 @@ var protectedRoutes = []string{
 	"PATCH /api/comments/{id}",
 	"DELETE /api/comments/{id}",
 	"POST /api/issues/{key}/attachments",
+	"POST /api/issues/{key}/upload-link",
 	"GET /api/attachments/{id}",
 	"DELETE /api/attachments/{id}",
 	"GET /api/search",
@@ -849,6 +851,15 @@ func TestSecCSRFOnEveryMutation(t *testing.T) {
 			// only with their per-project shared secret, so a session must never suffice.
 			st, body = adm.do(method, p, map[string]any{})
 			if st != 401 {
+				t.Errorf("cookie-only %s %s must be rejected: %d %s", method, p, st, body)
+			}
+			continue
+		}
+		if strings.HasPrefix(pattern, "/api/uploads/") {
+			// One-time upload links are CSRF-exempt too: they ignore cookies and only the
+			// unguessable link authorizes, so a session alone must never suffice.
+			st, body = adm.upload(p, map[string][]byte{"x.txt": []byte("x")})
+			if st != 404 || errCode(body) != "upload_link_invalid" {
 				t.Errorf("cookie-only %s %s must be rejected: %d %s", method, p, st, body)
 			}
 			continue

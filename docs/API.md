@@ -53,11 +53,23 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `create_issue` | Create an issue or a subtask (`parent_key`) |
 | `update_issue` | Change fields, including `estimate` and `version`. `null` clears assignee, sprint, version, estimate or parent |
 | `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
-| `add_comment` | Markdown comment; `@username` notifies the user |
 | `delete_issue` | Delete an issue permanently (marked as destructive) |
+| `add_comment` | Markdown comment; `@username` notifies the user |
+| `update_comment`, `delete_comment` | Edit a comment (author only) or delete it (author or project owner). Comment ids come from `get_issue` |
+| `upload_attachment` | Attach a small or generated file inline: `text` (UTF-8) or `content_base64`, plus `filename` and optional `mime` |
+| `create_upload_link` | One-time upload URL for files on the agent's disk (see below) |
+| `delete_attachment` | Delete an attachment (uploader or project owner). Attachment ids come from `get_issue` |
 | `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates` |
 | `create_sprint`, `start_sprint`, `complete_sprint` | Sprint lifecycle |
 | `create_version`, `update_version` | Create, rename or release versions (release targets) |
+
+**Files from disk.** An agent with a shell (Claude Code, Cursor …) should not read a file into the conversation just to upload it. `create_upload_link` returns an `upload_url` that is valid for 15 minutes, works once and acts as the token's owner (permissions are checked again on use). Upload with plain curl, without a token:
+
+```bash
+curl -sS -F "file=@screenshot.png" -F "file=@log.txt" https://kanban.example.com/api/uploads/<link>
+```
+
+The response lists the stored attachments. Inline uploads through `upload_attachment` are limited by the MCP request size (32 MB of base64); both ways respect the server's upload limit.
 
 Agents use **names instead of IDs**: the status by lane name (`"In Progress"`), people by username or `"me"`, issues by key (`WEB-42`). For invalid values the error message lists the allowed ones.
 
@@ -104,6 +116,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | DELETE | `/issues/{KEY-n}` | Delete (including subtasks) |
 | POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
+| POST | `/issues/{KEY-n}/upload-link` | One-time upload link: `{path, expires_at, max_upload_mb}`. `POST {path}` with `multipart/form-data` (field `file`) then needs no token or cookie; valid 15 minutes, single use |
 | GET · DELETE | `/attachments/{id}` | Download · delete. `?inline=1` serves images, PDF, plain text, MP4/WebM/QuickTime video and common audio types inline (sandboxed, range requests for seeking); other types are always downloads |
 | POST · DELETE | `/issues/{KEY-n}/watch` | Watch on/off |
 | GET | `/projects/{key}/links` | All issue links of a project |

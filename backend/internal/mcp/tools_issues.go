@@ -447,30 +447,6 @@ var toolRankIssue = tool{
 	},
 }
 
-var toolAddComment = tool{
-	Name: "add_comment", Title: "Add comment",
-	Description: "Adds a Markdown comment to an issue. Mention users with @username to notify them.",
-	Schema: obj([]string{"issue_key", "body"}, map[string]any{
-		"issue_key": p("string", "Issue key, e.g. WEB-42"),
-		"body":      p("string", "Comment text (Markdown)"),
-	}),
-	Run: func(c *session, a args) (any, error) {
-		key, err := a.req("issue_key")
-		if err != nil {
-			return nil, err
-		}
-		body, err := a.req("body")
-		if err != nil {
-			return nil, err
-		}
-		var cm domain.Comment
-		if err := c.api("POST", "/issues/"+url.PathEscape(key)+"/comments", map[string]any{"body": body}, &cm); err != nil {
-			return nil, err
-		}
-		return map[string]any{"comment_id": cm.ID, "issue_key": strings.ToUpper(key), "created_at": cm.CreatedAt}, nil
-	},
-}
-
 var toolDeleteIssue = tool{
 	Name: "delete_issue", Title: "Delete issue", Destructive: true,
 	Description: "Permanently deletes an issue including its subtasks, comments and attachments. Cannot be undone.",

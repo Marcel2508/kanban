@@ -194,7 +194,7 @@ func TestToolsListSchemas(t *testing.T) {
 		if ro && de {
 			t.Errorf("%s: read-only and destructive", tl.Name)
 		}
-		if de != (tl.Name == "delete_issue") {
+		if de != strings.HasPrefix(tl.Name, "delete_") {
 			t.Errorf("%s: destructiveHint=%v", tl.Name, de)
 		}
 		if ro != (strings.HasPrefix(tl.Name, "list_") || strings.HasPrefix(tl.Name, "get_") || tl.Name == "whoami" || tl.Name == "search_issues") {

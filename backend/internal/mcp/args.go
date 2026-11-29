@@ -60,3 +60,20 @@ func (a args) int(k string, def int) int {
 	}
 	return def
 }
+
+// id reads a required positive integer id (a JSON number or a numeric string).
+func (a args) id(k string) (int64, error) {
+	switch v := a[k].(type) {
+	case float64:
+		if v > 0 && v == float64(int64(v)) {
+			return int64(v), nil
+		}
+	case string:
+		if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n > 0 {
+			return n, nil
+		}
+	case nil:
+		return 0, fmt.Errorf("%s is required", k)
+	}
+	return 0, fmt.Errorf("%s must be a positive integer", k)
+}
