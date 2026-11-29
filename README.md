@@ -29,6 +29,7 @@ License: [AGPL-3.0-or-later](LICENSE)
 
 **Collaboration**
 - **Notifications** in the app (bell, live) and by email, on assignment, status change, comment and mention.
+  Several changes in quick succession arrive as one email.
 - **Live updates**: other people's changes appear immediately, without reloading.
 - **Roles per project**: owner, member, viewer; plus global admins. People who leave can be deactivated or deleted;
   their name stays on comments and in the history.
@@ -38,7 +39,7 @@ License: [AGPL-3.0-or-later](LICENSE)
   MR opened → “Review”, merged → “Done” (lanes configurable). MRs and commits appear in the issue.
 - **SSO / OIDC** with any provider: Keycloak, Authelia, Authentik, GitLab, Google, Entra …
 - **API & MCP for AI agents**: personal API tokens, REST API and an MCP server at `/mcp`.
-  Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints and versions.
+  Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints, versions, labels and issue types.
 - **Import from Jira and OpenProject** (per project, repeatable) and **JSON export/import** for backups and migrations.
 - **Theming**: app name, accent color (contrast checked automatically) and logo.
 - **English and German UI** (per user); **light and dark mode**: follows the system or is switched in the sidebar
@@ -136,8 +137,8 @@ docker compose exec -e OPENPROJECT_TOKEN=… kanban kanban import openproject \
   --url https://openproject.example.com --project website-relaunch --dry-run
 ```
 
-Issues keep their numbers (`ABC-123` stays `ABC-123`), and sprints, versions, estimates, subtasks, comments, attachments and links
-are carried over. Users are matched by email (`--create-users` creates missing ones). Imports can be repeated: a second run updates
+Issues keep their numbers (`ABC-123` stays `ABC-123`), and sprints, versions, estimates, issue types, labels (Jira labels,
+OpenProject categories), subtasks, comments, attachments and links are carried over. Users are matched by email (`--create-users` creates missing ones). Imports can be repeated: a second run updates
 instead of duplicating.
 
 `kanban export json --project WEB --out web.json --with-attachments web-files` exports a project in the open JSON format that
@@ -156,8 +157,8 @@ claude mcp add --transport http kanban https://kanban.example.com/mcp --header "
 
 The agent works with the permissions of its user. It can:
 - read and search projects, issues and links
-- create, change, reorder and comment on issues
-- manage sprints and versions
+- create, change, duplicate, reorder and comment on issues; read, upload and delete attachments
+- manage sprints, versions, labels and issue types
 
 For agents, a dedicated user (e.g. `claude-bot`) is recommended so the history shows what the agent changed.
 All tools, JSON configuration for other clients and the REST endpoints: [docs/API.md](docs/API.md).

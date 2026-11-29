@@ -27,6 +27,7 @@
       "createdAt": "2026-10-02T08:00:00Z", "updatedAt": "2026-11-21T10:00:00Z",
       "_links": {
         "type": { "href": "/api/v3/types/2", "title": "Feature" },
+        "category": { "href": "/api/v3/categories/3", "title": "Frontend" },
         "status": { "href": "/api/v3/statuses/7", "title": "In progress" },
         "priority": { "href": "/api/v3/priorities/8", "title": "Normal" },
         "author": { "href": "/api/v3/users/3", "title": "Anna Schneider" },

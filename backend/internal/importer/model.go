@@ -37,6 +37,11 @@ type Bundle struct {
 	Issues   []Issue   `json:"issues"` // parents before children is NOT required
 	Links    []Link    `json:"links"`
 
+	// Optional project configuration. Issues may name labels and types not listed here; those
+	// are created on first use (icon and colour guessed from the name).
+	Labels     []Label     `json:"labels,omitempty"`      // label definitions (colour)
+	IssueTypes []IssueType `json:"issue_types,omitempty"` // issue type definitions (icon, colour, default)
+
 	Warnings []string `json:"warnings,omitempty"` // non-fatal mapping notes shown in the report
 }
 
@@ -80,6 +85,22 @@ type Version struct {
 	Description string `json:"description"`
 	ReleaseDate string `json:"release_date"` // YYYY-MM-DD or ""
 	Released    bool   `json:"released"`
+}
+
+// Label is a label definition. Color is one of blue, green, orange, purple, red, teal, pink,
+// yellow, indigo, gray ("" picks the next free one).
+type Label struct {
+	Name  string `json:"name"`
+	Color string `json:"color,omitempty"`
+}
+
+// IssueType is an issue type definition. Icon is one of task, bug, story, feature, epic,
+// improvement, question, chore; Color as for labels ("" guesses both from the name).
+type IssueType struct {
+	Name      string `json:"name"`
+	Icon      string `json:"icon,omitempty"`
+	Color     string `json:"color,omitempty"`
+	IsDefault bool   `json:"is_default,omitempty"` // default type for new issues (new projects only)
 }
 
 type Issue struct {

@@ -315,6 +315,9 @@ func (s *Source) Fetch(ctx context.Context, logf func(format string, args ...any
 				is.Priority = p
 			}
 		}
+		if c := strings.TrimSpace(wp.Links.Category.Title); c != "" && wp.Links.Category.Href != "" {
+			is.Labels = []string{c} // OpenProject categories become labels
+		}
 		if p, ok := flatParent[wp.ID]; ok {
 			is.ParentID = idStr(p)
 		}

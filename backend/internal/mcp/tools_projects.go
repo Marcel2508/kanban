@@ -76,11 +76,11 @@ var toolGetProject = tool{
 		}
 		labels := []map[string]any{}
 		for _, l := range b.Labels {
-			labels = append(labels, map[string]any{"name": l.Name, "color": l.Color})
+			labels = append(labels, labelView(*l))
 		}
 		types := []map[string]any{}
 		for _, t := range b.Types {
-			types = append(types, map[string]any{"name": t.Name, "icon": t.Icon, "is_default": t.IsDefault})
+			types = append(types, typeView(*t))
 		}
 		return map[string]any{
 			"versions": versions, "labels": labels, "issue_types": types,

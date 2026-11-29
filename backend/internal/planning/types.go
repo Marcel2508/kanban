@@ -18,8 +18,8 @@ import (
 // Issue types (Task, Bug, Story …): configured per project by its owners. An issue has at most
 // one; new issues get the project's default type. Deleting a type leaves its issues without one.
 
-// TypeIcons is the fixed icon set an issue type can use.
-var TypeIcons = []string{"task", "bug", "story", "feature", "epic", "improvement", "question", "chore"}
+// TypeIcons is the fixed icon set an issue type can use (see domain.TypeIcons).
+var TypeIcons = domain.TypeIcons
 
 func validIcon(s string) bool {
 	for _, x := range TypeIcons {

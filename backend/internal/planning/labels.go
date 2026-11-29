@@ -20,9 +20,8 @@ import (
 // Labels: coloured tags per project. Members create and rename them (also inline from the
 // issue panel); deleting one (it disappears from every issue) is for project owners.
 
-// LabelColors is the fixed palette; the frontend maps each name to a light and a dark shade.
-// New labels without a colour take the next one in this order.
-var LabelColors = []string{"blue", "green", "orange", "purple", "red", "teal", "pink", "yellow", "indigo", "gray"}
+// LabelColors is the fixed palette (see domain.LabelColors).
+var LabelColors = domain.LabelColors
 
 // MaxLabelName is the longest label name accepted.
 const MaxLabelName = 40

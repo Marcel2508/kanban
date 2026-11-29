@@ -55,6 +55,7 @@ type apiWorkPackage struct {
 		Author      halLink `json:"author"`
 		Parent      halLink `json:"parent"`
 		Version     halLink `json:"version"`
+		Category    halLink `json:"category"`
 	} `json:"_links"`
 }
 

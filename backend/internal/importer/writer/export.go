@@ -16,6 +16,7 @@ import (
 	"io"
 	"kanban/internal/domain"
 	"kanban/internal/importer"
+	"kanban/internal/planning"
 	"kanban/internal/projects"
 	"os"
 	"path/filepath"
@@ -82,6 +83,21 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		b.Versions = append(b.Versions, v)
 	}
 	rows.Close()
+
+	labels, err := planning.LabelsFor(svc.DB, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range labels {
+		b.Labels = append(b.Labels, importer.Label{Name: l.Name, Color: l.Color})
+	}
+	types, err := planning.TypesFor(svc.DB, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range types {
+		b.IssueTypes = append(b.IssueTypes, importer.IssueType{Name: t.Name, Icon: t.Icon, Color: t.Color, IsDefault: t.IsDefault})
+	}
 
 	users := map[int64]bool{}
 	ref := func(n sql.NullInt64) string {

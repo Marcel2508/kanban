@@ -113,6 +113,9 @@ func TestOpenProjectFetchFullProject(t *testing.T) {
 
 	wp101, wp102, wp103, wp104, wp105 := issueByExt(t, b, "101"), issueByExt(t, b, "102"), issueByExt(t, b, "103"), issueByExt(t, b, "104"), issueByExt(t, b, "105")
 	// keys, numbers, types, assignees (assignee preferred over responsible)
+	if len(wp102.Labels) != 1 || wp102.Labels[0] != "Frontend" || len(wp101.Labels) != 0 {
+		t.Fatalf("category labels = %v / %v", wp102.Labels, wp101.Labels)
+	}
 	if wp102.Key != "WR-102" || wp102.Number != 102 || wp101.Type != "Epic" || wp102.Title != "Hero-Bereich umsetzen" {
 		t.Fatalf("wp102: %+v", wp102)
 	}

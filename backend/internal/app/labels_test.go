@@ -174,3 +174,49 @@ func TestMCPLabels(t *testing.T) {
 		t.Fatalf("get_project labels = %+v", proj.Labels)
 	}
 }
+
+func TestMCPManageLabelsAndTypes(t *testing.T) {
+	f := newFixture(t)
+	m := f.mcpFor(f.member)
+	type lv struct{ Name, Color string }
+	var cl struct{ Created lv }
+	m.ok("create_label", map[string]any{"project_key": "WEB", "name": "Backend", "color": "teal"}, &cl)
+	if cl.Created.Name != "Backend" || cl.Created.Color != "teal" {
+		t.Fatalf("created = %+v", cl.Created)
+	}
+	m.fails("create_label", map[string]any{"project_key": "WEB", "name": "backend"}, "already exists")
+	var ul struct{ Updated lv }
+	m.ok("update_label", map[string]any{"project_key": "WEB", "label": "backend", "name": "API", "color": "red"}, &ul)
+	if ul.Updated.Name != "API" || ul.Updated.Color != "red" {
+		t.Fatalf("updated = %+v", ul.Updated)
+	}
+	m.fails("update_label", map[string]any{"project_key": "WEB", "label": "Nope", "name": "x"}, "unknown label")
+	m.fails("delete_label", map[string]any{"project_key": "WEB", "label": "API"}, "forbidden") // owners only
+	m.fails("create_issue_type", map[string]any{"project_key": "WEB", "name": "Epic"}, "forbidden")
+
+	o := f.mcpFor(f.owner)
+	o.ok("delete_label", map[string]any{"project_key": "WEB", "label": "API"}, nil)
+	if got := f.projectLabels("WEB"); len(got) != 0 {
+		t.Fatalf("label not deleted: %+v", got)
+	}
+	type tv struct {
+		Name, Icon, Color string
+		IsDefault         bool `json:"is_default"`
+	}
+	var ct struct{ Created tv }
+	o.ok("create_issue_type", map[string]any{"project_key": "WEB", "name": "Epic"}, &ct)
+	if ct.Created.Icon != "epic" || ct.Created.Color != "purple" || ct.Created.IsDefault {
+		t.Fatalf("created type = %+v", ct.Created)
+	}
+	var ut struct{ Updated tv }
+	o.ok("update_issue_type", map[string]any{"project_key": "WEB", "type": "epic", "name": "Initiative", "icon": "feature", "is_default": true}, &ut)
+	if ut.Updated.Name != "Initiative" || ut.Updated.Icon != "feature" || !ut.Updated.IsDefault {
+		t.Fatalf("updated type = %+v", ut.Updated)
+	}
+	o.fails("update_issue_type", map[string]any{"project_key": "WEB", "type": "Bug"}, "nothing to update")
+	o.ok("delete_issue_type", map[string]any{"project_key": "WEB", "type": "Initiative"}, nil)
+	types := f.projectTypes("WEB")
+	if len(types) != 3 || !types[0].IsDefault {
+		t.Fatalf("after delete = %+v", types)
+	}
+}

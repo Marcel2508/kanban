@@ -65,8 +65,8 @@ kanban version
 | Attachments | downloaded and stored (the instance's upload limit applies); images embedded in text point to the new attachments |
 | Links | blocks / duplicate / relates |
 | Sprints, versions | with state and dates. Only one sprint can be active: if several are active, the most recently started stays active and the others are treated as closed. |
-| Type | Issue type of the project (created by name if missing). |
-| Labels | Labels of the project (created by name if missing). |
+| Type | Issue type of the project, matched by name (case-insensitive); missing ones are created with an icon and colour guessed from the name. A new project gets exactly the source's types (the first one becomes the default); without any type information it gets the defaults Task/Aufgabe, Bug, Story. |
+| Labels | Labels of the project, matched by name; missing ones are created. |
 
 Every imported issue gets an “imported from …” entry with its original key in the history.
 
@@ -159,6 +159,8 @@ Only `issues[].external_id` and `issues[].title` are required; everything else i
     { "external_id": "s1", "name": "Sprint 1", "goal": "", "state": "active", "start_date": "2026-11-01", "end_date": "2026-11-14" }
   ],
   "versions": [ { "external_id": "v1", "name": "1.0", "release_date": "2026-12-01", "released": false } ],
+  "labels": [ { "name": "ui", "color": "teal" } ],
+  "issue_types": [ { "name": "Story", "icon": "story", "color": "green", "is_default": true }, { "name": "Bug", "icon": "bug", "color": "red" } ],
   "issues": [
     {
       "external_id": "card-17", "key": "WEB-17", "number": 17,
@@ -187,6 +189,9 @@ Only `issues[].external_id` and `issues[].title` are required; everything else i
 | `attachments[].path` | relative to the JSON file (or absolute) |
 | `attachment:<external_id>` | usable as a link target in descriptions/comments; rewritten to the stored attachment on import |
 | `parent_id` | one level; deeper levels become “relates to” links |
+| `labels`, `issue_types` | optional definitions with colour / icon (`export json` writes them). Existing labels and types of the target project keep their configuration; `is_default` applies to new projects. Issues may also name labels and types that are not listed |
+| colours | `blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray` |
+| `issue_types[].icon` | `task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore` |
 
 Important for repeated imports: `source`, `source_url` and the `external_id`s must stay the same on every run.
 

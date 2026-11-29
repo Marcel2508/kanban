@@ -373,3 +373,36 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 		t.Fatalf("project exists after dry run: %d", code)
 	}
 }
+
+func TestImportLabelAndTypeDefinitions(t *testing.T) {
+	f := newFixture(t)
+	b := sampleImportBundle()
+	b.Labels = []importer.Label{{Name: "ui", Color: "teal"}, {Name: "Unused", Color: "mauve"}}
+	b.IssueTypes = []importer.IssueType{{Name: "Bug", Icon: "bug", Color: "orange"}, {Name: "Aufgabe", Icon: "rocket", IsDefault: true}}
+	rep := mustImport(t, f.app, b, writer.Options{})
+	ls := f.projectLabels("ABC")
+	if len(ls) != 3 || ls[1].Name != "ui" || ls[1].Color != "teal" || ls[2].Name != "Unused" || ls[2].Color == "mauve" {
+		t.Fatalf("labels = %+v", ls)
+	}
+	ts := f.projectTypes("ABC")
+	if len(ts) != 2 || ts[0].Name != "Bug" || ts[0].Color != "orange" || ts[0].IsDefault || ts[1].Name != "Aufgabe" || ts[1].Icon != "task" || !ts[1].IsDefault {
+		t.Fatalf("types = %+v", ts)
+	}
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "unknown colour") {
+		t.Fatalf("no colour warning: %v", rep.Warnings)
+	}
+
+	// A new project without any type information starts with the default types.
+	nb := sampleImportBundle()
+	nb.Project.Key, nb.Project.ExternalID = "NOT", "p2"
+	for i := range nb.Issues {
+		nb.Issues[i].Type = ""
+		nb.Issues[i].ExternalID += "-n"
+		nb.Issues[i].ParentID = ""
+	}
+	nb.Links = nil
+	mustImport(t, f.app, nb, writer.Options{})
+	if ts := f.projectTypes("NOT"); len(ts) != 3 || !ts[0].IsDefault {
+		t.Fatalf("default types = %+v", ts)
+	}
+}

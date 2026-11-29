@@ -73,6 +73,8 @@ var registry = newRegistry(
 	toolCreateSprint, toolStartSprint, toolCompleteSprint,
 	// versions (tools_versions.go)
 	toolCreateVersion, toolUpdateVersion,
+	// labels and issue types (tools_labels.go)
+	toolCreateLabel, toolUpdateLabel, toolDeleteLabel, toolCreateIssueType, toolUpdateIssueType, toolDeleteIssueType,
 )
 
 // ---------- JSON schema helpers ----------

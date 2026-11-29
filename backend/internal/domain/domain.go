@@ -79,6 +79,13 @@ type Version struct {
 }
 
 // Label is a coloured tag of a project; issues can carry any number of them.
+// LabelColors is the fixed palette of labels and issue types; the frontend maps each name to a
+// light and a dark shade. New labels without a colour take the next one in this order.
+var LabelColors = []string{"blue", "green", "orange", "purple", "red", "teal", "pink", "yellow", "indigo", "gray"}
+
+// TypeIcons is the fixed icon set an issue type can use.
+var TypeIcons = []string{"task", "bug", "story", "feature", "epic", "improvement", "question", "chore"}
+
 type Label struct {
 	ID        int64  `json:"id"`
 	ProjectID int64  `json:"project_id"`

@@ -480,7 +480,121 @@ func (w *importWriter) setup(tx *sql.Tx) error {
 	if err := w.setupSprints(tx); err != nil {
 		return err
 	}
-	return w.setupVersions(tx)
+	if err := w.setupVersions(tx); err != nil {
+		return err
+	}
+	return w.setupLabelsAndTypes(tx)
+}
+
+// setupLabelsAndTypes creates the bundle's label and issue type definitions (existing ones keep
+// their configuration). A new project without any type information gets the default types.
+func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
+	for _, l := range w.b.Labels {
+		name, err := planning.CleanLabelName(l.Name)
+		if err != nil {
+			w.rep.warn("label %q skipped: %v", l.Name, err)
+			continue
+		}
+		if _, err := w.ensureLabel(tx, name, l.Color); err != nil {
+			return err
+		}
+	}
+	hasTypes := len(w.b.IssueTypes) > 0
+	for _, t := range w.b.IssueTypes {
+		name, err := planning.CleanTypeName(t.Name)
+		if err != nil {
+			w.rep.warn("issue type %q skipped: %v", t.Name, err)
+			continue
+		}
+		id, created, err := w.ensureType(tx, name, t.Icon, t.Color)
+		if err != nil {
+			return err
+		}
+		if t.IsDefault && (created || w.newProject) {
+			if _, err := tx.Exec(`UPDATE issue_types SET is_default = (id = ?) WHERE project_id = ?`, id, w.pid); err != nil {
+				return err
+			}
+		}
+	}
+	for i := range w.b.Issues {
+		hasTypes = hasTypes || strings.TrimSpace(w.b.Issues[i].Type) != ""
+	}
+	if w.newProject && !hasTypes {
+		return planning.InsertDefaultTypes(tx, w.pid, w.actor.Lang)
+	}
+	return nil
+}
+
+func inList(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureLabel returns the project label with this (clean) name, creating it if missing.
+func (w *importWriter) ensureLabel(tx *sql.Tx, name, color string) (int64, error) {
+	if id, ok := w.labels[strings.ToLower(name)]; ok {
+		return id, nil
+	}
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM labels WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		if !inList(planning.LabelColors, color) {
+			if color != "" {
+				w.rep.warn("label %q: unknown colour %q replaced", name, color)
+			}
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ?`, w.pid).Scan(&n); err != nil {
+				return 0, err
+			}
+			color = planning.LabelColors[n%len(planning.LabelColors)]
+		}
+		res, err := tx.Exec(`INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)`, w.pid, name, color, store.Now())
+		if err != nil {
+			return 0, err
+		}
+		id, _ = res.LastInsertId()
+	} else if err != nil {
+		return 0, err
+	}
+	w.labels[strings.ToLower(name)] = id
+	return id, nil
+}
+
+// ensureType returns the project issue type with this (clean) name, creating it if missing
+// (the project's first type becomes its default).
+func (w *importWriter) ensureType(tx *sql.Tx, name, icon, color string) (id int64, created bool, err error) {
+	if id, ok := w.types[strings.ToLower(name)]; ok {
+		return id, false, nil
+	}
+	err = tx.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		var pos, n int
+		if err := tx.QueryRow(`SELECT COALESCE(MAX(position), -1) + 1, COUNT(*) FROM issue_types WHERE project_id = ?`, w.pid).Scan(&pos, &n); err != nil {
+			return 0, false, err
+		}
+		gi, gc := planning.GuessTypeIcon(name)
+		if !inList(planning.TypeIcons, icon) {
+			icon = gi
+		}
+		if !inList(planning.LabelColors, color) {
+			color = gc
+		}
+		res, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			w.pid, name, icon, color, pos, n == 0, store.Now())
+		if err != nil {
+			return 0, false, err
+		}
+		id, _ = res.LastInsertId()
+		created = true
+	} else if err != nil {
+		return 0, false, err
+	}
+	w.types[strings.ToLower(name)] = id
+	return id, created, nil
 }
 
 func (w *importWriter) setupLanes(tx *sql.Tx) error {
@@ -1057,27 +1171,10 @@ func (w *importWriter) issueType(tx *sql.Tx, is *importer.Issue) (any, error) {
 		w.rep.warn("%s: issue type %q skipped: %v", firstNonEmpty(is.Key, is.ExternalID), is.Type, err)
 		return nil, nil
 	}
-	if id, ok := w.types[strings.ToLower(name)]; ok {
-		return id, nil
-	}
-	var id int64
-	err = tx.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		var pos, n int
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(position), -1) + 1, COUNT(*) FROM issue_types WHERE project_id = ?`, w.pid).Scan(&pos, &n); err != nil {
-			return nil, err
-		}
-		icon, color := planning.GuessTypeIcon(name)
-		res, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			w.pid, name, icon, color, pos, n == 0, store.Now())
-		if err != nil {
-			return nil, err
-		}
-		id, _ = res.LastInsertId()
-	} else if err != nil {
+	id, _, err := w.ensureType(tx, name, "", "")
+	if err != nil {
 		return nil, err
 	}
-	w.types[strings.ToLower(name)] = id
 	return id, nil
 }
 
@@ -1094,24 +1191,9 @@ func (w *importWriter) writeLabels(tx *sql.Tx, issueID int64, is *importer.Issue
 			}
 			continue
 		}
-		id, ok := w.labels[strings.ToLower(name)]
-		if !ok {
-			err := tx.QueryRow(`SELECT id FROM labels WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				var n int
-				if err := tx.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ?`, w.pid).Scan(&n); err != nil {
-					return err
-				}
-				res, err := tx.Exec(`INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)`,
-					w.pid, name, planning.LabelColors[n%len(planning.LabelColors)], store.Now())
-				if err != nil {
-					return err
-				}
-				id, _ = res.LastInsertId()
-			} else if err != nil {
-				return err
-			}
-			w.labels[strings.ToLower(name)] = id
+		id, err := w.ensureLabel(tx, name, "")
+		if err != nil {
+			return err
 		}
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO issue_labels (issue_id, label_id) VALUES (?, ?)`, issueID, id); err != nil {
 			return err

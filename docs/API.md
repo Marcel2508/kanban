@@ -65,6 +65,8 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates` |
 | `create_sprint`, `start_sprint`, `complete_sprint` | Sprint lifecycle |
 | `create_version`, `update_version` | Create, rename or release versions (release targets) |
+| `create_label`, `update_label`, `delete_label` | Create a label (optional `color`), rename or recolour it (members), delete it everywhere (project owners). Colours: `blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray` |
+| `create_issue_type`, `update_issue_type`, `delete_issue_type` | Configure the project's issue types (project owners): `name`, `icon` (`task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore`; guessed from the name when omitted), `color`, `position`, `is_default`. Deleting leaves its issues without type |
 
 **Files on disk.** An agent with a shell (Claude Code, Cursor …) should not pass a file through the conversation just to move it. `create_upload_link` and `create_download_link` return a URL that is valid for 15 minutes, works once and acts as the token's owner (permissions are checked again on use). Transfer with plain curl, without a token:
 

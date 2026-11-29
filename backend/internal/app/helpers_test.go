@@ -176,10 +176,12 @@ type fixture struct {
 }
 
 type projectData struct {
-	Project domain.Project   `json:"project"`
-	Lanes   []domain.Lane    `json:"lanes"`
-	Members []domain.Member  `json:"members"`
-	Sprints []*domain.Sprint `json:"sprints"`
+	Project domain.Project     `json:"project"`
+	Lanes   []domain.Lane      `json:"lanes"`
+	Members []domain.Member    `json:"members"`
+	Sprints []*domain.Sprint   `json:"sprints"`
+	Labels  []domain.Label     `json:"labels"`
+	Types   []domain.IssueType `json:"issue_types"`
 }
 
 func newFixture(t *testing.T, mods ...func(*settings.Config)) *fixture {

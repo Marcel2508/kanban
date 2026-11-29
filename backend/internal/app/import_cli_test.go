@@ -110,6 +110,11 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	parent := f.createIssue(f.admin, map[string]any{"title": "Parent", "description": "Beschreibung mit **Markdown**", "priority": "high",
 		"assignee_id": f.uid["mia"], "estimate": 3, "version_id": v.ID, "sprint_id": sp.ID})
 	child := f.createIssue(f.admin, map[string]any{"title": "Child", "parent_id": parent.ID})
+	var lb domain.Label
+	f.admin.must("POST", "/api/projects/WEB/labels", map[string]any{"name": "Backend", "color": "indigo"}, 201, &lb)
+	f.admin.must("POST", "/api/projects/WEB/labels", map[string]any{"name": "Unused", "color": "pink"}, 201, nil)
+	f.admin.must("PATCH", "/api/issues/"+parent.Key, map[string]any{"label_ids": []int64{lb.ID}}, 200, nil)
+	f.admin.must("POST", "/api/projects/WEB/issue-types", map[string]any{"name": "Initiative", "icon": "epic", "color": "teal", "is_default": true}, 201, nil)
 	other := f.createIssue(f.member, map[string]any{"title": "Other", "lane_id": f.lanes[3].ID})
 	f.member.must("POST", "/api/issues/"+parent.Key+"/comments", map[string]any{"body": "Kommentar @admin"}, 201, nil)
 	f.admin.must("POST", "/api/issues/"+other.Key+"/links", map[string]any{"target_key": parent.Key, "type": "blocks"}, 201, nil)
@@ -162,6 +167,23 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	for i := range pd1.Lanes {
 		if pd1.Lanes[i].Name != pd2.Lanes[i].Name || pd1.Lanes[i].IsDone != pd2.Lanes[i].IsDone {
 			t.Fatalf("lanes differ: %+v vs %+v", pd1.Lanes, pd2.Lanes)
+		}
+	}
+	if len(pd1.Labels) != 2 || len(pd2.Labels) != 2 {
+		t.Fatalf("labels differ: %+v vs %+v", pd1.Labels, pd2.Labels)
+	}
+	for i, l := range pd1.Labels {
+		if l.Name != pd2.Labels[i].Name || l.Color != pd2.Labels[i].Color {
+			t.Fatalf("labels differ: %+v vs %+v", pd1.Labels, pd2.Labels)
+		}
+	}
+	if len(pd1.Types) != len(pd2.Types) {
+		t.Fatalf("types differ: %+v vs %+v", pd1.Types, pd2.Types)
+	}
+	for i, x := range pd1.Types {
+		y := pd2.Types[i]
+		if x.Name != y.Name || x.Icon != y.Icon || x.Color != y.Color || x.IsDefault != y.IsDefault {
+			t.Fatalf("types differ: %+v vs %+v", pd1.Types, pd2.Types)
 		}
 	}
 	var d domain.IssueDetail
