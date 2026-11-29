@@ -78,8 +78,9 @@ type Count struct {
 type UserRow struct {
 	Name   string `json:"name"`
 	Email  string `json:"email,omitempty"`
-	Result string `json:"result"` // matched | created | unmapped
+	Result string `json:"result"` // matched | created | unmapped | skipped
 	Local  string `json:"local,omitempty"`
+	Note   string `json:"note,omitempty"` // why a person was not mapped, e.g. "inactive in source"
 }
 
 // StatusRow reports how a source status was mapped to a lane.
@@ -721,7 +722,13 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 		w.userNames[iu.ExternalID] = name
 		row := UserRow{Name: name, Email: email}
 		var id int64
-		if target, ok := w.userMapFor(iu); ok {
+		// people who left the source (deactivated, or renamed "[x] Name" as many Jira admins do)
+		// are still matched to existing accounts, but never created
+		inactive := !iu.Active || removedUserRe.MatchString(iu.Name)
+		if target, ok := w.userMapFor(iu); ok && target == "-" {
+			row.Result, row.Note = "skipped", "--user-map"
+			w.rep.count("users").Skipped++
+		} else if ok {
 			mid := byUsername[strings.ToLower(target)]
 			if mid == 0 {
 				mid = byEmail[strings.ToLower(target)]
@@ -736,7 +743,7 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 			id, row.Result = mid, "matched"
 		} else if mid := byUsername[strings.ToLower(strings.TrimSpace(iu.Username))]; iu.Username != "" && mid != 0 {
 			id, row.Result = mid, "matched"
-		} else if w.opt.CreateUsers && textx.ValidEmail(email) {
+		} else if w.opt.CreateUsers && !inactive && textx.ValidEmail(email) {
 			uname := w.uniqueUsername(firstNonEmpty(iu.Username, strings.Split(email, "@")[0], name), byUsername)
 			res, err := tx.Exec(`INSERT INTO users (email, username, name, password_hash, lang, created_at) VALUES (?, ?, ?, ?, 'de', ?)`,
 				email, uname, name, "!import", store.Now())
@@ -749,7 +756,9 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 			w.rep.count("users").Created++
 		} else {
 			row.Result = "unmapped"
-			if w.opt.CreateUsers && email == "" {
+			if inactive {
+				row.Note = "inactive in source"
+			} else if w.opt.CreateUsers && email == "" {
 				w.rep.warn("user %s has no e-mail address in the source and could not be created", name)
 			}
 			w.rep.count("users").Skipped++
@@ -771,6 +780,9 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 	}
 	return nil
 }
+
+// removedUserRe matches display names of people who left, e.g. "[X] Anna Schmidt".
+var removedUserRe = regexp.MustCompile(`^\s*\[\s*[xX]\s*\]`)
 
 // userMapFor looks a source user up in --user-map (by username, e-mail, name or external id).
 func (w *importWriter) userMapFor(iu importer.User) (string, bool) {

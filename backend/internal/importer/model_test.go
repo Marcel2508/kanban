@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"slices"
 	"testing"
@@ -69,4 +70,14 @@ func TestRegisterRejectsDuplicatesAndInvalid(t *testing.T) {
 		expectPanic("empty name", func() { Register(factory("")) })
 		expectPanic("no flags", func() { Register(SourceFactory{Name: "x"}) })
 	})
+}
+
+func TestUserActiveDefaultsToTrue(t *testing.T) {
+	var us []User
+	if err := json.Unmarshal([]byte(`[{"external_id":"a"},{"external_id":"b","active":false}]`), &us); err != nil {
+		t.Fatal(err)
+	}
+	if !us[0].Active || us[1].Active {
+		t.Fatalf("active = %v / %v", us[0].Active, us[1].Active)
+	}
 }

@@ -19,6 +19,7 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"io"
 	"sort"
@@ -59,7 +60,18 @@ type User struct {
 	Name       string `json:"name"`
 	Email      string `json:"email"`    // primary match key (case-insensitive); may be empty (privacy settings)
 	Username   string `json:"username"` // suggestion for new accounts / secondary match
-	Active     bool   `json:"active"`
+	Active     bool   `json:"active"`   // false: left the source (not created by --create-users); JSON default true
+}
+
+// UnmarshalJSON reads a user; a missing "active" means active.
+func (u *User) UnmarshalJSON(b []byte) error {
+	type plain User
+	p := plain{Active: true}
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*u = User(p)
+	return nil
 }
 
 type Status struct {

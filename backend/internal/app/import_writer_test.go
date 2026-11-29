@@ -18,8 +18,8 @@ func sampleImportBundle() *importer.Bundle {
 		Source: "test", SourceURL: "https://src.example",
 		Project: importer.Project{ExternalID: "p1", Key: "abc", Name: "Alpha Beta", UseSprints: true, Estimation: "points"},
 		Users: []importer.User{
-			{ExternalID: "u-mia", Name: "Mia", Email: "MIA@example.com"},
-			{ExternalID: "u-ext", Name: "Eva Extern", Email: "eva@extern.test"},
+			{ExternalID: "u-mia", Name: "Mia", Email: "MIA@example.com", Active: true},
+			{ExternalID: "u-ext", Name: "Eva Extern", Email: "eva@extern.test", Active: true},
 		},
 		Statuses: []importer.Status{
 			{ExternalID: "s-done", Name: "Closed", IsDone: true, Position: 2},
@@ -222,10 +222,13 @@ func TestImportIntoExistingProject(t *testing.T) {
 func TestImportCreateUsers(t *testing.T) {
 	f := newFixture(t)
 	b := sampleImportBundle()
-	b.Users = append(b.Users, importer.User{ExternalID: "u-noemail", Name: "No Mail"})
+	b.Users = append(b.Users, importer.User{ExternalID: "u-noemail", Name: "No Mail", Active: true})
 	rep := mustImport(t, f.app, b, writer.Options{CreateUsers: true})
 	if rep.Counts["users"].Created != 1 {
 		t.Fatalf("users %+v", rep.Counts["users"])
+	}
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "No Mail has no e-mail address") {
+		t.Fatalf("missing no-email warning: %v", rep.Warnings)
 	}
 	var u domain.User
 	if err := f.app.db.QueryRow(`SELECT id FROM users WHERE email = 'eva@extern.test'`).Scan(&u.ID); err != nil {
@@ -475,5 +478,38 @@ func TestImportUserMapAndMentions(t *testing.T) {
 	}
 	if five.Comments[0].Body != "@ollie bitte prüfen" {
 		t.Fatalf("comment mention %q", five.Comments[0].Body)
+	}
+}
+
+func TestImportSkipsPeopleWhoLeft(t *testing.T) {
+	f := newFixture(t)
+	b := sampleImportBundle()
+	b.Users = append(b.Users,
+		importer.User{ExternalID: "u-gone", Name: "[X] Gerd Gone", Email: "gerd@extern.test", Active: true},
+		importer.User{ExternalID: "u-off", Name: "Olga Off", Email: "olga@extern.test", Active: false},
+		importer.User{ExternalID: "u-skip", Name: "Sam Skip", Email: "sam@extern.test", Username: "sam", Active: true},
+		importer.User{ExternalID: "u-mia2", Name: "[x ] Mia", Email: "mia@example.com", Active: false}, // left, but has an account: still matched
+	)
+	b.Issues[1].AssigneeID, b.Issues[2].AssigneeID, b.Issues[3].AssigneeID = "u-gone", "u-off", "u-skip"
+	b.Issues[0].Comments[0].AuthorID = "u-mia2"
+	rep := mustImport(t, f.app, b, writer.Options{CreateUsers: true, UserMap: map[string]string{"sam": "-"}})
+	got := map[string]string{}
+	for _, u := range rep.Users {
+		got[u.Name] = u.Result + "/" + u.Note
+	}
+	want := map[string]string{"[X] Gerd Gone": "unmapped/inactive in source", "Olga Off": "unmapped/inactive in source",
+		"Sam Skip": "skipped/--user-map", "[x ] Mia": "matched/", "Eva Extern": "created/"}
+	for name, w := range want {
+		if got[name] != w {
+			t.Errorf("%s: %q, want %q", name, got[name], w)
+		}
+	}
+	var n int
+	f.app.db.QueryRow(`SELECT COUNT(*) FROM users WHERE email IN ('gerd@extern.test', 'olga@extern.test', 'sam@extern.test')`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d people who left were created", n)
+	}
+	if f.issueKey("ABC-7").AssigneeID != nil {
+		t.Fatal("assignee of a skipped person was set")
 	}
 }

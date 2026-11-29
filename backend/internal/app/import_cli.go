@@ -130,12 +130,12 @@ func registerCommonImportFlags(fs *flag.FlagSet) *importCLIFlags {
 	fs.StringVar(&c.dataDir, "data-dir", settings.Env("DATA_DIR", "./data"), "Kanban data directory")
 	fs.StringVar(&c.into, "into", "", "import into an existing project (key, e.g. WEB)")
 	fs.StringVar(&c.key, "key", "", "key for the new project (default: the source's key)")
-	fs.BoolVar(&c.createUsers, "create-users", false, "create missing users (without password: they sign in via SSO or an admin sets one)")
+	fs.BoolVar(&c.createUsers, "create-users", false, "create missing users (without password: they sign in via SSO or an admin sets one); people who left the source are not created")
 	fs.StringVar(&c.as, "as", "", "acting admin (username; default: first active admin)")
 	fs.BoolVar(&c.dryRun, "dry-run", false, "validate and print the report, write nothing")
 	fs.BoolVar(&c.noAttachments, "no-attachments", false, "skip attachments")
 	fs.StringVar(&c.statusMap, "status-map", "", "status mapping, e.g. 'In Review=Review,Blocked=In Progress'")
-	fs.StringVar(&c.userMap, "user-map", "", "people mapping, e.g. 'jdoe=john,Anna Schmidt=anna@company.com' (source username, e-mail or name = Kanban username or e-mail)")
+	fs.StringVar(&c.userMap, "user-map", "", "people mapping, e.g. 'jdoe=john,Anna Schmidt=anna@company.com' (source username, e-mail or name = Kanban username or e-mail; '=-' skips a person)")
 	fs.BoolVar(&c.yes, "yes", false, "import without asking for confirmation")
 	fs.BoolVar(&c.jsonOut, "json", false, "print the report as JSON")
 	return c
@@ -178,7 +178,7 @@ Common options:
   --dry-run           validate only, write nothing
   --no-attachments    skip attachments
   --status-map MAP    'Source=Lane,…' status mapping
-  --user-map MAP      'jdoe=john,…' people mapping (source username/e-mail/name = Kanban username/e-mail)
+  --user-map MAP      'jdoe=john,…' people mapping (source username/e-mail/name = Kanban username/e-mail, '-' = skip)
   --yes               don't ask for confirmation
   --json              print the report as JSON
   --data-dir DIR      data directory (default: $DATA_DIR or ./data)

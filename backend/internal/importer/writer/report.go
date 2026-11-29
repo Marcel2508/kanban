@@ -40,8 +40,14 @@ func (r *Report) Print(w io.Writer) {
 				fmt.Fprintf(w, "  %-44s matched → %s\n", who, u.Local)
 			case "created":
 				fmt.Fprintf(w, "  %-44s created → %s\n", who, u.Local)
+			case "skipped":
+				fmt.Fprintf(w, "  %-44s skipped (--user-map)\n", who)
 			default:
-				fmt.Fprintf(w, "  %-44s unmapped\n", who)
+				if u.Note != "" {
+					fmt.Fprintf(w, "  %-44s unmapped (%s)\n", who, u.Note)
+				} else {
+					fmt.Fprintf(w, "  %-44s unmapped\n", who)
+				}
 			}
 		}
 	}

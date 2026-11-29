@@ -114,6 +114,9 @@ privacy settings, in Jira Server through *email visibility* (“hidden” for ev
 --user-map 'jdoe=john,Anna Schmidt=anna@company.com,m.mueller=marcel'
 ```
 
+People who left (deactivated in Jira, or named `[X] Name`) are never created; their issues and comments keep their name.
+To leave out anyone else, map them to `-`, e.g. `--user-map 'Old Account=-'`.
+
 Alternatively create the Kanban users beforehand with the same usernames as in Jira. `--create-users` can only create people
 whose email address is visible.
 
