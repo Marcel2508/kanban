@@ -102,7 +102,7 @@ function TypeRow({ x, count, canManage, onSave, onDelete }: {
       <label className="check t-default" title={t('type.defaultHint')}>
         <input type="radio" name="default-type" disabled={!canManage} checked={x.is_default} onChange={() => onSave({ is_default: true })} /> {t('type.default')}
       </label>
-      <span className="muted small l-count">{t('version.issues', { n: count })}</span>
+      <span className="muted small l-count">{count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canManage ? <button className="icon-btn danger" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span />}
     </div>
   )

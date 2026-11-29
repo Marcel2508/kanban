@@ -65,6 +65,7 @@ export function LabelPicker({ projectKey, labels, value, onChange, disabled, can
       className={className}
       ariaLabel={t('label.label')}
       searchable
+      searchPlaceholder={canCreate ? t('label.searchOrCreate') : undefined}
       width={280}
       disabled={disabled}
       value=""

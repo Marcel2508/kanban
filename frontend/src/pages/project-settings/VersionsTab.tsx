@@ -91,7 +91,7 @@ function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
       <input className="input input-sm v-date" type="date" disabled={!canEdit} value={v.release_date ?? ''} title={formatDate(v.release_date, lang)} aria-label={t('version.releaseDate')}
         onChange={(e) => onSave({ release_date: e.target.value || null })} />
       <label className="check v-rel"><input type="checkbox" disabled={!canEdit} checked={v.released} onChange={(e) => onSave({ released: e.target.checked })} /> {t('version.released')}</label>
-      <span className="muted small v-count">{t('version.issues', { n: count })}</span>
+      <span className="muted small v-count">{count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canDelete ? <button className="icon-btn danger v-del" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span className="v-del" />}
     </div>
   )

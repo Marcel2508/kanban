@@ -68,7 +68,7 @@ export function BacklogSection(props: Props) {
                       onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
                     >
                       <PriorityIcon p={issue.priority} />
-                      <TypeIcon type={typeOf(props.types, issue.type_id)} />
+                      <TypeIcon type={typeOf(props.types, issue.type_id)} keepSpace={props.types.length > 0} />
                       <span className="issue-key">{issue.key}</span>
                       <span className="bl-title">{issue.title}</span>
                       <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />

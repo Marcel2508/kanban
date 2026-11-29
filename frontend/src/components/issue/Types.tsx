@@ -27,10 +27,13 @@ export function typeOf(types: IssueType[], id: number | null | undefined): Issue
   return id == null ? undefined : types.find((t) => t.id === id)
 }
 
-/** The icon of a type in its colour (an icon name and colour work too, e.g. in the settings). */
-export function TypeIcon({ type, icon, color, title }: { type?: IssueType; icon?: TypeIconName; color?: string; title?: string }) {
+/**
+ * The icon of a type in its colour (an icon name and colour work too, e.g. in the settings).
+ * With `keepSpace`, an issue without type gets an empty slot of the same width (aligned list columns).
+ */
+export function TypeIcon({ type, icon, color, title, keepSpace }: { type?: IssueType; icon?: TypeIconName; color?: string; title?: string; keepSpace?: boolean }) {
   const i = type?.icon ?? icon
-  if (!i) return null
+  if (!i) return keepSpace ? <span className="type-icon type-none" aria-hidden /> : null
   return <span className={`type-icon lc-${type?.color ?? color ?? 'gray'}`} title={title ?? type?.name}>{GLYPHS[i] ?? GLYPHS.task}</span>
 }
 
