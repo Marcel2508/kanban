@@ -23,3 +23,11 @@ Under **Administration → Appearance**, admins customize the look of the instan
 Everyone picks their own mode with the switch at the bottom of the sidebar (or under **Profile → Appearance**):
 **Match system** (default), **Light** or **Dark**. The choice is stored per device (browser storage) and applied before the
 page is drawn, so there is no flash of the wrong theme. The accent color above gets matching variants for both modes.
+
+## Home screen
+
+On phones, “Add to Home Screen” (Safari share menu, Chrome menu) installs Kanban with its own icon; it then opens full
+screen without the browser bar. The name under the icon is the app name set here (shortened to 12 characters where the
+phone needs a short name), the status bar follows light/dark mode. The icon itself is the built-in one
+(`frontend/public/icons`), not the uploaded logo. On iPhones the home-screen app has its own login, so sign in once
+there.

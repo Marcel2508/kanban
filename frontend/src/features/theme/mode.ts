@@ -1,5 +1,6 @@
 // Light / dark / system colour mode, chosen per device (localStorage). The resolved theme is set
-// as <html data-theme="light|dark">; public/theme-init.js applies it before the first paint.
+// as <html data-theme="light|dark"> (plus the matching theme-color for the phone status bar);
+// public/theme-init.js applies it before the first paint.
 
 import { useSyncExternalStore } from 'react'
 
@@ -26,8 +27,13 @@ export function resolveTheme(mode: ColorMode, prefersDark = systemDark()): 'ligh
   return mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode
 }
 
+/** Status bar colour per theme (the mobile top bar, --sidebar); keep in sync with public/theme-init.js. */
+export const THEME_COLORS = { light: '#f2f3f6', dark: '#121317' } as const
+
 export function applyColorMode(mode: ColorMode = getColorMode()) {
-  document.documentElement.setAttribute('data-theme', resolveTheme(mode))
+  const theme = resolveTheme(mode)
+  document.documentElement.setAttribute('data-theme', theme)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme])
 }
 
 export function setColorMode(mode: ColorMode) {

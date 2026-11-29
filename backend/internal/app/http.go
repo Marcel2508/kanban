@@ -129,6 +129,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /api/setup", public(a.auth.GetSetup))
 	m.HandleFunc("GET /api/theme", public(a.settings.GetTheme))
 	m.HandleFunc("GET /api/theme/logo", public(a.settings.ServeLogo))
+	m.HandleFunc("GET /manifest.webmanifest", public(a.settings.ServeManifest)) // add to home screen
 	m.HandleFunc("POST /api/setup", public(a.auth.PostSetup))
 	m.HandleFunc("POST /api/auth/login", public(a.auth.Login))
 	m.HandleFunc("POST /api/auth/logout", public(a.auth.Logout))

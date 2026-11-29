@@ -5,6 +5,9 @@
     var mode = localStorage.getItem('kanban:color-mode')
     var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+    // status bar of the home-screen app: the colour of the mobile top bar (--sidebar)
+    var meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', dark ? '#121317' : '#f2f3f6')
   } catch (e) {
     // storage or matchMedia unavailable: the app sets the attribute once it starts
   }

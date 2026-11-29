@@ -16,7 +16,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
-	"strings"
+	"time"
 )
 
 // Notification is one event to fan out to the involved users (in-app + e-mail).
@@ -30,11 +30,13 @@ type Notification struct {
 	Detail     string
 }
 
-// Site is the runtime configuration notify needs (public URL for links, SMTP status).
+// Site is the runtime configuration notify needs (public URL for links, SMTP status,
+// bundling window for notification e-mails).
 type Site interface {
 	AppName() string
 	AppURL() string
 	SMTP() mail.Settings
+	MailDigest() time.Duration // 0: send every e-mail at once
 }
 
 // Mailer sends the admin test e-mail synchronously.
@@ -104,7 +106,6 @@ func (svc *Service) Send(n Notification) error {
 		}
 		rows.Close()
 	}
-	link := svc.Site.AppURL() + "/i/" + issue.Key
 	for _, rid := range recipients {
 		if rid == n.ActorID || slices.Contains(n.Exclude, rid) {
 			continue
@@ -121,34 +122,15 @@ func (svc *Service) Send(n Notification) error {
 		if !u.NotifyEmail {
 			continue
 		}
-		t := mailTemplates(u.Lang)
-		var line string
-		switch {
-		case n.Kind == "status":
-			line = fmt.Sprintf(t["status"], actor, issue.Key, n.Detail)
-		case t[n.Kind] != "":
-			line = fmt.Sprintf(t[n.Kind], actor, issue.Key)
-		default:
-			line = actor + " – " + issue.Key
-			if n.Detail != "" {
-				line += ": " + textx.Truncate(n.Detail, 120)
+		it := mailItem{IssueKey: issue.Key, IssueTitle: issue.Title, Actor: actor, Kind: n.Kind, Detail: n.Detail}
+		if svc.Site.MailDigest() > 0 {
+			if _, err := svc.DB.Exec(`INSERT INTO mail_queue (user_id, issue_id, actor_name, kind, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				u.ID, issue.ID, textx.Truncate(actor, 120), textx.Truncate(n.Kind, 40), textx.Truncate(n.Detail, textx.MaxComment), clock.Stamp(svc.Clock)); err != nil {
+				log.Printf("queue notification mail for user %d: %v", u.ID, err)
 			}
+			continue
 		}
-		var body strings.Builder
-		body.WriteString(line + "\n\n")
-		body.WriteString(issue.Key + ": " + issue.Title + "\n")
-		if (n.Kind == "comment" || n.Kind == "mention") && n.Detail != "" {
-			body.WriteString("\n")
-			for _, l := range strings.Split(n.Detail, "\n") {
-				body.WriteString("> " + l + "\n")
-			}
-		}
-		body.WriteString("\n" + t["open"] + ": " + link + "\n\n-- \n" + t["footer"] + "\n")
-		svc.Outbox.Enqueue(mail.Message{
-			To:      u.Email,
-			Subject: fmt.Sprintf("[%s] %s – %s", issue.Key, line, issue.Title),
-			Body:    body.String(),
-		})
+		svc.Outbox.Enqueue(svc.buildMail(u, []mailItem{it}))
 	}
 	return nil
 }

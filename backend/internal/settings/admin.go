@@ -5,6 +5,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"kanban/internal/domain"
 	"kanban/internal/httpx"
 	"kanban/internal/textx"
@@ -88,14 +89,15 @@ func (svc *Service) GetEmail(w http.ResponseWriter, r *http.Request, u *domain.U
 	s := svc.SMTP()
 	saved := svc.Get(keyEmailSaved) != ""
 	httpx.WriteJSON(w, 200, map[string]any{
-		"source":       source(saved, !saved && svc.cfg.SMTPHost != ""),
-		"configured":   s.Configured(),
-		"host":         s.Host,
-		"port":         s.Port,
-		"security":     s.Security,
-		"user":         s.User,
-		"from":         s.From,
-		"password_set": s.Password != "",
+		"source":         source(saved, !saved && svc.cfg.SMTPHost != ""),
+		"configured":     s.Configured(),
+		"host":           s.Host,
+		"port":           s.Port,
+		"security":       s.Security,
+		"user":           s.User,
+		"from":           s.From,
+		"password_set":   s.Password != "",
+		"digest_minutes": svc.MailDigestMinutes(),
 	})
 	return nil
 }
@@ -110,6 +112,7 @@ func (svc *Service) PutEmail(w http.ResponseWriter, r *http.Request, u *domain.U
 		From           string `json:"from"`
 		Password       string `json:"password"`        // non-empty = set new password
 		PasswordRemove bool   `json:"password_remove"` // explicit removal
+		DigestMinutes  *int   `json:"digest_minutes"`  // nil = keep
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -150,6 +153,10 @@ func (svc *Service) PutEmail(w http.ResponseWriter, r *http.Request, u *domain.U
 		}
 	}
 
+	if in.DigestMinutes != nil && (*in.DigestMinutes < 0 || *in.DigestMinutes > MaxMailDigestMinutes) {
+		return httpx.NewError(400, "invalid_digest", fmt.Sprintf("digest_minutes must be between 0 and %d", MaxMailDigestMinutes))
+	}
+
 	// Carry over a password that so far came from the environment when the section is saved the first time.
 	password := in.Password
 	keepExisting := password == "" && !in.PasswordRemove
@@ -168,6 +175,11 @@ func (svc *Service) PutEmail(w http.ResponseWriter, r *http.Request, u *domain.U
 		keySMTPSecurity: in.Security, keySMTPUser: in.User, keySMTPFrom: in.From,
 	} {
 		if err := Set(tx, k, v); err != nil {
+			return err
+		}
+	}
+	if in.DigestMinutes != nil {
+		if err := Set(tx, keyMailDigest, strconv.Itoa(*in.DigestMinutes)); err != nil {
 			return err
 		}
 	}

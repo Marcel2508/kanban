@@ -13,11 +13,12 @@ import (
 	"time"
 )
 
-type fakeSite struct{}
+type fakeSite struct{ digest time.Duration }
 
-func (fakeSite) AppName() string     { return "Kanban" }
-func (fakeSite) AppURL() string      { return "https://kanban.test" }
-func (fakeSite) SMTP() mail.Settings { return mail.Settings{Host: "smtp.test", From: "kanban@test"} }
+func (fakeSite) AppName() string              { return "Kanban" }
+func (fakeSite) AppURL() string               { return "https://kanban.test" }
+func (fakeSite) SMTP() mail.Settings          { return mail.Settings{Host: "smtp.test", From: "kanban@test"} }
+func (s *fakeSite) MailDigest() time.Duration { return s.digest }
 
 type recOutbox struct {
 	mu   sync.Mutex
@@ -48,6 +49,8 @@ type fixture struct {
 	out                               *recOutbox
 	ev                                *recEvents
 	clk                               *clock.Fake
+	site                              *fakeSite
+	pid, lane                         int64
 	issue                             int64
 	actor, mia, ollie, outsider, gone int64
 }
@@ -56,7 +59,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	db := storetest.Open(t)
 	pid, lane := storetest.Project(t, db, "WEB")
-	f := &fixture{db: db, out: &recOutbox{}, ev: &recEvents{user: map[int64][]realtime.Event{}},
+	f := &fixture{db: db, out: &recOutbox{}, site: &fakeSite{}, ev: &recEvents{user: map[int64][]realtime.Event{}},
 		clk: clock.NewFake(time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))}
 	f.actor = storetest.User(t, db, "actor", false)
 	f.mia = storetest.User(t, db, "mia", false)
@@ -73,7 +76,8 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.issue = storetest.Issue(t, db, pid, lane, 7, "Login broken", 1)
-	f.svc = &Service{DB: db, Auth: access.Checker{DB: db}, Site: fakeSite{}, Outbox: f.out, Events: f.ev, Clock: f.clk}
+	f.pid, f.lane = pid, lane
+	f.svc = &Service{DB: db, Auth: access.Checker{DB: db}, Site: f.site, Outbox: f.out, Events: f.ev, Clock: f.clk}
 	return f
 }
 

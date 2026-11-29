@@ -22,6 +22,8 @@ That's why `docker-compose.yml` only contains the port, the volume, hardening op
 - SMTP server, port, encryption (STARTTLS / TLS / none), username, password, sender.
 - “Test email” checks the saved settings.
 - Empty server = no email delivery. In-app notifications still work.
+- “Bundle notifications” (default: every 5 minutes) collects notification emails per person and sends one summary
+  instead of one email per change; “Off” sends every email at once. See [notifications.md](notifications.md#email).
 
 **Administration → Sign-in & SSO**
 - Enable SSO, issuer URL, client ID, client secret, button label, scopes.

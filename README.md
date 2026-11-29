@@ -45,7 +45,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Uses big screens**: on wide and ultra-wide monitors the board fills the width, the issue panel grows and shows its
   fields as a side rail, and the board makes room for it instead of being covered.
 - **Made for phones too**: touch-friendly layout in portrait and landscape, tables become cards, and iOS doesn't zoom
-  into text fields. Drag & drop works with a long press, every field can also be changed without dragging.
+  into text fields. Drag & drop works with a long press, every field can also be changed without dragging. Add it to
+  the home screen and it opens full screen with its own icon, like an app.
 
 ## Screenshots
 

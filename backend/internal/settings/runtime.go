@@ -34,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -48,6 +49,7 @@ const (
 	keySMTPUser     = "email.smtp_user"
 	keySMTPPassword = "email.smtp_password" // encrypted
 	keySMTPFrom     = "email.smtp_from"
+	keyMailDigest   = "email.digest_minutes" // bundle notification e-mails (0 = send each at once)
 
 	keySSOSaved          = "sso.saved"
 	keySSOEnabled        = "sso.enabled"
@@ -200,6 +202,30 @@ func (svc *Service) SMTP() kmail.Settings {
 		s.From = s.User
 	}
 	return s
+}
+
+// DefaultMailDigestMinutes is the bundling window for notification e-mails until an admin changes it.
+const DefaultMailDigestMinutes = 5
+
+// MaxMailDigestMinutes caps the bundling window.
+const MaxMailDigestMinutes = 24 * 60
+
+// MailDigestMinutes is how long notification e-mails are collected into one digest (0 = immediately).
+func (svc *Service) MailDigestMinutes() int {
+	v := svc.Get(keyMailDigest)
+	if v == "" {
+		return DefaultMailDigestMinutes
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return DefaultMailDigestMinutes
+	}
+	return min(n, MaxMailDigestMinutes)
+}
+
+// MailDigest is MailDigestMinutes as a duration.
+func (svc *Service) MailDigest() time.Duration {
+	return time.Duration(svc.MailDigestMinutes()) * time.Minute
 }
 
 // ---------- SSO / OIDC ----------

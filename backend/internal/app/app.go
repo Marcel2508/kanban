@@ -86,6 +86,7 @@ func runServer() {
 	}
 	app.mailer.Start()
 	go app.cleanupLoop()
+	go app.digestLoop()
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -149,6 +150,17 @@ func (a *App) cleanupLoop() {
 			log.Printf("prune notifications: %v", err)
 		}
 		<-t.C
+	}
+}
+
+// digestLoop sends bundled notification e-mails once they are due (see notify.FlushDigests).
+func (a *App) digestLoop() {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for range t.C {
+		if err := a.notify.FlushDigests(); err != nil {
+			log.Printf("notification digests: %v", err)
+		}
 	}
 }
 

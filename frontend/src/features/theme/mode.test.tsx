@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../test/render'
 import { ColorModeSwitch } from './ColorModeSwitch'
-import { getColorMode, resolveTheme, setColorMode } from './mode'
+import { getColorMode, resolveTheme, setColorMode, THEME_COLORS } from './mode'
 
 let prefersDark = false
 beforeEach(() => {
@@ -32,6 +32,16 @@ describe('colour mode', () => {
     expect(localStorage.getItem('kanban:color-mode')).toBeNull()
     expect(getColorMode()).toBe('system')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+  it('keeps the phone status bar colour in step with the theme', () => {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.appendChild(meta)
+    setColorMode('dark')
+    expect(meta.content).toBe(THEME_COLORS.dark)
+    setColorMode('light')
+    expect(meta.content).toBe(THEME_COLORS.light)
+    meta.remove()
   })
   it('ignores unknown stored values', () => {
     localStorage.setItem('kanban:color-mode', 'sepia')

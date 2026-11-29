@@ -44,6 +44,10 @@ export const settingsI18n = {
     'cfg.email.passwordHint': 'Wird verschlüsselt gespeichert und nie wieder angezeigt.',
     'cfg.email.from': 'Absender',
     'cfg.email.fromHint': 'z. B. Kanban <kanban@example.com>. Leer = Benutzername.',
+    'cfg.email.digest': 'Benachrichtigungen bündeln',
+    'cfg.email.digestHint': 'Sammelt E-Mails pro Person und schickt eine Zusammenfassung statt einer E-Mail pro Änderung. Die Glocke in der App bleibt sofort aktuell.',
+    'cfg.email.digestOff': 'Aus – jede Änderung sofort',
+    'cfg.email.digestN': 'Alle {n} Minuten',
     'cfg.email.test': 'Test-E-Mail',
     'cfg.email.testHint': 'Prüft die gespeicherten Einstellungen mit einer kurzen Nachricht.',
 
@@ -146,6 +150,10 @@ export const settingsI18n = {
     'cfg.email.passwordHint': 'Stored encrypted and never shown again.',
     'cfg.email.from': 'Sender',
     'cfg.email.fromHint': 'e.g. Kanban <kanban@example.com>. Empty = username.',
+    'cfg.email.digest': 'Bundle notifications',
+    'cfg.email.digestHint': 'Collects emails per person and sends one summary instead of an email for every change. The in-app bell stays instant.',
+    'cfg.email.digestOff': 'Off – every change at once',
+    'cfg.email.digestN': 'Every {n} minutes',
     'cfg.email.test': 'Test email',
     'cfg.email.testHint': 'Checks the saved settings with a short message.',
 

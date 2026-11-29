@@ -5,6 +5,7 @@ package settings
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -247,4 +248,35 @@ func (svc *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	}
 	http.ServeContent(w, r, "", st.ModTime(), f)
 	return nil
+}
+
+// ServeManifest serves the web app manifest, so phones can add the app to the home screen
+// and open it full screen. Name and colours follow the admin settings; the icons are static
+// files of the frontend build (public/icons).
+func (svc *Service) ServeManifest(w http.ResponseWriter, r *http.Request) error {
+	name := svc.AppName()
+	short := name
+	if rs := []rune(short); len(rs) > 12 {
+		short = string(rs[:12])
+	}
+	icon := func(src, size, purpose string) map[string]string {
+		return map[string]string{"src": src, "sizes": size, "type": "image/png", "purpose": purpose}
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-cache")
+	return json.NewEncoder(w).Encode(map[string]any{
+		"id":               "/",
+		"name":             name,
+		"short_name":       short,
+		"start_url":        "/",
+		"scope":            "/",
+		"display":          "standalone",
+		"background_color": "#f7f7f9",
+		"theme_color":      "#f2f3f6",
+		"icons": []map[string]string{
+			icon("/icons/icon-192.png", "192x192", "any"),
+			icon("/icons/icon-512.png", "512x512", "any"),
+			icon("/icons/icon-maskable-512.png", "512x512", "maskable"),
+		},
+	})
 }

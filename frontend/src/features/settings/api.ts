@@ -20,6 +20,7 @@ export interface EmailSettings {
   user: string
   from: string
   password_set: boolean
+  digest_minutes: number
 }
 
 export interface SsoSettings {

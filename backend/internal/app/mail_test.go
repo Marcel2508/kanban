@@ -26,10 +26,14 @@ func (o *recordingOutbox) Enqueue(m mail.Message) {
 	o.mu.Unlock()
 }
 
-// recordMail routes the app's notification mail into a recorder.
+// recordMail routes the app's notification mail into a recorder and turns bundling off,
+// so every notification is mailed at once (digests: TestMailDigestEndToEnd).
 func recordMail(f *fixture) *recordingOutbox {
 	o := &recordingOutbox{}
 	f.app.notify.Outbox = o
+	if err := settings.Set(f.app.db, "email.digest_minutes", "0"); err != nil {
+		f.t.Fatal(err)
+	}
 	return o
 }
 
@@ -278,4 +282,60 @@ func closedPort(t *testing.T) int {
 	p := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 	return p
+}
+
+// With the default bundling window, notifications are queued and sent as one digest
+// once the window has passed; the window is an admin setting on the Email tab.
+func TestMailDigestEndToEnd(t *testing.T) {
+	f := newFixture(t, func(c *settings.Config) {
+		c.SMTPHost = "smtp.invalid"
+		c.SMTPFrom = "kanban@example.com"
+	})
+	var cfg struct {
+		DigestMinutes int `json:"digest_minutes"`
+	}
+	f.admin.must("GET", "/api/admin/settings/email", nil, 200, &cfg)
+	if cfg.DigestMinutes != settings.DefaultMailDigestMinutes {
+		t.Fatalf("default digest = %d", cfg.DigestMinutes)
+	}
+	out := &recordingOutbox{}
+	f.app.notify.Outbox = out
+	is := f.createIssue(f.member, map[string]any{"title": "x"})
+	f.owner.must("POST", "/api/issues/"+is.Key+"/watch", map[string]any{}, 200, nil)
+	f.member.must("POST", "/api/issues/"+is.Key+"/comments", map[string]any{"body": "one"}, 201, nil)
+	f.member.must("POST", "/api/issues/"+is.Key+"/comments", map[string]any{"body": "two"}, 201, nil)
+	waitQueued := func(n int) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		var got int
+		for time.Now().Before(deadline) {
+			f.app.db.QueryRow(`SELECT COUNT(*) FROM mail_queue`).Scan(&got)
+			if got == n {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("queued %d, want %d", got, n)
+	}
+	waitQueued(2)
+	if err := f.app.notify.FlushDigests(); err != nil {
+		t.Fatal(err)
+	}
+	if msgs := drain(out); len(msgs) != 0 {
+		t.Fatalf("sent inside the window: %+v", msgs)
+	}
+	// an admin turns bundling off: what is queued goes out with the next flush
+	f.admin.must("PUT", "/api/admin/settings/email", map[string]any{"host": "smtp.invalid", "from": "kanban@example.com", "digest_minutes": 0}, 200, &cfg)
+	if cfg.DigestMinutes != 0 {
+		t.Fatalf("digest after save = %d", cfg.DigestMinutes)
+	}
+	if err := f.app.notify.FlushDigests(); err != nil {
+		t.Fatal(err)
+	}
+	msgs := drain(out)
+	if len(msgs) != 1 || msgs[0].To != "ollie@example.com" || !strings.Contains(msgs[0].Subject, "2 updates") ||
+		!strings.Contains(msgs[0].Body, "> one") || !strings.Contains(msgs[0].Body, "> two") {
+		t.Fatalf("digest = %+v", msgs)
+	}
+	f.admin.must("PUT", "/api/admin/settings/email", map[string]any{"host": "smtp.invalid", "from": "kanban@example.com", "digest_minutes": -1}, 400, nil)
 }

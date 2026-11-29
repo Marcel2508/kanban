@@ -269,6 +269,19 @@ ALTER TABLE users ADD COLUMN deleted_at TEXT;
 	`
 ALTER TABLE users ADD COLUMN done_days INTEGER NOT NULL DEFAULT 14;
 `,
+	// 13: notification e-mails waiting to be sent as one digest per user
+	`
+CREATE TABLE mail_queue (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	issue_id   INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	actor_name TEXT NOT NULL DEFAULT '',
+	kind       TEXT NOT NULL,
+	detail     TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX mail_queue_user ON mail_queue(user_id, created_at);
+`,
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

@@ -86,12 +86,20 @@ export function GeneralSettingsView() {
 
 // ---------- Email ----------
 
+const DIGEST_CHOICES = [0, 5, 15, 30, 60]
+
+/** Bundling windows offered, keeping a value set elsewhere (API) selectable. */
+function digestChoices(current: number): number[] {
+  return DIGEST_CHOICES.includes(current) ? DIGEST_CHOICES : [...DIGEST_CHOICES, current].sort((a, b) => a - b)
+}
+
 export function EmailSettingsView() {
   const t = useT()
   const me = useMeData()
   const { data, saving, save } = useSection<EmailSettings>('email')
   const form = useSettingsForm({
     host: data?.host ?? '', port: String(data?.port ?? 587), security: data?.security ?? 'starttls', user: data?.user ?? '', from: data?.from ?? '',
+    digest: String(data?.digest_minutes ?? 5),
   })
   const [password, setPassword] = useState('')
   const [removePw, setRemovePw] = useState(false)
@@ -103,7 +111,8 @@ export function EmailSettingsView() {
   const dirty = form.dirty || password !== '' || removePw
 
   const doSave = async () => {
-    const ok = await save({ ...d, port: Number(d.port) || 0, password, password_remove: removePw && !password })
+    const { digest, ...smtp } = d
+    const ok = await save({ ...smtp, port: Number(d.port) || 0, digest_minutes: Number(digest), password, password_remove: removePw && !password })
     if (ok) { setPassword(''); setRemovePw(false) }
   }
   const sendTest = async () => {
@@ -145,6 +154,17 @@ export function EmailSettingsView() {
         </SettingsRow>
         <SettingsRow label={t('cfg.email.from')} hint={t('cfg.email.fromHint')} htmlFor="cfg-smtp-from">
           <input id="cfg-smtp-from" className="input" value={d.from} onChange={(e) => form.set('from', e.target.value)} placeholder="Kanban <kanban@example.com>" />
+        </SettingsRow>
+        <SettingsRow label={t('cfg.email.digest')} hint={t('cfg.email.digestHint')}>
+          <Select
+            ariaLabel={t('cfg.email.digest')}
+            value={d.digest}
+            onChange={(v) => form.set('digest', v)}
+            options={digestChoices(Number(d.digest)).map((m) => ({
+              value: String(m),
+              label: m === 0 ? t('cfg.email.digestOff') : t('cfg.email.digestN', { n: m }),
+            }))}
+          />
         </SettingsRow>
         <SettingsRow label={t('cfg.email.test')} hint={dirty ? t('cfg.saveFirst') : t('cfg.email.testHint')}>
           <form className="inline-form inline-form-flush" onSubmit={(e) => { e.preventDefault(); sendTest() }}>

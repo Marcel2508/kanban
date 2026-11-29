@@ -18,6 +18,20 @@ Watchers are the reporter, the assignee, commenters and mentioned people. The ey
 
 In-app notifications are always on. The “Email notifications” switch in the profile only affects emails.
 
+## Email
+
+People who keep “Email notifications” switched on in their profile also get the events by email (once SMTP is set up,
+see [configuration.md](configuration.md)). So that busy issues don't fill the inbox, emails are **bundled**:
+
+- The first event starts a window per person (default **5 minutes**, *Administration → Email → Bundle notifications*:
+  off, 5, 15, 30 or 60 minutes). When it ends, one email summarises everything that happened, grouped by issue, with
+  comment texts quoted and a link to each issue.
+- A single event looks like a normal notification email.
+- The bell in the app is not delayed; only emails are bundled.
+- Pending emails are stored in the database, so a restart or update loses nothing. When they are sent, the profile
+  switch and project access are checked again: who switched emails off or left the project in the meantime gets nothing.
+- “Off” sends every email immediately, as before.
+
 ## Usage
 
 - Clicking the bell opens the list, grouped into **Today** and **Earlier**.
