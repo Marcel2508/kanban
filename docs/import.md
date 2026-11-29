@@ -46,6 +46,7 @@ kanban version
 | `--key KEY` | Key for the new project (default: the source key, e.g. `ABC`). |
 | `--create-users` | Create missing users (see below). |
 | `--status-map 'A=Lane,B=Lane'` | Map source statuses to specific lanes, e.g. `'In Review=Review,Blocked=In Progress'`. |
+| `--user-map 'a=b,…'` | Map people explicitly: source username, email or display name = Kanban username or email, e.g. `'jdoe=john,Anna Schmidt=anna@company.com'`. Wins over the automatic matching. |
 | `--no-attachments` | Don't import attachments. |
 | `--as USER` | Who imports (shown in the history). Default: the first active admin. New projects require an admin; `--into` requires an admin or an owner of the project. |
 | `--yes` | No confirmation prompt (for scripts). Without a terminal there is never a prompt. |
@@ -72,7 +73,7 @@ Every imported issue gets an “imported from …” entry with its original key
 
 ## User mapping
 
-1. People from the source are matched to Kanban users by **email address** (case-insensitive), otherwise by username.
+1. People from the source are matched to Kanban users by `--user-map`, then by **email address** (case-insensitive), otherwise by username.
 2. With `--create-users`, missing people are **created**, as long as the source provides an email address.
    They have no password: they sign in via SSO (accounts are linked by email), or an admin sets a password.
 3. Unmapped people:
@@ -81,6 +82,7 @@ Every imported issue gets an “imported from …” entry with its original key
    - Comments start with **“Name (imported):”** so the author stays visible.
 
 All mapped people become members of the project (role “member”). Existing roles are never changed.
+`@mentions` in texts are rewritten to the Kanban username of the mapped person.
 
 Tip: run `--dry-run` first. The report shows “matched”, “created” or “unmapped” for every person,
 so you can create accounts or align email addresses beforehand.

@@ -110,7 +110,7 @@ func cliContext() (context.Context, context.CancelFunc) {
 // ---------- import ----------
 
 // importCLIFlags are registered for every import source. Adapters must not reuse these names:
-// data-dir, into, key, create-users, as, dry-run, no-attachments, status-map, yes, json.
+// data-dir, into, key, create-users, as, dry-run, no-attachments, status-map, user-map, yes, json.
 type importCLIFlags struct {
 	dataDir       string
 	into          string
@@ -120,6 +120,7 @@ type importCLIFlags struct {
 	dryRun        bool
 	noAttachments bool
 	statusMap     string
+	userMap       string
 	yes           bool
 	jsonOut       bool
 }
@@ -134,6 +135,7 @@ func registerCommonImportFlags(fs *flag.FlagSet) *importCLIFlags {
 	fs.BoolVar(&c.dryRun, "dry-run", false, "validate and print the report, write nothing")
 	fs.BoolVar(&c.noAttachments, "no-attachments", false, "skip attachments")
 	fs.StringVar(&c.statusMap, "status-map", "", "status mapping, e.g. 'In Review=Review,Blocked=In Progress'")
+	fs.StringVar(&c.userMap, "user-map", "", "people mapping, e.g. 'jdoe=john,Anna Schmidt=anna@company.com' (source username, e-mail or name = Kanban username or e-mail)")
 	fs.BoolVar(&c.yes, "yes", false, "import without asking for confirmation")
 	fs.BoolVar(&c.jsonOut, "json", false, "print the report as JSON")
 	return c
@@ -141,6 +143,11 @@ func registerCommonImportFlags(fs *flag.FlagSet) *importCLIFlags {
 
 // parseStatusMap parses 'Source=Lane,Other=Lane 2' into lower(source) → lane.
 func parseStatusMap(s string) (map[string]string, error) {
+	return parseMap(s, "--status-map", "Source=Lane")
+}
+
+// parseMap parses 'a=b,c=d' into lower(a) → b.
+func parseMap(s, flagName, form string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, part := range strings.Split(s, ",") {
 		part = strings.TrimSpace(part)
@@ -150,7 +157,7 @@ func parseStatusMap(s string) (map[string]string, error) {
 		k, v, ok := strings.Cut(part, "=")
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 		if !ok || k == "" || v == "" {
-			return nil, fmt.Errorf("invalid --status-map entry %q (expected Source=Lane)", part)
+			return nil, fmt.Errorf("invalid %s entry %q (expected %s)", flagName, part, form)
 		}
 		out[strings.ToLower(k)] = v
 	}
@@ -171,6 +178,7 @@ Common options:
   --dry-run           validate only, write nothing
   --no-attachments    skip attachments
   --status-map MAP    'Source=Lane,…' status mapping
+  --user-map MAP      'jdoe=john,…' people mapping (source username/e-mail/name = Kanban username/e-mail)
   --yes               don't ask for confirmation
   --json              print the report as JSON
   --data-dir DIR      data directory (default: $DATA_DIR or ./data)
@@ -214,6 +222,11 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Error:", err)
 		return 2
 	}
+	userMap, err := parseMap(common.userMap, "--user-map", "SourceUser=KanbanUser")
+	if err != nil {
+		fmt.Fprintln(stderr, "Error:", err)
+		return 2
+	}
 	src, err := build()
 	if err != nil {
 		fmt.Fprintln(stderr, "Error:", err)
@@ -238,7 +251,7 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	opts := writer.Options{
 		Into: common.into, Key: common.key, CreateUsers: common.createUsers, As: common.as,
-		DryRun: common.dryRun, NoAttachments: common.noAttachments, StatusMap: statusMap,
+		DryRun: common.dryRun, NoAttachments: common.noAttachments, StatusMap: statusMap, UserMap: userMap,
 	}
 	if !opts.DryRun && !common.yes && isTerminal(stdin) {
 		target := opts.Into

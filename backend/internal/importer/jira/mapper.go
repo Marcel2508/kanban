@@ -68,20 +68,22 @@ func (m *mapper) user(u *apiUser) string {
 		if u.Active != nil {
 			active = *u.Active
 		}
-		m.users[id] = &importer.User{ExternalID: id, Name: u.DisplayName, Email: strings.TrimSpace(u.EmailAddress), Username: u.Name, Active: active}
+		m.users[id] = &importer.User{ExternalID: id, Name: u.DisplayName, Email: unmaskEmail(u.EmailAddress), Username: u.Name, Active: active}
 	} else if m.users[id].Email == "" && u.EmailAddress != "" {
-		m.users[id].Email = strings.TrimSpace(u.EmailAddress)
+		m.users[id].Email = unmaskEmail(u.EmailAddress)
 	}
 	return id
 }
 
-func (m *mapper) text(raw json.RawMessage) string {
+// text converts a description or comment; att maps attachment file names of the issue to their
+// ids, so that wiki images and attachment links point to the imported files.
+func (m *mapper) text(raw json.RawMessage, att map[string]string) string {
 	if m.s.api == "3" {
 		return adfToMarkdown(raw)
 	}
 	var str string
 	if json.Unmarshal(raw, &str) == nil {
-		return wikiToMarkdown(str)
+		return wikiConv{att: att}.markdown(str)
 	}
 	return adfToMarkdown(raw) // some v2 fields may still carry ADF on Cloud
 }
@@ -105,13 +107,30 @@ func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {
 		m.statuses[f.Status.ID] = st
 	}
 
-	prio := ""
+	prio, prioID := "", ""
 	if f.Priority != nil {
-		prio = f.Priority.Name
+		prio, prioID = f.Priority.Name, f.Priority.ID
 	}
-	mapped, known := mapPriority(prio)
+	mapped, known := mapPriority(prioID, prio)
 	if !known && !m.unknownPriorities[prio] {
 		m.unknownPriorities[prio] = true
+	}
+
+	// attachments by file name (the newest wins, as in Jira's own rendering)
+	att := map[string]string{}
+	for _, a := range f.Attachment {
+		att[a.Filename] = a.ID
+	}
+	// components become labels too; sub-task issue types are structure, not a type of their own
+	labels := append([]string{}, f.Labels...)
+	for _, c := range f.Components {
+		if n := strings.TrimSpace(c.Name); n != "" {
+			labels = append(labels, n)
+		}
+	}
+	typ := f.IssueType.Name
+	if f.IssueType.Subtask {
+		typ = ""
 	}
 
 	out := importer.Issue{
@@ -119,13 +138,13 @@ func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {
 		Key:         is.Key,
 		Number:      keyNumber(is.Key),
 		Title:       strings.TrimSpace(f.Summary),
-		Description: m.text(f.Description),
+		Description: m.text(f.Description, att),
 		StatusID:    f.Status.ID,
 		Priority:    mapped,
-		Type:        f.IssueType.Name,
+		Type:        typ,
 		AssigneeID:  m.user(f.Assignee),
 		ReporterID:  m.user(f.Reporter),
-		Labels:      f.Labels,
+		Labels:      labels,
 		CreatedAt:   normalizeTime(f.Created),
 		UpdatedAt:   normalizeTime(f.Updated),
 	}
@@ -206,7 +225,7 @@ func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {
 		return err
 	}
 	for _, c := range comments {
-		ic := importer.Comment{ExternalID: c.ID, AuthorID: m.user(c.Author), Body: m.text(c.Body), CreatedAt: normalizeTime(c.Created), UpdatedAt: normalizeTime(c.Updated)}
+		ic := importer.Comment{ExternalID: c.ID, AuthorID: m.user(c.Author), Body: m.text(c.Body, att), CreatedAt: normalizeTime(c.Created), UpdatedAt: normalizeTime(c.Updated)}
 		if c.Author != nil {
 			ic.AuthorName = c.Author.DisplayName
 		}
@@ -215,7 +234,7 @@ func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {
 	for _, a := range f.Attachment {
 		out.Attachments = append(out.Attachments, importer.Attachment{
 			ExternalID: a.ID, Filename: a.Filename, Mime: a.MimeType, Size: a.Size,
-			AuthorID: m.user(a.Author), CreatedAt: normalizeTime(a.Created), Fetch: m.s.attachmentFetcher(a.Content),
+			AuthorID: m.user(a.Author), CreatedAt: normalizeTime(a.Created), Fetch: m.s.attachmentFetcher(a.ID, a.Filename, a.Content),
 		})
 	}
 	m.issues = append(m.issues, out)
@@ -347,7 +366,7 @@ func (m *mapper) finish(b *importer.Bundle) {
 
 	// warnings
 	if noEmail > 0 {
-		m.s.warnf("%d of %d Jira users have no visible e-mail address (Jira Cloud privacy settings) — they can only be matched by name/username", noEmail, len(m.users))
+		m.s.warnf("%d of %d Jira users have no visible e-mail address (Jira privacy / e-mail visibility settings) — they are matched by username only; use --user-map for the others", noEmail, len(m.users))
 	}
 	if len(m.unknownPriorities) > 0 {
 		names := make([]string, 0, len(m.unknownPriorities))

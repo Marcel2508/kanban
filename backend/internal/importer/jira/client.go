@@ -35,9 +35,9 @@ func (e *httpError) Error() string {
 	hint := ""
 	switch e.Status {
 	case 401:
-		hint = " — authentication failed: check --url, --email and the token (Cloud: API token + e-mail, Server/DC: personal access token without --email)"
+		hint = " — authentication failed: check --url and the credentials (Cloud: API token + --email; Server/DC: personal access token, or --user with the password on versions without tokens)"
 	case 403:
-		hint = " — permission denied: the account needs 'Browse projects' on this project"
+		hint = " — permission denied: the account needs 'Browse projects' on this project. With --user after failed sign-ins, Jira may demand a CAPTCHA: sign in once in the browser, then retry"
 	case 404:
 		hint = " — not found: check --url and the project key"
 	}
@@ -93,11 +93,18 @@ func errorMessages(body []byte) string {
 
 // attachmentFetcher downloads an attachment. Attachment URLs must point to the Jira host itself,
 // where credentials are sent; redirects are only followed to Atlassian media hosts, without them.
-func (s *Source) attachmentFetcher(content string) func(ctx context.Context) (io.ReadCloser, error) {
+//
+// Jira Server builds attachment URLs from its configured base URL, which often differs from the
+// URL used for the import (internal host name, http vs https, proxy): then the file is loaded
+// from the import URL instead (/secure/attachment/<id>/<name>).
+func (s *Source) attachmentFetcher(id, filename, content string) func(ctx context.Context) (io.ReadCloser, error) {
 	return func(ctx context.Context) (io.ReadCloser, error) {
 		u, err := s.http.Resolve(content)
 		if err != nil {
 			return nil, fmt.Errorf("jira: invalid attachment URL: %w", err)
+		}
+		if !s.http.SameHost(u) && !s.cloud && id != "" {
+			u = s.http.URL("/secure/attachment/"+url.PathEscape(id)+"/"+url.PathEscape(filename), nil)
 		}
 		if !s.http.SameHost(u) {
 			return nil, fmt.Errorf("jira: attachment URL on foreign host %s refused", u.Host)

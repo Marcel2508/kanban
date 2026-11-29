@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Site is the runtime configuration the writer needs (implemented by *settings.Service).
@@ -63,6 +64,7 @@ type Options struct {
 	DryRun        bool              // roll everything back
 	NoAttachments bool              // skip attachment downloads
 	StatusMap     map[string]string // lower(source status name) → lane name
+	UserMap       map[string]string // lower(source username, e-mail or name) → local username or e-mail
 }
 
 // Count is the per-kind result of an import.
@@ -155,7 +157,8 @@ type importWriter struct {
 
 	users     map[string]int64 // ImportUser.ExternalID → local user id (absent/0 = unmapped)
 	userNames map[string]string
-	lanes     map[string]int64 // ImportStatus.ExternalID → lane id
+	mentions  map[string]string // lower(source username) → local username, where they differ
+	lanes     map[string]int64  // ImportStatus.ExternalID → lane id
 	firstLane int64
 	sprints   map[string]int64
 	versions  map[string]int64
@@ -194,7 +197,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 	w := &importWriter{
 		svc: svc, ctx: ctx, b: b, opt: opt, rep: rep, logf: logf,
 		source: b.Source, sourceURL: strings.TrimRight(b.SourceURL, "/"),
-		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{},
+		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{}, mentions: map[string]string{},
 		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{}, types: map[string]int64{},
 		byExt: map[string]*importer.Issue{}, issues: map[string]int64{}, numbers: map[string]int64{},
 		existing: map[string]bool{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
@@ -726,7 +729,16 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 		w.userNames[iu.ExternalID] = name
 		row := UserRow{Name: name, Email: email}
 		var id int64
-		if mid, ok := w.mapped("user", iu.ExternalID); ok && usernames[mid] != "" {
+		if target, ok := w.userMapFor(iu); ok {
+			mid := byUsername[strings.ToLower(target)]
+			if mid == 0 {
+				mid = byEmail[strings.ToLower(target)]
+			}
+			if mid == 0 {
+				return fmt.Errorf("--user-map: no Kanban user %q (for %s)", target, name)
+			}
+			id, row.Result = mid, "matched"
+		} else if mid, ok := w.mapped("user", iu.ExternalID); ok && usernames[mid] != "" {
 			id, row.Result = mid, "matched"
 		} else if mid := byEmail[strings.ToLower(email)]; email != "" && mid != 0 {
 			id, row.Result = mid, "matched"
@@ -753,6 +765,12 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 		if id != 0 {
 			w.users[iu.ExternalID] = id
 			row.Local = usernames[id]
+			// mentions name the source username (Jira Server sometimes the user key, e.g. JIRAUSER10100)
+			for _, src := range []string{iu.Username, iu.ExternalID} {
+				if src = strings.TrimSpace(src); src != "" && unicode.IsLetter(rune(src[0])) && !strings.EqualFold(src, usernames[id]) {
+					w.mentions[strings.ToLower(src)] = usernames[id]
+				}
+			}
 			if err := w.setMap(tx, "user", iu.ExternalID, id); err != nil {
 				return err
 			}
@@ -760,6 +778,37 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 		w.rep.Users = append(w.rep.Users, row)
 	}
 	return nil
+}
+
+// userMapFor looks a source user up in --user-map (by username, e-mail, name or external id).
+func (w *importWriter) userMapFor(iu importer.User) (string, bool) {
+	for _, k := range []string{iu.Username, iu.Email, iu.Name, iu.ExternalID} {
+		if k = strings.ToLower(strings.TrimSpace(k)); k != "" {
+			if v, ok := w.opt.UserMap[k]; ok {
+				return strings.TrimSpace(v), true
+			}
+		}
+	}
+	return "", false
+}
+
+// mentionRe matches @username mentions (not e-mail addresses).
+var mentionRe = regexp.MustCompile(`(^|[^\w@.])@([A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]|[A-Za-z0-9])`)
+
+// rewriteText adapts imported text: renumbered issue keys and @mentions of people whose
+// Kanban username differs from the source.
+func (w *importWriter) rewriteText(s string) string {
+	s = w.rewriteKeys(s)
+	if len(w.mentions) == 0 || !strings.Contains(s, "@") {
+		return s
+	}
+	return mentionRe.ReplaceAllStringFunc(s, func(m string) string {
+		p := mentionRe.FindStringSubmatch(m)
+		if local, ok := w.mentions[strings.ToLower(p[2])]; ok {
+			return p[1] + "@" + local
+		}
+		return m
+	})
 }
 
 func (w *importWriter) uniqueUsername(base string, taken map[string]int64) string {
@@ -1076,7 +1125,7 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	if title == "" {
 		title = "(ohne Titel)"
 	}
-	desc := strings.TrimSpace(w.rewriteKeys(is.Description))
+	desc := strings.TrimSpace(w.rewriteText(is.Description))
 	if textx.RuneLen(desc) > textx.MaxDescription {
 		desc = textx.CutRunes(desc, textx.MaxDescription)
 		w.rep.warn("%s: description truncated (too long)", firstNonEmpty(is.Key, is.ExternalID))
@@ -1278,7 +1327,7 @@ func (w *importWriter) writeComments() error {
 							continue
 						}
 					}
-					body := strings.TrimSpace(w.rewriteKeys(c.Body))
+					body := strings.TrimSpace(w.rewriteText(c.Body))
 					if body == "" {
 						continue
 					}

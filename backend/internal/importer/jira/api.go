@@ -79,6 +79,7 @@ type apiFields struct {
 	Description json.RawMessage `json:"description"`
 	Status      apiStatus       `json:"status"`
 	Priority    *struct {
+		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"priority"`
 	IssueType struct {
@@ -91,9 +92,12 @@ type apiFields struct {
 		ID  string `json:"id"`
 		Key string `json:"key"`
 	} `json:"parent"`
-	Created     string   `json:"created"`
-	Updated     string   `json:"updated"`
-	Labels      []string `json:"labels"`
+	Created    string   `json:"created"`
+	Updated    string   `json:"updated"`
+	Labels     []string `json:"labels"`
+	Components []struct {
+		Name string `json:"name"`
+	} `json:"components"`
 	FixVersions []struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`

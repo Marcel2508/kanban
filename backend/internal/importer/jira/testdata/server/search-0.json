@@ -7,10 +7,43 @@
    "id": "30001",
    "key": "OPS-1",
    "fields": {
-    "labels": [],
+    "labels": [
+     "wartung"
+    ],
     "fixVersions": [],
     "issuelinks": [],
-    "attachment": [],
+    "attachment": [
+     {
+      "id": "40001",
+      "filename": "upgrade.log",
+      "author": {
+       "key": "JIRAUSER10100",
+       "name": "dave",
+       "displayName": "Dave Kunz",
+       "emailAddress": "dave@example.com",
+       "active": true
+      },
+      "created": "2026-11-20T08:00:00.000+0100",
+      "size": 3,
+      "mimeType": "text/plain",
+      "content": "http://jira.internal:8080/secure/attachment/40001/upgrade.log"
+     },
+     {
+      "id": "40002",
+      "filename": "screen.png",
+      "author": {
+       "key": "JIRAUSER10100",
+       "name": "dave",
+       "displayName": "Dave Kunz",
+       "emailAddress": "dave@example.com",
+       "active": true
+      },
+      "created": "2026-11-20T08:00:00.000+0100",
+      "size": 3,
+      "mimeType": "image/png",
+      "content": "{{BASE}}/secure/attachment/40002/screen.png"
+     }
+    ],
     "comment": {
      "comments": [
       {
@@ -32,7 +65,7 @@
      "startAt": 0
     },
     "summary": "PostgreSQL 17 Upgrade",
-    "description": "h2. Ablauf\n\n*Wichtig:* Backup vor dem _Update_ prüfen, siehe [Runbook|https://wiki.example.com/runbook] und {{pg_dump}}.\n\n* Server stoppen\n** Dienste prüfen\n# Paket installieren\n\n{code:language=bash}\napt upgrade -y\n{code}\n\n||Host||Rolle||\n|db1|primary|\n|db2|[Replica|https://db2.example.com]|\n\nbq. Nicht am Freitag!\n\nFragen an [~dave], Log: [^upgrade.log]",
+    "description": "h2. Ablauf\n\n*Wichtig:* Backup vor dem _Update_ prüfen, siehe [Runbook|https://wiki.example.com/runbook] und {{pg_dump}}.\n\n* Server stoppen\n** Dienste prüfen\n# Paket installieren\n\n{code:language=bash}\napt upgrade -y\n{code}\n\n||Host||Rolle||\n|db1|primary|\n|db2|[Replica|https://db2.example.com]|\n\nbq. Nicht am Freitag!\n\nFragen an [~dave], Log: [^upgrade.log]\n\n!screen.png|thumbnail! und !https://img.example.com/x.png!",
     "status": {
      "self": "x",
      "id": "3",
@@ -70,7 +103,12 @@
     "customfield_10104": [
      "com.atlassian.greenhopper.service.sprint.Sprint@6f1b2c[id=7,rapidViewId=3,state=ACTIVE,name=OPS Sprint 7, Wartung,goal=Patchen,startDate=2026-11-16T09:00:00.000+01:00,endDate=2026-11-30T17:00:00.000+01:00,completeDate=<null>,activatedDate=2026-11-16T09:05:00.000+01:00,sequence=7,goal=Patchen,autoStartStop=false,synced=false]"
     ],
-    "customfield_10200": "0|hzzzzz:"
+    "customfield_10200": "0|hzzzzz:",
+    "components": [
+     {
+      "name": "Datenbank"
+     }
+    ]
    }
   },
   {
@@ -100,13 +138,20 @@
      }
     },
     "priority": {
-     "name": "Major"
+     "id": "2",
+     "name": "Sehr wichtig"
     },
     "issuetype": {
      "name": "Task",
      "subtask": false
     },
-    "assignee": null,
+    "assignee": {
+     "key": "eva",
+     "name": "eva",
+     "displayName": "Eva Extern",
+     "emailAddress": "eva at example dot com",
+     "active": true
+    },
     "reporter": {
      "key": "JIRAUSER10100",
      "name": "dave",

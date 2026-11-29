@@ -30,7 +30,13 @@ var (
 	wikiCiteRe       = regexp.MustCompile(`\?\?(\S(?:.*?\S)?)\?\?`)
 )
 
-func wikiToMarkdown(s string) string {
+// wikiConv converts Jira wiki markup to Markdown. att maps attachment file names to attachment
+// ids (images and [^file] links then point to the imported attachment); it may be nil.
+type wikiConv struct{ att map[string]string }
+
+func wikiToMarkdown(s string) string { return wikiConv{}.markdown(s) }
+
+func (c wikiConv) markdown(s string) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(s, "\n")
 	var out []string
@@ -99,7 +105,7 @@ func wikiToMarkdown(s string) string {
 			if idx := strings.Index(rest, tag); idx >= 0 { // {quote}text{quote}
 				q := quote
 				quote = true
-				emit(wikiInline(rest[:idx]))
+				emit(c.inline(rest[:idx]))
 				quote = q
 				continue
 			}
@@ -109,7 +115,7 @@ func wikiToMarkdown(s string) string {
 			}
 			quote = !quote
 			if strings.TrimSpace(rest) != "" {
-				emit(wikiInline(rest))
+				emit(c.inline(rest))
 			}
 			continue
 		}
@@ -124,7 +130,7 @@ func wikiToMarkdown(s string) string {
 			header := strings.HasPrefix(trimmed, "||")
 			cells := wikiCells(trimmed)
 			for k := range cells {
-				cells[k] = strings.ReplaceAll(wikiInline(cells[k]), "|", `\|`)
+				cells[k] = strings.ReplaceAll(c.inline(cells[k]), "|", `\|`)
 			}
 			emit("| " + strings.Join(cells, " | ") + " |")
 			if !inTable {
@@ -143,14 +149,14 @@ func wikiToMarkdown(s string) string {
 		case wikiHeadingRe.MatchString(line):
 			m := wikiHeadingRe.FindStringSubmatch(line)
 			n, _ := strconv.Atoi(m[1])
-			emit(strings.Repeat("#", n) + " " + wikiInline(m[2]))
+			emit(strings.Repeat("#", n) + " " + c.inline(m[2]))
 		case wikiBqRe.MatchString(line):
-			emit("> " + wikiInline(wikiBqRe.FindStringSubmatch(line)[1]))
+			emit("> " + c.inline(wikiBqRe.FindStringSubmatch(line)[1]))
 		case wikiListRe.MatchString(line):
 			m := wikiListRe.FindStringSubmatch(line)
-			emit(wikiListPrefix(m[1]) + wikiInline(m[2]))
+			emit(wikiListPrefix(m[1]) + c.inline(m[2]))
 		default:
-			emit(wikiInline(line))
+			emit(c.inline(line))
 		}
 	}
 	if inCode {
@@ -226,7 +232,7 @@ func wikiCells(row string) []string {
 	return out
 }
 
-func wikiInline(s string) string {
+func (c wikiConv) inline(s string) string {
 	var holds []string
 	hold := func(v string) string {
 		holds = append(holds, v)
@@ -243,7 +249,11 @@ func wikiInline(s string) string {
 		return hold("@" + wikiUserRe.FindStringSubmatch(m)[1])
 	})
 	s = wikiAttachLinkRe.ReplaceAllStringFunc(s, func(m string) string {
-		return hold("📎 " + wikiAttachLinkRe.FindStringSubmatch(m)[1])
+		name := strings.TrimSpace(wikiAttachLinkRe.FindStringSubmatch(m)[1])
+		if id, ok := c.att[name]; ok {
+			return hold("[📎 " + mdLinkText(name) + "](attachment:" + id + ")")
+		}
+		return hold("📎 " + name)
 	})
 	s = wikiLinkRe.ReplaceAllStringFunc(s, func(m string) string {
 		p := wikiLinkRe.FindStringSubmatch(m)
@@ -264,7 +274,14 @@ func wikiInline(s string) string {
 		return hold("[" + u + "](" + u + ")")
 	})
 	s = wikiImageRe.ReplaceAllStringFunc(s, func(m string) string {
-		return hold("📎 " + strings.TrimSpace(wikiImageRe.FindStringSubmatch(m)[1]))
+		name := strings.TrimSpace(wikiImageRe.FindStringSubmatch(m)[1])
+		if id, ok := c.att[name]; ok {
+			return hold("![" + mdLinkText(name) + "](attachment:" + id + ")")
+		}
+		if safeURL(name) && (strings.HasPrefix(name, "http://") || strings.HasPrefix(name, "https://")) {
+			return hold("[🖼 " + mdLinkText(name) + "](" + name + ")")
+		}
+		return hold("📎 " + name)
 	})
 	s = wikiColorRe.ReplaceAllString(s, "")
 	// Each emphasis kind in its own loop (adjacent matches share boundary characters, so a few passes

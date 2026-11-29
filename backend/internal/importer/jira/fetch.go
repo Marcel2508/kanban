@@ -133,11 +133,17 @@ func (s *Source) discoverFields(ctx context.Context) error {
 			s.f.Rank = f.ID
 		case f.Schema.Custom == "com.pyxis.greenhopper.jira:gh-epic-link":
 			s.f.EpicLink = f.ID
-		case name == "story points" || name == "story point estimate":
+		case storyPointNames[name]:
 			s.f.StoryPoints = append(s.f.StoryPoints, f.ID)
 		}
 	}
 	return nil
+}
+
+// storyPointNames are the (lower-case) names of story point fields, also in German instances.
+var storyPointNames = map[string]bool{
+	"story points": true, "story point estimate": true, "story-points": true, "storypoints": true,
+	"story punkte": true, "story-punkte": true, "storypunkte": true, "story point-schätzung": true,
 }
 
 type statusInfo struct {
@@ -213,7 +219,7 @@ func (s *Source) jql() string {
 
 func (s *Source) fieldList() string {
 	f := []string{"summary", "description", "status", "priority", "issuetype", "assignee", "reporter", "parent",
-		"created", "updated", "labels", "fixVersions", "timeoriginalestimate", "issuelinks", "attachment", "comment"}
+		"created", "updated", "labels", "components", "fixVersions", "timeoriginalestimate", "issuelinks", "attachment", "comment"}
 	return strings.Join(append(f, s.f.list()...), ",")
 }
 

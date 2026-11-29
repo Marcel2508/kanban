@@ -406,3 +406,33 @@ func TestImportLabelAndTypeDefinitions(t *testing.T) {
 		t.Fatalf("default types = %+v", ts)
 	}
 }
+
+func TestImportUserMapAndMentions(t *testing.T) {
+	f := newFixture(t)
+	b := sampleImportBundle()
+	b.Users[1].Username, b.Users[1].Email = "eextern", "" // hidden e-mail, no matching username
+	b.Users[0].Username = "mmueller"                      // matched by e-mail to mia
+	b.Issues[0].Description = "Hallo @eextern und @mmueller, mail an x@eextern.de, @unknown bleibt."
+	b.Issues[0].Comments[0].Body = "@EEXTERN bitte prüfen"
+
+	if _, err := f.app.imports.Apply(context.Background(), sampleImportBundle(), writer.Options{UserMap: map[string]string{"eva extern": "nobody"}, DryRun: true}, nil); err == nil ||
+		!strings.Contains(err.Error(), "nobody") {
+		t.Fatalf("unknown --user-map target: %v", err)
+	}
+	rep := mustImport(t, f.app, b, writer.Options{UserMap: map[string]string{"eextern": "ollie@example.com"}})
+	for _, u := range rep.Users {
+		if u.Result != "matched" {
+			t.Fatalf("user rows %+v", rep.Users)
+		}
+	}
+	five := f.issueKey("ABC-5")
+	if five.ReporterID == nil || *five.ReporterID != f.uid["ollie"] {
+		t.Fatalf("reporter not mapped: %v", five.ReporterID)
+	}
+	if want := "Hallo @ollie und @mia, mail an x@eextern.de, @unknown bleibt."; five.Description != want {
+		t.Fatalf("mentions:\n got %q\nwant %q", five.Description, want)
+	}
+	if five.Comments[0].Body != "@ollie bitte prüfen" {
+		t.Fatalf("comment mention %q", five.Comments[0].Body)
+	}
+}

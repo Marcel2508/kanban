@@ -3,6 +3,7 @@
 package jiratest
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,6 +25,11 @@ type Fake struct {
 	Srv      *httptest.Server
 	Hits     map[string]int
 	Limit429 int32 // number of 429 answers before serving /project
+}
+
+// NewFakeAuth is NewFake for Basic auth (Server sign-in with username and password).
+func NewFakeAuth(t testing.TB, flavour, user, password string) *Fake {
+	return NewFake(t, flavour, "Basic "+base64.StdEncoding.EncodeToString([]byte(user+":"+password)))
 }
 
 // NewFake starts a fake Jira ("cloud" or "server" flavour) that expects the given Authorization header.
@@ -90,6 +96,8 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 			f.t.Errorf("comment page startAt=%s, want 2", q.Get("startAt"))
 		}
 		f.file(w, "comments-ABC-1.json")
+	case strings.HasPrefix(p, "/secure/attachment/"):
+		w.Write([]byte("LOG"))
 	case p == "/rest/api/3/attachment/content/20001":
 		w.Header().Set("Content-Type", "image/png")
 		w.Write([]byte("PNG-BYTES"))

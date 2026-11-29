@@ -10,20 +10,47 @@ import (
 
 // Small conversion helpers: priorities, link types, keys, timestamps and sprint values.
 
-func mapPriority(name string) (string, bool) {
+// mapPriority maps a Jira priority by name (English and German defaults, old and new scheme);
+// unknown names fall back to the default priority ids 1 (highest) … 5 (lowest).
+func mapPriority(id, name string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "highest", "blocker", "critical", "urgent", "showstopper":
+	case "highest", "blocker", "critical", "urgent", "showstopper", "höchste", "kritisch", "dringend", "sehr hoch":
 		return "highest", true
-	case "high", "major":
+	case "high", "major", "hoch", "schwer":
 		return "high", true
-	case "medium", "normal", "":
+	case "medium", "normal", "", "mittel":
 		return "medium", true
-	case "low", "minor":
+	case "low", "minor", "niedrig", "gering", "geringfügig":
 		return "low", true
-	case "lowest", "trivial":
+	case "lowest", "trivial", "niedrigste", "unwesentlich", "unerheblich", "sehr niedrig":
+		return "lowest", true
+	}
+	switch strings.TrimSpace(id) {
+	case "1":
+		return "highest", true
+	case "2":
+		return "high", true
+	case "3":
+		return "medium", true
+	case "4":
+		return "low", true
+	case "5":
 		return "lowest", true
 	}
 	return "medium", false
+}
+
+// unmaskEmail turns Jira Server's masked e-mail visibility ("anna at example dot com") back
+// into an address; anything that is not a plausible address yields "".
+func unmaskEmail(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.Contains(s, " at ") {
+		s = strings.ReplaceAll(strings.ReplaceAll(s, " dot ", "."), " at ", "@")
+	}
+	if strings.Count(s, "@") != 1 || strings.ContainsAny(s, " \t<>") || strings.HasPrefix(s, "@") || !strings.Contains(s[strings.Index(s, "@"):], ".") {
+		return ""
+	}
+	return s
 }
 
 func mapLinkType(name, outward string) string {

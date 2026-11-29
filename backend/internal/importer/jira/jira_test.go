@@ -252,7 +252,8 @@ func TestJiraServerImport(t *testing.T) {
 		"```bash\napt upgrade -y\n```",
 		"| Host | Rolle |\n| --- | --- |\n| db1 | primary |\n| db2 | [Replica](https://db2.example.com) |",
 		"> Nicht am Freitag!",
-		"Fragen an @dave, Log: 📎 upgrade.log",
+		"Fragen an @dave, Log: [📎 upgrade.log](attachment:40001)",
+		"![screen.png](attachment:40002) und [🖼 https://img.example.com/x.png](https://img.example.com/x.png)",
 	} {
 		if !strings.Contains(o1.Description, want) {
 			t.Errorf("OPS-1 description lacks %q:\n%s", want, o1.Description)
@@ -270,8 +271,46 @@ func TestJiraServerImport(t *testing.T) {
 	if issueByKey(b, "OPS-3").Description != "Nur nach Freigabe" {
 		t.Error("plain wiki text")
 	}
-	if len(b.Users) != 1 || b.Users[0].Username != "dave" || b.Users[0].Email != "dave@example.com" {
-		t.Errorf("users %+v", b.Users)
+	if len(b.Users) != 2 || b.Users[0].Username != "dave" || b.Users[0].Email != "dave@example.com" || b.Users[1].Email != "eva@example.com" {
+		t.Errorf("users (masked e-mail) %+v", b.Users)
+	}
+	if o1.Type != "Task" || strings.Join(o1.Labels, ",") != "wartung,Datenbank" {
+		t.Errorf("OPS-1 type/labels: %q %v", o1.Type, o1.Labels)
+	}
+	if o3 := issueByKey(b, "OPS-3"); o3.ParentID != "30001" || o3.Type != "" || o3.Priority != "low" {
+		t.Errorf("OPS-3 subtask: parent %q type %q prio %q", o3.ParentID, o3.Type, o3.Priority)
+	}
+	if p := issueByKey(b, "OPS-2").Priority; p != "high" {
+		t.Errorf("priority by id: %s", p)
+	}
+	// Attachment URLs built from another Jira base URL are loaded from the import URL.
+	for _, a := range o1.Attachments {
+		rc, err := a.Fetch(context.Background())
+		if err != nil {
+			t.Fatalf("attachment %s: %v", a.Filename, err)
+		}
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		if string(data) != "LOG" {
+			t.Errorf("attachment %s content %q", a.Filename, data)
+		}
+	}
+}
+
+func TestJiraServerPasswordLogin(t *testing.T) {
+	fj := jiratest.NewFakeAuth(t, "server", "jdoe", "geh:eim")
+	b, _ := fetchBundle(t, Config{BaseURL: fj.Srv.URL, User: "jdoe", Token: "geh:eim", Project: "OPS"})
+	if len(b.Issues) != 3 {
+		t.Fatalf("issues: %d", len(b.Issues))
+	}
+	if _, err := NewSource(Config{BaseURL: fj.Srv.URL, User: "jdoe", Project: "OPS"}); err == nil || !strings.Contains(err.Error(), "password") {
+		t.Errorf("missing password: %v", err)
+	}
+	if _, err := NewSource(Config{BaseURL: fj.Srv.URL, User: "jdoe", Email: "a@b.c", Token: "x", Project: "OPS"}); err == nil {
+		t.Error("--user and --email together must fail")
+	}
+	if _, err := NewSource(Config{BaseURL: fj.Srv.URL, Token: "x", Project: "OPS", CAFile: "/does/not/exist"}); err == nil {
+		t.Error("missing CA file must fail")
 	}
 }
 
@@ -324,14 +363,14 @@ func TestJiraAttachmentHostGuard(t *testing.T) {
 
 	src, _ := NewSource(Config{BaseURL: jira.URL, Token: "pat", Project: "ABC"})
 	// redirect from the Jira host to a foreign host is refused
-	if _, err := src.attachmentFetcher(jira.URL + "/secure/attachment/1/a.txt")(context.Background()); err == nil {
+	if _, err := src.attachmentFetcher("1", "a.txt", jira.URL+"/secure/attachment/1/a.txt")(context.Background()); err == nil {
 		t.Error("redirect to foreign host must fail")
 	}
 	if v, _ := foreignAuth.Load().(string); v != "" {
 		t.Errorf("credentials sent to foreign host: %q", v)
 	}
 	// attachment URL on another host is refused without a request
-	if _, err := src.attachmentFetcher(foreign.URL + "/a.txt")(context.Background()); err == nil {
+	if _, err := src.attachmentFetcher("", "a.txt", foreign.URL+"/a.txt")(context.Background()); err == nil {
 		t.Error("foreign attachment URL must be refused")
 	}
 	if trustedMediaHost("api.media.atlassian.com") != true || trustedMediaHost("evil-atlassian.com") {
@@ -479,13 +518,23 @@ func TestJiraWikiToMarkdown(t *testing.T) {
 
 func TestJiraHelpers(t *testing.T) {
 	for in, want := range map[string]string{"Highest": "highest", "Blocker": "highest", "critical": "highest", "High": "high", "Major": "high",
-		"Medium": "medium", "": "medium", "Low": "low", "Minor": "low", "Lowest": "lowest", "Trivial": "lowest"} {
-		if got, ok := mapPriority(in); got != want || !ok {
+		"Medium": "medium", "": "medium", "Low": "low", "Minor": "low", "Lowest": "lowest", "Trivial": "lowest",
+		"Kritisch": "highest", "Hoch": "high", "Mittel": "medium", "Niedrig": "low", "Niedrigste": "lowest"} {
+		if got, ok := mapPriority("", in); got != want || !ok {
 			t.Errorf("priority %q → %s %v", in, got, ok)
 		}
 	}
-	if got, ok := mapPriority("P1"); got != "medium" || ok {
+	if got, ok := mapPriority("10000", "P1"); got != "medium" || ok {
 		t.Error("unknown priority")
+	}
+	if got, _ := mapPriority("5", "P5"); got != "lowest" {
+		t.Error("priority by default id")
+	}
+	for in, want := range map[string]string{"anna@example.com": "anna@example.com", "anna at example dot com": "anna@example.com",
+		"a.b at sub dot example dot org": "a.b@sub.example.org", "": "", "hidden": "", "x at y": ""} {
+		if got := unmaskEmail(in); got != want {
+			t.Errorf("unmaskEmail(%q) = %q", in, got)
+		}
 	}
 	if mapLinkType("Blocks", "blocks") != "blocks" || mapLinkType("Duplicate", "duplicates") != "duplicates" ||
 		mapLinkType("Cloners", "clones") != "relates" || mapLinkType("Problem/Incident", "causes") != "relates" {

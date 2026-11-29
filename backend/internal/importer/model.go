@@ -14,7 +14,7 @@
 //   - Issue references like `ABC-12` in texts are rewritten automatically when keys or numbers change.
 //   - Texts are Markdown; adapters must not emit raw HTML (the UI does not render it anyway).
 //   - CLI flag names reserved by the common import flags — do not register them in a source:
-//     data-dir, into, key, create-users, as, dry-run, no-attachments, status-map, yes, json.
+//     data-dir, into, key, create-users, as, dry-run, no-attachments, status-map, user-map, yes, json.
 package importer
 
 import (
