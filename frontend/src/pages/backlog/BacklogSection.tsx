@@ -47,7 +47,7 @@ export function BacklogSection(props: Props) {
       <div className="bl-head">
         <button className={`icon-btn chevron ${props.collapsed ? 'closed' : ''}`} onClick={props.onToggle} aria-expanded={!props.collapsed}><IconChevron /></button>
         {props.title}
-        {props.count !== undefined && <span className="muted small">{t('backlog.issues', { n: props.count })}</span>}
+        {props.count !== undefined && <span className="muted small">{props.count === 1 ? t('version.oneIssue') : t('backlog.issues', { n: props.count })}</span>}
         {sum > 0 && <span className="section-sum" title={t('est.sum')}>· {formatEstimate(sum, props.estimation)}</span>}
         <span className="bl-actions">{props.actions}</span>
       </div>

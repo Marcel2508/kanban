@@ -27,7 +27,7 @@ describe('labels and types settings: permissions', () => {
     expect(screen.getByRole('textbox', { name: 'Label name' })).toHaveProperty('disabled', true)
     expect(screen.queryByRole('button', { name: 'Add label' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
-    expect(screen.getByText('1 issues')).toBeTruthy()
+    expect(screen.getByText('1 issue')).toBeTruthy()
   })
   it('members edit and add labels but only owners delete them', () => {
     renderTab('labels', 'member')
