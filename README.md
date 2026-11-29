@@ -20,7 +20,9 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Issues** in a side panel: **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
   **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio and text open in a built-in viewer),
   **comments with @mentions** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
-  can be turned into an issue of its own.
+  can be turned into an issue of its own (both in the issue's “⋯” menu).
+- **Labels and issue types** per project: coloured labels (also created right in the issue) and types with their own icon,
+  shown on cards and backlog rows; configured under *Project settings*.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
 - **Search** (`⌘/Ctrl+K`), **filters** by text, person, type, priority, version, label, status (the backlog can also show done issues)
@@ -54,11 +56,12 @@ License: [AGPL-3.0-or-later](LICENSE)
 
 | | |
 |---|---|
-| ![Issue panel](docs/screenshots/issue-panel.png) **Issue panel**: fields, subtasks, links | ![Comments, attachments and GitLab](docs/screenshots/issue-comments.png) **Attachments, GitLab commits, comments with an image** |
+| ![Issue panel](docs/screenshots/issue-panel.png) **Issue panel**: type, labels, fields, subtasks, links | ![Comments, attachments and GitLab](docs/screenshots/issue-comments.png) **Attachments, GitLab commits, comments with an image** |
 | ![Backlog with sprint](docs/screenshots/backlog.png) **Backlog** with sprint planning via drag & drop | ![Notifications](docs/screenshots/notifications.png) **Notifications**, live |
 | ![Dark mode](docs/screenshots/board-dark.png) **Dark mode** | ![Custom theme](docs/screenshots/themed.png) **Theming**: own name, color and logo |
 | ![Appearance](docs/screenshots/admin-appearance.png) **Administration → Appearance** | ![Sign-in and SSO](docs/screenshots/admin-sso.png) **Administration → Sign-in & SSO** |
 | ![Attachment viewer](docs/screenshots/viewer.png) **Attachment viewer**: images, videos, audio, text | ![Sign-in](docs/screenshots/login.png) **Sign-in** |
+| ![Issue types](docs/screenshots/settings-types.png) **Project settings → Issue types** | ![Labels](docs/screenshots/settings-labels.png) **Project settings → Labels** |
 | <img src="docs/screenshots/mobile.png" alt="Board on a phone" width="260"> **Board on a phone** | <img src="docs/screenshots/mobile-issue.png" alt="Issue on a phone" width="260"> **Issue on a phone** |
 
 ![Ultra-wide monitor](docs/screenshots/wide.png)
@@ -97,7 +100,7 @@ Everything else is set under **Administration** and takes effect immediately, wi
 | Tab | Settings |
 |---|---|
 | **General** | Public address (taken over automatically during setup), maximum file size |
-| **Email** | SMTP server, port, encryption, credentials, sender, test email |
+| **Email** | SMTP server, port, encryption, credentials, sender, bundling of notification emails, test email |
 | **Sign-in & SSO** | OIDC provider, client ID/secret, button label, account linking, admin group, password sign-in on/off, “Test connection” |
 | **Security** | “Runs behind a reverse proxy” (for the login lockout); shows cookie and HSTS status |
 | **Appearance** | App name, accent color, logo |
@@ -138,7 +141,7 @@ docker compose exec -e OPENPROJECT_TOKEN=… kanban kanban import openproject \
 ```
 
 Issues keep their numbers (`ABC-123` stays `ABC-123`), and sprints, versions, estimates, issue types, labels (Jira labels,
-OpenProject categories), subtasks, comments, attachments and links are carried over. Users are matched by email (`--create-users` creates missing ones). Imports can be repeated: a second run updates
+OpenProject categories), subtasks, comments, attachments and links are carried over. Users are matched by email or username; `--user-map` maps the rest by hand and `--create-users` creates missing ones. Imports can be repeated: a second run updates
 instead of duplicating.
 
 `kanban export json --project WEB --out web.json --with-attachments web-files` exports a project in the open JSON format that
@@ -166,7 +169,8 @@ All tools, JSON configuration for other clients and the REST endpoints: [docs/AP
 ## Security
 
 - Without signing in, only the sign-in page, the initial setup (only while no user exists), the SSO callback, GitLab webhooks (with secret),
-  `/healthz` and the static frontend files are reachable. Everything else responds with 401.
+  one-time attachment links handed out to AI agents, the theme (name, colour, logo), `/healthz` and the static frontend files
+  are reachable. Everything else responds with 401.
 - Permissions are checked per project on every access; other projects are not reachable, not even via IDs.
 - Passwords are hashed with bcrypt; sessions use HttpOnly cookies (SameSite=Lax, Secure with https); CSRF protection via a header.
 - Login lockout per IP and per account, with the same response time for known and unknown accounts.
@@ -218,6 +222,7 @@ Architecture, conventions and pitfalls for contributors (and AI agents) are desc
 | SSO / OIDC (Keycloak, Authelia, Authentik, GitLab …) | [docs/oidc.md](docs/oidc.md) |
 | GitLab integration | [docs/gitlab.md](docs/gitlab.md) |
 | Notifications | [docs/notifications.md](docs/notifications.md) |
+| Labels and issue types | [docs/labels-types.md](docs/labels-types.md) |
 | Issue links | [docs/links.md](docs/links.md) |
 | Editor (images, checklists) | [docs/editor.md](docs/editor.md) |
 | Attachments & viewer | [docs/attachments.md](docs/attachments.md) |

@@ -100,12 +100,14 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | Method | Path | Description |
 |---|---|---|
 | GET | `/me` | Current user + projects |
-| PATCH | `/me` | `name`, `lang`, `notify_email`, `default_project_id`, `done_days` (board without sprints: done lanes show the last N days, 0 = all, default 14) |
+| PATCH | `/me` | `name`, `lang`, `notify_email`, `default_project_id` (`clear_default_project: true` removes it), `done_days` (board without sprints: done lanes show the last N days, 0 = all, default 14) |
+| POST | `/me/password` | Change your password: `current`, `new` (not for SSO-only accounts) |
 | GET · POST · DELETE | `/me/tokens` · `/me/tokens/{id}` | List, create (`name`, `expires_in_days`) and revoke API tokens (browser session only) |
 | GET | `/projects` | Accessible projects |
 | POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |
 | GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels`, `issue_types` |
 | PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`) |
+| DELETE | `/projects/{key}` | Delete a project with all its issues and attachments (admin) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
 | GET | `/projects/{key}/events` | Server-Sent Events for live updates |
@@ -158,13 +160,16 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | Method | Path | Description |
 |---|---|---|
 | GET · POST · PATCH · DELETE | `/users` · `/users/{id}` | Manage users (admin; project owners may list users). DELETE anonymizes the account: sign-in, tokens, memberships and assignments are removed, the name stays in comments and history |
+| GET | `/users/{id}/projects` | A user's project memberships (admin) |
 | GET · PUT | `/admin/settings/general` | Public address (`app_url`), `max_upload_mb` |
-| GET · PUT | `/admin/settings/email` | SMTP (`host`, `port`, `security`, `user`, `from`, write-only `password`, `password_remove`) |
+| GET · PUT | `/admin/settings/email` | SMTP (`host`, `port`, `security`, `user`, `from`, write-only `password`, `password_remove`) and `digest_minutes` (bundling window for notification emails, 0 = off, default 5) |
+| GET | `/admin/smtp` | Effective SMTP status: `configured`, host, port, sender, encryption, user, `app_url` |
 | GET · PUT | `/admin/settings/sso` | OIDC (`enabled`, `issuer`, `client_id`, write-only `client_secret`, …) |
 | POST | `/admin/settings/sso/test` | Run OIDC discovery against `issuer` |
 | GET · PUT | `/admin/settings/security` | `trust_proxy` (reverse proxy) |
-| POST | `/admin/test-email` | Send a test email with the saved SMTP settings |
+| POST | `/admin/test-email` | Send a test email with the saved SMTP settings (`to`, default: your own address) |
 | GET | `/theme` · `/theme/logo` | Public: app name, accent color, logo |
+| GET | `/manifest.webmanifest` (no `/api` prefix) | Public: web app manifest for “Add to Home Screen” |
 | PUT · POST · DELETE | `/admin/theme` · `/admin/theme/logo` | Set app name/accent color · upload/remove the logo |
 
 Priorities: `highest`, `high`, `medium`, `low`, `lowest`. Estimate (`estimate`): a number from 0 to 9999 or `null`; the unit is set per project (story points or hours).

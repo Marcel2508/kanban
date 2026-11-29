@@ -93,7 +93,7 @@ An import can be **repeated any number of times**. Kanban remembers which source
 
 | Object | Behavior on the second run |
 |---|---|
-| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, parent |
+| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, type, labels, parent |
 | Comments, attachments, links | only **new** ones are added; nothing is duplicated |
 | Project | a project created by an earlier run is reused automatically |
 

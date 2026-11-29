@@ -5,8 +5,8 @@
 | Role | Can |
 |---|---|
 | **Admin** (global) | Everything: all projects, Administration (users, email, SSO, security, appearance) |
-| **Owner** (per project) | Project settings, lanes, versions, sprints, issue types, deleting labels, members, GitLab integration; everything a member can |
-| **Member** (per project) | Create, edit, duplicate, move and comment on issues, upload attachments, create and rename labels |
+| **Owner** (per project) | Project settings, lanes, issue types, members, GitLab integration; deleting versions, labels and other people's comments and attachments; everything a member can |
+| **Member** (per project) | Create, edit, duplicate, move, delete and comment on issues, upload attachments, plan and run sprints, create and edit versions, create and rename labels |
 | **Viewer** (per project) | Read only |
 
 People only see projects they are a member of (admins see all). Other projects are not reachable, not even by ID.
