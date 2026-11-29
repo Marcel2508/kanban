@@ -285,7 +285,7 @@ func TestImportAttachments(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "shot.png"), png, 0o644)
 	os.WriteFile(filepath.Join(dir, "big.bin"), make([]byte, 1<<20+10), 0o644) // over the 1 MB test limit
 	b := sampleImportBundle()
-	b.Issues[1].Description = "Bild: ![shot](attachment:a1) und [nope](attachment:missing)"
+	b.Issues[1].Description = "Bild: ![shot](attachment:a1) und [nope](attachment:missing), [📎 big.bin](attachment:a2)"
 	b.Issues[1].Attachments = []importer.Attachment{
 		{ExternalID: "a1", Filename: "../../shot.png", Path: filepath.Join(dir, "shot.png"), AuthorID: "u-mia"},
 		{ExternalID: "a2", Filename: "big.bin", Path: filepath.Join(dir, "big.bin")},
@@ -300,7 +300,8 @@ func TestImportAttachments(t *testing.T) {
 		t.Fatalf("attachment %+v", seven.Attachments)
 	}
 	ref := "/api/attachments/" + itoa(seven.Attachments[0].ID) + "?inline=1"
-	if seven.Description != "Bild: ![shot]("+ref+") und [nope](attachment:missing)" {
+	// references to files that were not imported (unknown, too large) degrade to plain text
+	if seven.Description != "Bild: ![shot]("+ref+") und 📎 nope, 📎 big.bin" {
 		t.Fatalf("description %q", seven.Description)
 	}
 	if body := f.issueKey("ABC-5").Comments[1].Body; body != "siehe ![x]("+ref+")" {
@@ -315,6 +316,35 @@ func TestImportAttachments(t *testing.T) {
 	rep2 := mustImport(t, f.app, b, writer.Options{})
 	if rep2.Counts["attachments"].Created != 0 || len(f.issueKey("ABC-7").Attachments) != 1 {
 		t.Fatalf("re-run attachments %+v", rep2.Counts["attachments"])
+	}
+	// re-run with --no-attachments: references keep pointing to the files of the first run
+	mustImport(t, f.app, b, writer.Options{NoAttachments: true})
+	if d := f.issueKey("ABC-7").Description; d != "Bild: ![shot]("+ref+") und 📎 nope, 📎 big.bin" {
+		t.Fatalf("re-run --no-attachments description %q", d)
+	}
+}
+
+func TestImportWithoutAttachmentsDegradesReferences(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "shot.png"), []byte("\x89PNG\r\n\x1a\n"), 0o644)
+	b := sampleImportBundle()
+	b.Issues[1].Description = "Bild: ![shot \\[1\\].png](attachment:a1)\nLog: [📎 run.log](attachment:a2) bleibt attachment:a1 im Text"
+	b.Issues[1].Attachments = []importer.Attachment{
+		{ExternalID: "a1", Filename: "shot.png", Path: filepath.Join(dir, "shot.png")},
+		{ExternalID: "a2", Filename: "run.log", Path: filepath.Join(dir, "shot.png")},
+	}
+	b.Issues[0].Comments[1].Body = "siehe ![x.png](attachment:a1)"
+	rep := mustImport(t, f.app, b, writer.Options{NoAttachments: true})
+	if rep.Counts["attachments"].Skipped != 2 || len(f.issueKey("ABC-7").Attachments) != 0 {
+		t.Fatalf("attachments %+v", rep.Counts["attachments"])
+	}
+	want := "Bild: 📎 shot \\[1\\].png\nLog: 📎 run.log bleibt attachment:a1 im Text"
+	if d := f.issueKey("ABC-7").Description; d != want {
+		t.Fatalf("description %q, want %q", d, want)
+	}
+	if body := f.issueKey("ABC-5").Comments[1].Body; body != "siehe 📎 x.png" {
+		t.Fatalf("comment %q", body)
 	}
 }
 
@@ -404,6 +434,17 @@ func TestImportLabelAndTypeDefinitions(t *testing.T) {
 	mustImport(t, f.app, nb, writer.Options{})
 	if ts := f.projectTypes("NOT"); len(ts) != 3 || !ts[0].IsDefault {
 		t.Fatalf("default types = %+v", ts)
+	}
+
+	// An existing project keeps its default type, even when the bundle brings a new default.
+	eb := sampleImportBundle()
+	eb.SourceURL = "https://other.example"
+	eb.IssueTypes = []importer.IssueType{{Name: "Epic", IsDefault: true}}
+	mustImport(t, f.app, eb, writer.Options{Into: "WEB"})
+	for _, ty := range f.projectTypes("WEB") {
+		if ty.IsDefault != (ty.Name == "Task") {
+			t.Fatalf("existing project's default changed: %+v", f.projectTypes("WEB"))
+		}
 	}
 }
 

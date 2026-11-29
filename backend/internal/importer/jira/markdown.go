@@ -52,6 +52,11 @@ func safeURL(u string) bool {
 	return strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "mailto:")
 }
 
+// mdLinkURL percent-encodes the characters that would end a Markdown link destination.
+func mdLinkURL(u string) string {
+	return strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E").Replace(u)
+}
+
 // mdLinkText escapes characters that would end a Markdown link text.
 func mdLinkText(s string) string {
 	return strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`).Replace(s)

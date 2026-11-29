@@ -135,10 +135,25 @@ func (b *projectBundle) sprintName(id *int64) *string {
 	return nil
 }
 
+// label resolves a label by name, or else by id. A name always wins, so a label called "12"
+// is never mistaken for the label with id 12.
 func (b *projectBundle) label(ref string) *domain.Label {
-	ref = strings.Join(strings.Fields(ref), " ")
+	if l := b.labelByName(ref); l != nil {
+		return l
+	}
 	for _, l := range b.Labels {
-		if strings.EqualFold(l.Name, ref) || strconv.FormatInt(l.ID, 10) == ref {
+		if strconv.FormatInt(l.ID, 10) == strings.TrimSpace(ref) {
+			return l
+		}
+	}
+	return nil
+}
+
+// labelByName resolves a label by name only (whitespace normalized like the server does).
+func (b *projectBundle) labelByName(name string) *domain.Label {
+	name = strings.Join(strings.Fields(name), " ")
+	for _, l := range b.Labels {
+		if strings.EqualFold(l.Name, name) {
 			return l
 		}
 	}
@@ -159,9 +174,14 @@ func (b *projectBundle) labelNames(ids []int64) []string {
 }
 
 func (b *projectBundle) issueType(ref string) (*domain.IssueType, error) {
-	ref = strings.TrimSpace(ref)
+	ref = strings.Join(strings.Fields(ref), " ")
+	for _, t := range b.Types { // names first, as for labels
+		if strings.EqualFold(t.Name, ref) {
+			return t, nil
+		}
+	}
 	for _, t := range b.Types {
-		if strings.EqualFold(t.Name, ref) || strconv.FormatInt(t.ID, 10) == ref {
+		if strconv.FormatInt(t.ID, 10) == ref {
 			return t, nil
 		}
 	}

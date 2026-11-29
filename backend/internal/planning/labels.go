@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,13 +27,17 @@ var LabelColors = domain.LabelColors
 // MaxLabelName is the longest label name accepted.
 const MaxLabelName = 40
 
-func validColor(c string) bool {
-	for _, x := range LabelColors {
-		if x == c {
-			return true
-		}
+// ValidColor reports whether c is a colour of the palette.
+func ValidColor(c string) bool { return slices.Contains(LabelColors, c) }
+
+// NextLabelColor is the colour a new label of project pid gets when none is chosen: the
+// palette in order, so neighbouring labels differ.
+func NextLabelColor(q store.Querier, pid int64) (string, error) {
+	var n int
+	if err := q.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ?`, pid).Scan(&n); err != nil {
+		return "", err
 	}
-	return false
+	return LabelColors[n%len(LabelColors)], nil
 }
 
 // CleanLabelName normalizes whitespace and validates a label name.
@@ -162,12 +167,10 @@ func (svc *Service) CreateLabel(w http.ResponseWriter, r *http.Request, u *domai
 		return err
 	}
 	if in.Color == "" {
-		var n int
-		if err := svc.DB.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ?`, p.ID).Scan(&n); err != nil {
+		if in.Color, err = NextLabelColor(svc.DB, p.ID); err != nil {
 			return err
 		}
-		in.Color = LabelColors[n%len(LabelColors)]
-	} else if !validColor(in.Color) {
+	} else if !ValidColor(in.Color) {
 		return httpx.BadRequest("invalid color")
 	}
 	res, err := svc.DB.Exec(`INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)`, p.ID, name, in.Color, clock.Stamp(svc.Clock))
@@ -210,7 +213,7 @@ func (svc *Service) UpdateLabel(w http.ResponseWriter, r *http.Request, u *domai
 	if x, ok := raw["color"]; ok {
 		var c string
 		_ = json.Unmarshal(x, &c)
-		if !validColor(c) {
+		if !ValidColor(c) {
 			return httpx.BadRequest("invalid color")
 		}
 		l.Color = c

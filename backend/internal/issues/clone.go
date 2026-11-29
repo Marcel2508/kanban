@@ -43,10 +43,15 @@ func (svc *Service) Clone(w http.ResponseWriter, r *http.Request, u *domain.User
 	if err := tx.QueryRow(`SELECT id FROM lanes WHERE project_id = ? ORDER BY position, id LIMIT 1`, s.ProjectID).Scan(&lane); err != nil {
 		return err
 	}
-	// A subtask's copy stays under the same parent and follows its sprint; a top-level copy keeps
+	// A subtask's copy stays under the same parent and, like every subtask, follows the parent's
+	// current sprint (read in the transaction; s was loaded before it). A top-level copy keeps
 	// the sprint unless that one is already closed.
 	sprint := s.SprintID
-	if s.ParentID == nil && checkSprint(tx, s.ProjectID, sprint) != nil {
+	if s.ParentID != nil {
+		if sprint, err = checkParent(tx, s.ProjectID, 0, *s.ParentID); err != nil {
+			return err
+		}
+	} else if checkSprint(tx, s.ProjectID, sprint) != nil {
 		sprint = nil
 	}
 	var maxRank sql.NullFloat64

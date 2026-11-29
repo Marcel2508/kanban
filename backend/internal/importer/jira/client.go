@@ -10,6 +10,7 @@ import (
 	"io"
 	"kanban/internal/importer/sourcehttp"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -103,8 +104,8 @@ func (s *Source) attachmentFetcher(id, filename, content string) func(ctx contex
 		if err != nil {
 			return nil, fmt.Errorf("jira: invalid attachment URL: %w", err)
 		}
-		if !s.http.SameHost(u) && !s.cloud && id != "" {
-			u = s.http.URL("/secure/attachment/"+url.PathEscape(id)+"/"+url.PathEscape(filename), nil)
+		if !s.http.SameHost(u) && !s.cloud && attachmentIDRe.MatchString(id) {
+			u = s.http.URL(serverAttachmentPath(id, filename), nil)
 		}
 		if !s.http.SameHost(u) {
 			return nil, fmt.Errorf("jira: attachment URL on foreign host %s refused", u.Host)
@@ -116,4 +117,17 @@ func (s *Source) attachmentFetcher(id, filename, content string) func(ctx contex
 		}
 		return rc, nil
 	}
+}
+
+// attachmentIDRe: Jira attachment ids are numeric; anything else is not rebuilt into a URL.
+var attachmentIDRe = regexp.MustCompile(`^[0-9]{1,19}$`)
+
+// serverAttachmentPath is the unescaped download path of a Server/DC attachment (the client
+// escapes it once when building the URL). The file name is a single path segment.
+func serverAttachmentPath(id, filename string) string {
+	name := strings.NewReplacer("/", "_", `\`, "_").Replace(strings.TrimSpace(filename))
+	if name == "" || name == "." || name == ".." {
+		name = "file"
+	}
+	return "/secure/attachment/" + id + "/" + name
 }

@@ -174,10 +174,14 @@ type importWriter struct {
 
 	touchedIssues   map[int64]bool // issues whose description may need attachment ref rewriting
 	createdComments []int64
-	attachments     map[string]struct {
-		id    int64
-		image bool
-	}
+	attachments     map[string]localAttachment // ImportAttachment external id → stored attachment
+}
+
+// localAttachment is an imported (or earlier imported) attachment that `attachment:<id>`
+// references in texts point to.
+type localAttachment struct {
+	id    int64
+	image bool
 }
 
 // Apply writes a bundle. The returned report is filled even when an error occurs midway.
@@ -201,10 +205,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{}, types: map[string]int64{},
 		byExt: map[string]*importer.Issue{}, issues: map[string]int64{}, numbers: map[string]int64{},
 		existing: map[string]bool{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
-		attachments: map[string]struct {
-			id    int64
-			image bool
-		}{},
+		attachments: map[string]localAttachment{},
 	}
 	for i := range b.Issues {
 		w.byExt[b.Issues[i].ExternalID] = &b.Issues[i]
@@ -509,12 +510,14 @@ func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
 			w.rep.warn("issue type %q skipped: %v", t.Name, err)
 			continue
 		}
-		id, created, err := w.ensureType(tx, name, t.Icon, t.Color)
+		id, err := w.ensureType(tx, name, t.Icon, t.Color)
 		if err != nil {
 			return err
 		}
-		if t.IsDefault && (created || w.newProject) {
-			if _, err := tx.Exec(`UPDATE issue_types SET is_default = (id = ?) WHERE project_id = ?`, id, w.pid); err != nil {
+		// Only a new project takes over the bundle's default; an existing one keeps its own
+		// (also on re-runs into the project an earlier run created).
+		if t.IsDefault && w.newProject {
+			if err := planning.MakeDefaultType(tx, w.pid, id); err != nil {
 				return err
 			}
 		}
@@ -528,15 +531,6 @@ func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
 	return nil
 }
 
-func inList(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // ensureLabel returns the project label with this (clean) name, creating it if missing.
 func (w *importWriter) ensureLabel(tx *sql.Tx, name, color string) (int64, error) {
 	if id, ok := w.labels[strings.ToLower(name)]; ok {
@@ -545,15 +539,13 @@ func (w *importWriter) ensureLabel(tx *sql.Tx, name, color string) (int64, error
 	var id int64
 	err := tx.QueryRow(`SELECT id FROM labels WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		if !inList(planning.LabelColors, color) {
+		if !planning.ValidColor(color) {
 			if color != "" {
 				w.rep.warn("label %q: unknown colour %q replaced", name, color)
 			}
-			var n int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ?`, w.pid).Scan(&n); err != nil {
+			if color, err = planning.NextLabelColor(tx, w.pid); err != nil {
 				return 0, err
 			}
-			color = planning.LabelColors[n%len(planning.LabelColors)]
 		}
 		res, err := tx.Exec(`INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)`, w.pid, name, color, store.Now())
 		if err != nil {
@@ -569,35 +561,35 @@ func (w *importWriter) ensureLabel(tx *sql.Tx, name, color string) (int64, error
 
 // ensureType returns the project issue type with this (clean) name, creating it if missing
 // (the project's first type becomes its default).
-func (w *importWriter) ensureType(tx *sql.Tx, name, icon, color string) (id int64, created bool, err error) {
+func (w *importWriter) ensureType(tx *sql.Tx, name, icon, color string) (int64, error) {
 	if id, ok := w.types[strings.ToLower(name)]; ok {
-		return id, false, nil
+		return id, nil
 	}
-	err = tx.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND name = ?`, w.pid, name).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		var pos, n int
 		if err := tx.QueryRow(`SELECT COALESCE(MAX(position), -1) + 1, COUNT(*) FROM issue_types WHERE project_id = ?`, w.pid).Scan(&pos, &n); err != nil {
-			return 0, false, err
+			return 0, err
 		}
 		gi, gc := planning.GuessTypeIcon(name)
-		if !inList(planning.TypeIcons, icon) {
+		if !planning.ValidIcon(icon) {
 			icon = gi
 		}
-		if !inList(planning.LabelColors, color) {
+		if !planning.ValidColor(color) {
 			color = gc
 		}
 		res, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			w.pid, name, icon, color, pos, n == 0, store.Now())
 		if err != nil {
-			return 0, false, err
+			return 0, err
 		}
 		id, _ = res.LastInsertId()
-		created = true
 	} else if err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	w.types[strings.ToLower(name)] = id
-	return id, created, nil
+	return id, nil
 }
 
 func (w *importWriter) setupLanes(tx *sql.Tx) error {
@@ -792,23 +784,100 @@ func (w *importWriter) userMapFor(iu importer.User) (string, bool) {
 	return "", false
 }
 
-// mentionRe matches @username mentions (not e-mail addresses).
-var mentionRe = regexp.MustCompile(`(^|[^\w@.])@([A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]|[A-Za-z0-9])`)
+// mentionRe matches @username mentions; not e-mail addresses (word character before the @) nor
+// paths in URLs such as https://example.com/@anna.
+var mentionRe = regexp.MustCompile(`(^|[^\w@./])@([A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]|[A-Za-z0-9])`)
 
 // rewriteText adapts imported text: renumbered issue keys and @mentions of people whose
-// Kanban username differs from the source.
+// Kanban username differs from the source. Mentions inside code are left alone (`@Override`).
 func (w *importWriter) rewriteText(s string) string {
 	s = w.rewriteKeys(s)
 	if len(w.mentions) == 0 || !strings.Contains(s, "@") {
 		return s
 	}
-	return mentionRe.ReplaceAllStringFunc(s, func(m string) string {
-		p := mentionRe.FindStringSubmatch(m)
-		if local, ok := w.mentions[strings.ToLower(p[2])]; ok {
-			return p[1] + "@" + local
-		}
-		return m
+	return outsideCode(s, func(text string) string {
+		return mentionRe.ReplaceAllStringFunc(text, func(m string) string {
+			p := mentionRe.FindStringSubmatch(m)
+			if local, ok := w.mentions[strings.ToLower(p[2])]; ok {
+				return p[1] + "@" + local
+			}
+			return m
+		})
 	})
+}
+
+// outsideCode applies fn to the parts of Markdown text s outside fenced code blocks (``` / ~~~)
+// and inline code spans; code is kept verbatim. Every part handed to fn starts at a line start
+// or right after a backtick, both of which are word boundaries for fn's patterns.
+func outsideCode(s string, fn func(string) string) string {
+	var out, prose strings.Builder
+	flush := func() {
+		out.WriteString(outsideCodeSpans(prose.String(), fn))
+		prose.Reset()
+	}
+	fence := ""
+	for _, line := range strings.SplitAfter(s, "\n") {
+		t := strings.TrimLeft(line, " \t")
+		switch {
+		case fence != "":
+			out.WriteString(line)
+			if strings.HasPrefix(t, fence) {
+				fence = ""
+			}
+		case strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~"):
+			flush()
+			fence = t[:3]
+			out.WriteString(line)
+		default:
+			prose.WriteString(line)
+		}
+	}
+	flush()
+	return out.String()
+}
+
+// outsideCodeSpans applies fn outside `inline code` spans (a run of n backticks up to the next
+// run of exactly n backticks); unmatched backticks are ordinary text.
+func outsideCodeSpans(s string, fn func(string) string) string {
+	var out strings.Builder
+	for {
+		start := strings.IndexByte(s, '`')
+		if start < 0 {
+			break
+		}
+		n := start
+		for n < len(s) && s[n] == '`' {
+			n++
+		}
+		end := closingBackticks(s[n:], n-start)
+		if end < 0 {
+			break
+		}
+		out.WriteString(fn(s[:start]))
+		out.WriteString(s[start : n+end])
+		s = s[n+end:]
+	}
+	out.WriteString(fn(s))
+	return out.String()
+}
+
+// closingBackticks returns the end offset in s of the first run of exactly n backticks (-1: none).
+func closingBackticks(s string, n int) int {
+	for i := 0; i < len(s); {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && s[j] == '`' {
+			j++
+		}
+		if j-i == n {
+			return j
+		}
+		i = j
+	}
+	return -1
 }
 
 func (w *importWriter) uniqueUsername(base string, taken map[string]int64) string {
@@ -1220,7 +1289,7 @@ func (w *importWriter) issueType(tx *sql.Tx, is *importer.Issue) (any, error) {
 		w.rep.warn("%s: issue type %q skipped: %v", firstNonEmpty(is.Key, is.ExternalID), is.Type, err)
 		return nil, nil
 	}
-	id, _, err := w.ensureType(tx, name, "", "")
+	id, err := w.ensureType(tx, name, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -1438,21 +1507,6 @@ func (w *importWriter) writeAttachments(maxBytes int64) error {
 	if total == 0 {
 		return nil
 	}
-	if w.opt.DryRun || w.opt.NoAttachments {
-		for i := range w.b.Issues {
-			is := &w.b.Issues[i]
-			for j, at := range is.Attachments {
-				if _, ok := w.mapped("attachment", attachmentExt(is, j, at)); ok {
-					w.rep.count("attachments").Skipped++
-				} else if w.opt.NoAttachments {
-					w.rep.count("attachments").Skipped++
-				} else {
-					w.rep.count("attachments").Created++ // would be downloaded
-				}
-			}
-		}
-		return nil
-	}
 	done := 0
 	for i := range w.b.Issues {
 		is := &w.b.Issues[i]
@@ -1463,16 +1517,19 @@ func (w *importWriter) writeAttachments(maxBytes int64) error {
 			}
 			done++
 			ext := attachmentExt(is, j, at)
-			if id, ok := w.mapped("attachment", ext); ok {
-				var mt string
-				if err := w.svc.DB.QueryRow(`SELECT mime FROM attachments WHERE id = ?`, id).Scan(&mt); err == nil {
-					w.attachments[ext] = struct {
-						id    int64
-						image bool
-					}{id, strings.HasPrefix(mt, "image/")}
-					w.rep.count("attachments").Skipped++
-					continue
-				}
+			// Already imported by an earlier run: keep it (and let references point to it),
+			// also with --no-attachments.
+			if w.knownAttachment(issueID, ext) {
+				w.rep.count("attachments").Skipped++
+				continue
+			}
+			if w.opt.NoAttachments {
+				w.rep.count("attachments").Skipped++
+				continue
+			}
+			if w.opt.DryRun {
+				w.rep.count("attachments").Created++ // would be downloaded
+				continue
 			}
 			if issueID == 0 {
 				continue
@@ -1483,14 +1540,10 @@ func (w *importWriter) writeAttachments(maxBytes int64) error {
 				w.rep.count("attachments").Skipped++
 				continue
 			}
-			if _, err := w.svc.DB.Exec(`INSERT INTO import_map (source, source_url, kind, external_id, local_id) VALUES (?, ?, 'attachment', ?, ?)
-				ON CONFLICT(source, source_url, kind, external_id) DO UPDATE SET local_id = excluded.local_id`, w.source, w.sourceURL, ext, id); err != nil {
+			if err := w.setMap(w.svc.DB, "attachment", ext, id); err != nil {
 				return err
 			}
-			w.attachments[ext] = struct {
-				id    int64
-				image bool
-			}{id, strings.HasPrefix(mt, "image/")}
+			w.attachments[ext] = localAttachment{id, strings.HasPrefix(mt, "image/")}
 			w.rep.count("attachments").Created++
 			if done%25 == 0 {
 				w.logf("  %d/%d attachments", done, total)
@@ -1498,6 +1551,26 @@ func (w *importWriter) writeAttachments(maxBytes int64) error {
 		}
 	}
 	return nil
+}
+
+// knownAttachment reports whether the attachment was stored by an earlier run on this very issue
+// (the import map is per source, so a mapped id may belong to an import into another project)
+// and remembers it for the reference rewriting.
+func (w *importWriter) knownAttachment(issueID int64, ext string) bool {
+	id, ok := w.mapped("attachment", ext)
+	if !ok || issueID == 0 {
+		return false
+	}
+	var q store.Querier = w.svc.DB
+	if w.dryTx != nil {
+		q = w.dryTx // never the DB handle while the dry-run transaction is open
+	}
+	var mt string
+	if q.QueryRow(`SELECT mime FROM attachments WHERE id = ? AND issue_id = ?`, id, issueID).Scan(&mt) != nil {
+		return false
+	}
+	w.attachments[ext] = localAttachment{id, strings.HasPrefix(mt, "image/")}
+	return true
 }
 
 func (w *importWriter) storeAttachment(issueID int64, at importer.Attachment, maxBytes int64) (int64, string, error) {
@@ -1563,46 +1636,63 @@ func (w *importWriter) storeAttachment(issueID int64, at importer.Attachment, ma
 // attachmentRefRe matches the adapter convention `attachment:<ImportAttachment.ExternalID>` in Markdown.
 var attachmentRefRe = regexp.MustCompile(`attachment:([^\s)\]"'<>]+)`)
 
+// attachmentLinkRe matches a whole Markdown link or image to an attachment reference:
+// [text](attachment:x) / ![text](attachment:x); link texts may contain escaped brackets.
+var attachmentLinkRe = regexp.MustCompile(`(!?)\[((?:\\.|[^\]\\])*)\]\(attachment:([^\s)\]"'<>]+)\)`)
+
+// rewriteAttachmentRefs points `attachment:<id>` references to the stored attachments. Links and
+// images to attachments that were not imported (--no-attachments, too large, failed download,
+// unknown id) degrade to a plain "📎 name" so no dead link remains.
 func (w *importWriter) rewriteAttachmentRefs(s string) string {
 	if !strings.Contains(s, "attachment:") {
 		return s
 	}
-	return attachmentRefRe.ReplaceAllStringFunc(s, func(m string) string {
-		ext := strings.TrimPrefix(m, "attachment:")
-		if at, ok := w.attachments[ext]; ok {
-			u := "/api/attachments/" + strconv.FormatInt(at.id, 10)
-			if at.image {
-				u += "?inline=1"
-			}
-			return u
+	s = attachmentLinkRe.ReplaceAllStringFunc(s, func(m string) string {
+		p := attachmentLinkRe.FindStringSubmatch(m)
+		if _, ok := w.attachments[p[3]]; ok {
+			return m // rewritten below
 		}
-		return m
+		name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(p[2]), "📎"))
+		if name == "" {
+			name = p[3]
+		}
+		return "📎 " + name // the link text stays Markdown-escaped, which renders as plain text
+	})
+	return attachmentRefRe.ReplaceAllStringFunc(s, func(m string) string {
+		at, ok := w.attachments[strings.TrimPrefix(m, "attachment:")]
+		if !ok {
+			return m
+		}
+		u := "/api/attachments/" + strconv.FormatInt(at.id, 10)
+		if at.image {
+			u += "?inline=1"
+		}
+		return u
 	})
 }
 
+// finish rewrites attachment references in the written texts (also when no attachment was
+// imported, so that dead references degrade) and fixes the project's next issue number.
 func (w *importWriter) finish(tx *sql.Tx) error {
-	if len(w.attachments) > 0 {
-		for id := range w.touchedIssues {
-			var desc string
-			if err := tx.QueryRow(`SELECT description FROM issues WHERE id = ?`, id).Scan(&desc); err != nil {
-				continue
-			}
-			if nd := w.rewriteAttachmentRefs(desc); nd != desc {
-				if _, err := tx.Exec(`UPDATE issues SET description = ? WHERE id = ?`, nd, id); err != nil {
-					return err
-				}
-			}
+	rewrite := func(table, col string, id int64) error {
+		var text string
+		if err := tx.QueryRow(`SELECT `+col+` FROM `+table+` WHERE id = ?`, id).Scan(&text); err != nil {
+			return nil // deleted meanwhile
 		}
-		for _, id := range w.createdComments {
-			var body string
-			if err := tx.QueryRow(`SELECT body FROM comments WHERE id = ?`, id).Scan(&body); err != nil {
-				continue
-			}
-			if nb := w.rewriteAttachmentRefs(body); nb != body {
-				if _, err := tx.Exec(`UPDATE comments SET body = ? WHERE id = ?`, nb, id); err != nil {
-					return err
-				}
-			}
+		if nt := w.rewriteAttachmentRefs(text); nt != text {
+			_, err := tx.Exec(`UPDATE `+table+` SET `+col+` = ? WHERE id = ?`, nt, id)
+			return err
+		}
+		return nil
+	}
+	for id := range w.touchedIssues {
+		if err := rewrite("issues", "description", id); err != nil {
+			return err
+		}
+	}
+	for _, id := range w.createdComments {
+		if err := rewrite("comments", "body", id); err != nil {
+			return err
 		}
 	}
 	_, err := tx.Exec(`UPDATE projects SET next_number = MAX(next_number, (SELECT COALESCE(MAX(number), 0) + 1 FROM issues WHERE project_id = ?)) WHERE id = ?`, w.pid, w.pid)

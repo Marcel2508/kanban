@@ -373,8 +373,30 @@ func TestJiraAttachmentHostGuard(t *testing.T) {
 	if _, err := src.attachmentFetcher("", "a.txt", foreign.URL+"/a.txt")(context.Background()); err == nil {
 		t.Error("foreign attachment URL must be refused")
 	}
+	if _, err := src.attachmentFetcher("1/../../x", "a.txt", foreign.URL+"/a.txt")(context.Background()); err == nil {
+		t.Error("non-numeric attachment id must not be rebuilt into a URL")
+	}
 	if trustedMediaHost("api.media.atlassian.com") != true || trustedMediaHost("evil-atlassian.com") {
 		t.Error("media host check")
+	}
+}
+
+// Server attachment URLs from another base URL are rebuilt on the import URL, escaped once.
+func TestJiraServerAttachmentURLRewrite(t *testing.T) {
+	var gotPath, gotRaw, gotAuth string
+	jira := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotRaw, gotAuth = r.URL.Path, r.URL.EscapedPath(), r.Header.Get("Authorization")
+		w.Write([]byte("ok"))
+	}))
+	defer jira.Close()
+	src, _ := NewSource(Config{BaseURL: jira.URL + "/jira", Token: "pat", Project: "ABC"})
+	rc, err := src.attachmentFetcher("40003", "my report?#1/../x.log", "http://jira.internal:8080/secure/attachment/40003/my%20report.log")(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc.Close()
+	if gotPath != "/jira/secure/attachment/40003/my report?#1_.._x.log" || gotRaw != "/jira/secure/attachment/40003/my%20report%3F%231_.._x.log" || gotAuth != "Bearer pat" {
+		t.Errorf("path %q raw %q auth %q", gotPath, gotRaw, gotAuth)
 	}
 }
 
@@ -497,6 +519,7 @@ func TestJiraWikiToMarkdown(t *testing.T) {
 		{"no false emphasis", "e-mail 2026-01-02 a*b*c snake_case_name 3 * 4 * 5", "e-mail 2026-01-02 a*b*c snake_case_name 3 * 4 * 5"},
 		{"links", "[Doku|https://x.de/a_b_c] [https://y.de] [kaputt|javascript:alert(1)] [~anna] [^a.pdf] !bild.png|thumbnail!",
 			"[Doku](https://x.de/a_b_c) [https://y.de](https://y.de) kaputt @anna 📎 a.pdf 📎 bild.png"},
+		{"external image url stays one link", "!https://x.de/a (1).png!", "[🖼 https://x.de/a (1).png](https://x.de/a%20%281%29.png)"},
 		{"monospace protects", "{{a*b*c}} and {{x_y_z}}", "`a*b*c` and `x_y_z`"},
 		{"lists", "* a\n** b\n*# c\n# d", "- a\n  - b\n  1. c\n1. d"},
 		{"code inline start/end", "{code:java}int x = 1;{code}\nnach", "```java\nint x = 1;\n```\nnach"},

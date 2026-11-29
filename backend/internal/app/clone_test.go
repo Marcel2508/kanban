@@ -100,6 +100,33 @@ func TestCloneIssueFromClosedSprintGoesToBacklog(t *testing.T) {
 	}
 }
 
+// A subtask's copy shares its parent's sprint (subtasks follow their parent), also when that
+// sprint is closed — like a subtask created under that parent.
+func TestCloneSubtaskFollowsParentSprint(t *testing.T) {
+	f := newFixture(t)
+	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"use_sprints": true}, 200, nil)
+	var sp domain.Sprint
+	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &sp)
+	parent := f.createIssue(f.member, map[string]any{"title": "Parent", "sprint_id": sp.ID, "lane_id": f.lanes[len(f.lanes)-1].ID})
+	sub := f.createIssue(f.member, map[string]any{"title": "Sub", "parent_id": parent.ID})
+	f.member.must("POST", "/api/sprints/"+itoa(sp.ID)+"/start", map[string]any{}, 200, nil)
+	f.member.must("POST", "/api/sprints/"+itoa(sp.ID)+"/complete", map[string]any{}, 200, nil)
+
+	var c domain.IssueSummary
+	f.member.must("POST", "/api/issues/"+sub.Key+"/clone", nil, 201, &c)
+	ps := f.issue(parent.Key).SprintID
+	if c.ParentID == nil || *c.ParentID != parent.ID || !eqID(c.SprintID, ps) {
+		t.Fatalf("subtask clone: parent %v sprint %v, parent's sprint %v", c.ParentID, c.SprintID, ps)
+	}
+}
+
+func eqID(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
 func TestMCPCloneIssue(t *testing.T) {
 	f := newFixture(t)
 	m := f.mcpFor(f.member)
