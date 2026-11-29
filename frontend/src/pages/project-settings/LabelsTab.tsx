@@ -3,7 +3,7 @@ import { createLabel, deleteLabel, updateLabel, type Label, type LabelColor, typ
 import { confirmDialog } from '../../components/Dialog'
 import { cleanLabelName, MAX_LABEL_NAME } from '../../components/issue/Labels'
 import { IconTrash } from '../../components/ui'
-import { useInvalidate, useIssues, useRun } from '../../hooks'
+import { useInvalidate, useIssuesWithClosed, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { ColorPicker, NameInput } from './fields'
@@ -15,7 +15,7 @@ export function LabelsTab({ data }: { data: ProjectData }) {
   const t = useT()
   const run = useRun()
   const invalidate = useInvalidate()
-  const issues = useIssues(data.project.key)
+  const issues = useIssuesWithClosed(data.project.key)
   const canEdit = canEditRole(data.project.role)
   const canDelete = canManageRole(data.project.role)
   const [name, setName] = useState('')
@@ -53,7 +53,7 @@ export function LabelsTab({ data }: { data: ProjectData }) {
       ) : (
         <div className="label-list">
           {data.labels.map((l) => (
-            <LabelRow key={l.id} l={l} count={count(l.id)} canEdit={canEdit} canDelete={canDelete} onSave={(b) => save(l, b)} onDelete={() => remove(l)} />
+            <LabelRow key={l.id} l={l} count={issues.data ? count(l.id) : undefined} canEdit={canEdit} canDelete={canDelete} onSave={(b) => save(l, b)} onDelete={() => remove(l)} />
           ))}
         </div>
       )}
@@ -70,7 +70,8 @@ export function LabelsTab({ data }: { data: ProjectData }) {
 
 function LabelRow({ l, count, canEdit, canDelete, onSave, onDelete }: {
   l: Label
-  count: number
+  /** undefined while the issues are loading */
+  count: number | undefined
   canEdit: boolean
   canDelete: boolean
   onSave: (b: LabelFields) => void
@@ -82,7 +83,7 @@ function LabelRow({ l, count, canEdit, canDelete, onSave, onDelete }: {
       <ColorPicker value={l.color} disabled={!canEdit} onChange={(color) => color !== l.color && onSave({ color })} />
       <NameInput value={l.name} disabled={!canEdit} maxLength={MAX_LABEL_NAME} ariaLabel={t('label.name')} onSave={(name) => onSave({ name })}
         preview={(draft) => <span className={`label-chip lc-${l.color} l-preview`}>{draft}</span>} />
-      <span className="muted small l-count">{count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
+      <span className="muted small l-count">{count === undefined ? '' : count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canDelete ? <button className="icon-btn danger" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span />}
     </div>
   )

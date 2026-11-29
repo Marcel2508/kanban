@@ -4,7 +4,7 @@ import { confirmDialog } from '../../components/Dialog'
 import { TYPE_ICONS, TypeIcon } from '../../components/issue/Types'
 import { Picker } from '../../components/Picker'
 import { IconChevronDown, IconTrash } from '../../components/ui'
-import { useInvalidate, useIssues, useRun } from '../../hooks'
+import { useInvalidate, useIssuesWithClosed, useRun } from '../../hooks'
 import { useT, type TKey } from '../../i18n'
 import { canManageRole } from '../../lib/roles'
 import { ColorPicker, NameInput } from './fields'
@@ -19,7 +19,7 @@ export function TypesTab({ data }: { data: ProjectData }) {
   const t = useT()
   const run = useRun()
   const invalidate = useInvalidate()
-  const issues = useIssues(data.project.key)
+  const issues = useIssuesWithClosed(data.project.key)
   const canManage = canManageRole(data.project.role)
   const [name, setName] = useState('')
   const key = data.project.key
@@ -53,7 +53,7 @@ export function TypesTab({ data }: { data: ProjectData }) {
       ) : (
         <div className="label-list">
           {data.issue_types.map((x) => (
-            <TypeRow key={x.id} x={x} count={count(x.id)} canManage={canManage} onSave={(b) => save(x, b)} onDelete={() => remove(x)} />
+            <TypeRow key={x.id} x={x} count={issues.data ? count(x.id) : undefined} canManage={canManage} onSave={(b) => save(x, b)} onDelete={() => remove(x)} />
           ))}
         </div>
       )}
@@ -87,7 +87,8 @@ function IconPicker({ value, color, onChange, disabled }: { value: TypeIconName;
 
 function TypeRow({ x, count, canManage, onSave, onDelete }: {
   x: IssueType
-  count: number
+  /** undefined while the issues are loading */
+  count: number | undefined
   canManage: boolean
   onSave: (b: TypeFields) => void
   onDelete: () => void
@@ -101,7 +102,7 @@ function TypeRow({ x, count, canManage, onSave, onDelete }: {
       <label className="check t-default" title={t('type.defaultHint')}>
         <input type="radio" name="default-type" disabled={!canManage} checked={x.is_default} onChange={() => onSave({ is_default: true })} /> {t('type.default')}
       </label>
-      <span className="muted small l-count">{count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
+      <span className="muted small l-count">{count === undefined ? '' : count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canManage ? <button className="icon-btn danger" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span />}
     </div>
   )

@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import {
-  ApiError, getIssue, getMe, getProject, getSetupStatus, listIssues, listProjects, listTokens, listUserProjects, listUsers,
+  ApiError, getIssue, getMe, getProject, getSetupStatus, listIssues, listIssuesWithClosed, listProjects, listTokens, listUserProjects, listUsers,
   qk, searchIssues, type Me,
 } from '../api'
 
@@ -39,6 +39,15 @@ export function useProject(key: string | undefined) {
 
 export function useIssues(key: string | undefined) {
   return useQuery({ queryKey: qk.issues(key), queryFn: () => listIssues(key!), enabled: !!key })
+}
+
+/**
+ * Every issue of the project, closed sprints included. Use it wherever a count or check must
+ * cover all issues (e.g. "is this lane empty", "N issues use this version"); useIssues leaves
+ * the issues of closed sprints out.
+ */
+export function useIssuesWithClosed(key: string | undefined) {
+  return useQuery({ queryKey: qk.issuesWithClosed(key), queryFn: () => listIssuesWithClosed(key!), enabled: !!key })
 }
 
 export function useIssue(issueKey: string | null | undefined) {

@@ -4,7 +4,7 @@ import { ApiError, createLane, deleteLane, reorderLanes, updateLane, type Lane, 
 import { confirmDialog } from '../../components/Dialog'
 import { Select } from '../../components/Picker'
 import { ErrorNote, Field, IconGrip, IconTrash, Modal, StatusDot } from '../../components/ui'
-import { useInvalidate, useIssues, useRun, useSubmit } from '../../hooks'
+import { useInvalidate, useIssuesWithClosed, useRun, useSubmit } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { toast } from '../../components/ui/toast'
 import { laneTone } from '../../lib/lanes'
@@ -15,7 +15,7 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
   const t = useT()
   const run = useRun()
   const invalidate = useInvalidate()
-  const issues = useIssues(data.project.key)
+  const issues = useIssuesWithClosed(data.project.key)
   const [lanes, setLanes] = useState(data.lanes)
   useEffect(() => setLanes(data.lanes), [data.lanes])
   const [newLane, setNewLane] = useState('')
@@ -47,8 +47,8 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
   }
 
   const askDelete = async (l: Lane) => {
-    // Lanes with issues need a target lane (separate dialog). The loaded issue list may not hold
-    // every issue (e.g. older done ones), so the server's "lane_not_empty" opens the dialog too.
+    // Lanes with issues need a target lane (separate dialog). The list includes closed sprints; the
+    // server's "lane_not_empty" opens the dialog too (list still loading, or an issue added meanwhile).
     if ((issues.data ?? []).some((i) => i.lane_id === l.id)) { setDeleting(l); return }
     const ok = await confirmDialog({ title: t('settings.deleteLaneTitle', { name: l.name }), confirmLabel: t('app.delete'), danger: true })
     if (!ok) return

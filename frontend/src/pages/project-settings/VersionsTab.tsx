@@ -3,7 +3,7 @@ import { createVersion, deleteVersion, updateVersion, type ProjectData, type Ver
 import { confirmDialog } from '../../components/Dialog'
 import { sortVersions } from '../../components/issue/IssueFields'
 import { IconTag, IconTrash } from '../../components/ui'
-import { useInvalidate, useIssues, useRun } from '../../hooks'
+import { useInvalidate, useIssuesWithClosed, useRun } from '../../hooks'
 import { formatDate, useLang, useT } from '../../i18n'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { NameInput } from './fields'
@@ -13,7 +13,7 @@ export function VersionsTab({ data }: { data: ProjectData }) {
   const t = useT()
   const run = useRun()
   const invalidate = useInvalidate()
-  const issues = useIssues(data.project.key)
+  const issues = useIssuesWithClosed(data.project.key)
   const canEdit = canEditRole(data.project.role)
   const canDelete = canManageRole(data.project.role)
   const [name, setName] = useState('')
@@ -53,7 +53,7 @@ export function VersionsTab({ data }: { data: ProjectData }) {
             <span>{t('version.name')}</span><span className="v-date">{t('version.releaseDate')}</span><span>{t('version.released')}</span><span className="v-count" /><span />
           </div>
           {sorted.map((v) => (
-            <VersionRow key={v.id} v={v} count={count(v.id)} canEdit={canEdit} canDelete={canDelete} onSave={(b) => save(v, b)} onDelete={() => remove(v)} />
+            <VersionRow key={v.id} v={v} count={issues.data ? count(v.id) : undefined} canEdit={canEdit} canDelete={canDelete} onSave={(b) => save(v, b)} onDelete={() => remove(v)} />
           ))}
         </div>
       )}
@@ -70,7 +70,8 @@ export function VersionsTab({ data }: { data: ProjectData }) {
 
 function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
   v: Version
-  count: number
+  /** undefined while the issues are loading */
+  count: number | undefined
   canEdit: boolean
   canDelete: boolean
   onSave: (b: Partial<Pick<Version, 'name' | 'release_date' | 'released'>>) => void
@@ -87,7 +88,7 @@ function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
       <input className="input input-sm v-date" type="date" disabled={!canEdit} value={v.release_date ?? ''} title={formatDate(v.release_date, lang)} aria-label={t('version.releaseDate')}
         onChange={(e) => onSave({ release_date: e.target.value || null })} />
       <label className="check v-rel"><input type="checkbox" disabled={!canEdit} checked={v.released} onChange={(e) => onSave({ released: e.target.checked })} /> {t('version.released')}</label>
-      <span className="muted small v-count">{count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
+      <span className="muted small v-count">{count === undefined ? '' : count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canDelete ? <button className="icon-btn danger v-del" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span className="v-del" />}
     </div>
   )

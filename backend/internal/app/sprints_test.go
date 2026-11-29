@@ -116,6 +116,17 @@ func TestCompleteSprintToBacklog(t *testing.T) {
 	}
 }
 
+func TestStartSprintRejectsEndBeforeStart(t *testing.T) {
+	f := newFixture(t)
+	var s domain.Sprint
+	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{}, 201, &s)
+	// The UI translates the code (err.invalid_dates) instead of showing the English message.
+	code, data := f.member.do("POST", "/api/sprints/"+itoa(s.ID)+"/start", map[string]any{"start_date": "2030-02-10", "end_date": "2030-02-01"})
+	if code != 400 || errCode(data) != "invalid_dates" {
+		t.Fatalf("end before start: %d %s", code, data)
+	}
+}
+
 func TestSprintForeignProject(t *testing.T) {
 	f := newFixture(t)
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)

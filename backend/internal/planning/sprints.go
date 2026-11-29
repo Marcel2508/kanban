@@ -259,7 +259,7 @@ func (svc *Service) StartSprint(w http.ResponseWriter, r *http.Request, u *domai
 		ed = &t
 	}
 	if *ed < *sd {
-		return httpx.BadRequest("end date is before start date")
+		return httpx.NewError(400, "invalid_dates", "end date is before start date")
 	}
 	if _, err := tx.Exec(`UPDATE sprints SET state = 'active', start_date = ?, end_date = ? WHERE id = ?`, sd, ed, s.ID); err != nil {
 		return err

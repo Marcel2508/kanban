@@ -20,6 +20,8 @@ export const qk = {
 
   allIssueLists: ['issues'] as const,
   issues: (projectKey: string | undefined) => ['issues', projectKey] as const,
+  /** all issues incl. closed sprints (settings counts and checks); nested, so issues(key) invalidates it */
+  issuesWithClosed: (projectKey: string | undefined) => ['issues', projectKey, 'with-closed'] as const,
   links: (projectKey: string | undefined) => ['issues', projectKey, 'links'] as const,
 
   allIssues: ['issue'] as const,

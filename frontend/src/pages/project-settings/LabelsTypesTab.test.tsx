@@ -16,7 +16,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const renderTab = (tab: 'labels' | 'types', role: Role) => {
   const client = testQueryClient()
-  client.setQueryData(qk.issues('WEB'), [issue({ label_ids: [1], type_id: 1 })])
+  client.setQueryData(qk.issuesWithClosed('WEB'),[issue({ label_ids: [1], type_id: 1 })])
   const data = projectData({ project: project({ role }), labels: LABELS, issue_types: TYPES })
   return renderWithProviders(tab === 'labels' ? <LabelsTab data={data} /> : <TypesTab data={data} />, { client })
 }
