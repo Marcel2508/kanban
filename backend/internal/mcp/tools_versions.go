@@ -12,7 +12,8 @@ import (
 
 var toolCreateVersion = tool{
 	Name: "create_version", Title: "Create version",
-	Description: "Creates a version (release target) in a project, e.g. \"1.4.0\". Issues can then be assigned to it via the version field.",
+	Description: "Creates a version (release target) in a project, e.g. \"1.4.0\". Issues can then be assigned to it via the version field. " +
+		"A version with a release date appears as a release on the roadmap; an epic without a target date of its own is placed at its version's release date.",
 	Schema: obj([]string{"project_key", "name"}, map[string]any{
 		"project_key":  p("string", "Project key"),
 		"name":         p("string", "Version name, e.g. 1.4.0"),
@@ -44,7 +45,7 @@ var toolCreateVersion = tool{
 
 var toolUpdateVersion = tool{
 	Name: "update_version", Title: "Update / release version",
-	Description: "Renames a version, changes its release date or description, or marks it as released (released: true).",
+	Description: "Renames a version, changes its release date or description, or marks it as released (released: true). The release date is the version's release on the roadmap.",
 	Schema: obj([]string{"project_key", "version"}, map[string]any{
 		"project_key":  p("string", "Project key"),
 		"version":      p("string", "Current version name"),

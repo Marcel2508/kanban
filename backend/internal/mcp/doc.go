@@ -36,7 +36,7 @@ Users are referenced by username (or "me"). Priorities: highest, high, medium, l
 Issues can carry a numeric estimate (story points or hours, per project; see estimation_unit in get_project).
 If a project uses sprints, the board shows only the active sprint; issues without sprint are in the backlog.
 Issues can be assigned to a version (release target); see versions in get_project.
-Epics are issues of the project's epic type (is_epic in get_project's issue_types): they group top-level issues (set "epic" on an issue; subtasks follow their parent), never run in a sprint and carry start/target dates for the roadmap. get_project lists the epics; get_issue of an epic shows its issues and progress.
+Epics are issues of the project's epic type (is_epic in get_project's issue_types): they group top-level issues (set "epic" on an issue; subtasks follow their parent), never run in a sprint and carry start/target dates for the roadmap. get_project lists the epics, list_issues filters by epic, get_issue of an epic shows its issues and progress. On the roadmap an epic without a target date uses its version's release date.
 Issues can be linked (blocks, duplicates, relates); get_issue shows links and blocked_by.
 Descriptions and comments support Markdown; mention people in comments with @username (they get notified).
 Comments can be edited (by their author) and deleted; get_issue lists comment and attachment ids.

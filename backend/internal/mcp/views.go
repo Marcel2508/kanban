@@ -65,12 +65,13 @@ func epicProgress(i domain.IssueSummary) string {
 
 // epicView is the compact form of an epic in get_project.
 func epicView(b *projectBundle, i domain.IssueSummary) map[string]any {
-	status := ""
+	status, done := "", false
 	if l := b.laneByID(i.LaneID); l != nil {
-		status = l.Name
+		status, done = l.Name, l.IsDone
 	}
-	return map[string]any{"key": i.Key, "title": i.Title, "status": status,
-		"start_date": i.StartDate, "target_date": i.TargetDate, "progress": epicProgress(i)}
+	return map[string]any{"key": i.Key, "title": i.Title, "status": status, "done": done,
+		"start_date": i.StartDate, "target_date": i.TargetDate, "version": b.versionName(i.VersionID),
+		"progress": epicProgress(i)}
 }
 
 // linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints).

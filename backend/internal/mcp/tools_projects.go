@@ -46,7 +46,7 @@ var toolListProjects = tool{
 
 var toolGetProject = tool{
 	Name: "get_project", Title: "Get project", ReadOnly: true,
-	Description: "Project details: workflow statuses (lanes, in board order), members with roles, sprints, versions, labels, issue types (is_epic marks the epic type) and epics with dates and progress. Call this before creating or updating issues to learn valid status names and usernames.",
+	Description: "Project details: workflow statuses (lanes, in board order), members with roles, sprints, versions, labels, issue types (is_epic marks the epic type) and epics with status, dates, target version and progress. Call this before creating or updating issues to learn valid status names and usernames.",
 	Schema:      obj([]string{"project_key"}, map[string]any{"project_key": p("string", "Project key, e.g. WEB")}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("project_key")
@@ -84,9 +84,10 @@ var toolGetProject = tool{
 			types = append(types, typeView(*t))
 		}
 		var epics []map[string]any
-		if b.hasEpicType() {
+		if b.epicType() != nil {
+			// All epics, also those that keep a closed sprint as history.
 			var issues []domain.IssueSummary
-			if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/issues", nil, &issues); err != nil {
+			if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/issues?include_closed=1", nil, &issues); err != nil {
 				return nil, err
 			}
 			epics = []map[string]any{}

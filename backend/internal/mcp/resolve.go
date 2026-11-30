@@ -205,33 +205,14 @@ func (b *projectBundle) isEpicType(id *int64) bool {
 	return false
 }
 
-// hasEpicType reports whether the project has an epic type.
-func (b *projectBundle) hasEpicType() bool {
+// epicType returns the project's epic type (nil when it has none).
+func (b *projectBundle) epicType() *domain.IssueType {
 	for _, t := range b.Types {
 		if t.IsEpic {
-			return true
+			return t
 		}
 	}
-	return false
-}
-
-// epic resolves an epic by issue key among the project's issues.
-func (b *projectBundle) epic(issues []domain.IssueSummary, key string) (*domain.IssueSummary, error) {
-	key = strings.TrimSpace(key)
-	var keys []string
-	for i := range issues {
-		if !b.isEpicType(issues[i].TypeID) {
-			continue
-		}
-		if strings.EqualFold(issues[i].Key, key) {
-			return &issues[i], nil
-		}
-		keys = append(keys, issues[i].Key)
-	}
-	if len(keys) == 0 {
-		return nil, fmt.Errorf("unknown epic %q: project %s has no epics", key, b.Project.Key)
-	}
-	return nil, fmt.Errorf("unknown epic %q; epics: %s", key, strings.Join(keys, ", "))
+	return nil
 }
 
 func (b *projectBundle) typeName(id *int64) string {
