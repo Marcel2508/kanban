@@ -52,6 +52,11 @@ export function sanitizeFilter(f: Filter, members: Member[], versions: Version[]
   return out
 }
 
+/** Resets the epic filter when its epic no longer exists (deleted, or no longer of the epic type). */
+export function dropMissingEpic(f: Filter, epics: Pick<Issue, 'id'>[]): Filter {
+  return isId(f.epic) && !epics.some((e) => String(e.id) === f.epic) ? { ...f, epic: 'all' } : f
+}
+
 export function isFiltered(f: Filter) {
   return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all' || (f.label ?? 'all') !== 'all' || (f.type ?? 'all') !== 'all' ||
     (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all' || (f.epic ?? 'all') !== 'all' || !!f.showEpics

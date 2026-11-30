@@ -5,7 +5,7 @@ import type { Issue } from '../../api'
 import { FilterBar } from '../../components/issue/FilterBar'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
-import { useIssueFilter } from '../../components/issue/useIssueFilter'
+import { useDropMissingEpic, useIssueFilter } from '../../components/issue/useIssueFilter'
 import { SprintMeta } from '../../components/sprint/SprintMeta'
 import { BoardSkeleton, Empty, EmptyState, IconBoard, IconInbox, IconPlus, toast } from '../../components/ui'
 import { useBlockedMap } from '../../features/links/hooks'
@@ -51,6 +51,7 @@ function Board() {
   const useSprints = !!data?.project.use_sprints
 
   const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
+  useDropMissingEpic(filter, setFilter, issues.data && data ? epics.epics : undefined)
   // Issues in board scope: all of them, or only the active sprint's. Epics (never in a sprint) only on request.
   const scoped = useMemo(() => {
     const all = (issues.data ?? []).filter((i) => filter.showEpics || !epics.isEpic(i))

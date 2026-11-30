@@ -10,7 +10,7 @@ import { FilterBar } from '../../components/issue/FilterBar'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
 import { QuickAdd } from '../../components/issue/QuickAdd'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
-import { useIssueFilter } from '../../components/issue/useIssueFilter'
+import { useDropMissingEpic, useIssueFilter } from '../../components/issue/useIssueFilter'
 import { SprintMeta } from '../../components/sprint/SprintMeta'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../../components/sprint/joinActiveSprint'
 import { Empty, IconPlus, IconSub, ListSkeleton, toast } from '../../components/ui'
@@ -81,13 +81,15 @@ function Backlog() {
   }, [data?.sprints, issues.data])
   // Subtasks are listed under their parent (indented, when expanded), never as rows of their own.
   const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
+  useDropMissingEpic(filter, setFilter, issues.data && data && (!includeDone || withClosed.data) ? epics.epics : undefined)
   // Epics are listed only on request (they never join a sprint; the roadmap is their place).
   const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null && (filter.showEpics || !epics.isEpic(i))), [issues.data, filter.showEpics, epics])
   const subs = useMemo(() => subtasksByParent(issues.data ?? []), [issues.data])
   // Filters (other than the default "open" status) also search subtasks: a hit shows up under its
   // parent, which is listed even if it doesn't match itself. Done subtasks count unless the status filter says otherwise.
+  // The epic alone doesn't search subtasks (they inherit their parent's, so every one would match and unfold), nor does "Show epics".
   const subHits = useMemo(() => {
-    if (!isFiltered({ ...filter, status: 'open' })) return new Set<number>()
+    if (!isFiltered({ ...filter, status: 'open', epic: 'all', showEpics: false })) return new Set<number>()
     const subFilter = (filter.status ?? 'open') === 'open' ? { ...filter, status: 'all' } : filter
     const all = (issues.data ?? []).filter((i) => i.parent_id !== null)
     return new Set(applyFilter(all, subFilter, me.user.id, { doneLanes, blocked, epicOf: epics.epicOf }).map((i) => i.id))

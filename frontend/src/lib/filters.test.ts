@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issue, member, version } from '../test/fixtures'
-import { applyFilter, emptyFilter, isFiltered, parseFilter, sanitizeFilter, type Filter } from './filters'
+import { applyFilter, dropMissingEpic, emptyFilter, isFiltered, parseFilter, sanitizeFilter, type Filter } from './filters'
 
 describe('applyFilter', () => {
   const me = 7
@@ -118,5 +118,12 @@ describe('epic filter', () => {
     expect(isFiltered({ ...emptyFilter, epic: '10' })).toBe(true)
     expect(isFiltered({ ...emptyFilter, showEpics: true })).toBe(true)
     expect(sanitizeFilter({ ...emptyFilter, epic: '10', showEpics: true }, [], [], [], [], [])).toEqual(emptyFilter)
+  })
+  it('drops an epic that no longer exists', () => {
+    const f = { ...emptyFilter, epic: '10', showEpics: true }
+    expect(dropMissingEpic(f, [{ id: 10 }])).toBe(f)
+    expect(dropMissingEpic(f, [{ id: 11 }])).toEqual({ ...f, epic: 'all' })
+    const none = { ...emptyFilter, epic: 'none' }
+    expect(dropMissingEpic(none, [])).toBe(none)
   })
 })

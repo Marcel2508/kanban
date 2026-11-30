@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { parseFilter, sanitizeFilter, type Filter } from '../../lib/filters'
-import type { ProjectData } from '../../api'
+import { dropMissingEpic, parseFilter, sanitizeFilter, type Filter } from '../../lib/filters'
+import type { Issue, ProjectData } from '../../api'
 
 /**
  * Per-page filter persisted in sessionStorage under `storageKey` (reloads when the key —
@@ -27,4 +27,16 @@ export function useIssueFilter(storageKey: string, project: ProjectData | undefi
   }, [project, f])
 
   return [f, set]
+}
+
+/**
+ * Resets a page's epic filter when that epic is gone (e.g. deleted while the filter was saved).
+ * `epics`: the epics of the issues the page shows; undefined while they are loading.
+ */
+export function useDropMissingEpic(filter: Filter, setFilter: (f: Filter) => void, epics: Pick<Issue, 'id'>[] | undefined) {
+  useEffect(() => {
+    if (!epics) return
+    const clean = dropMissingEpic(filter, epics)
+    if (clean !== filter) setFilter(clean)
+  }, [filter, setFilter, epics])
 }
