@@ -80,7 +80,7 @@ parent's epic), and only epics carry a start and target date. The import applies
 
 | Situation | Result |
 |---|---|
-| New project, or the target project has no epic type yet | the source's epic type becomes the epic type (with `--into`, an existing type of the same name is marked; the report says so). It never becomes the default type. |
+| New project, or the target project has no epic type yet | the source's epic type becomes the epic type (with `--into`, an existing type of the same name is marked; the report says so). It never becomes the default type: an existing type of that name that is the target project's default, or whose issues are subtasks or have subtasks, stays a normal type (warning). |
 | The target project's epic type has the same name (case-insensitive) | the source's epic type is mapped to it |
 | The target project has an epic type with another name | the source's epic type is imported as a **normal type**; its issues are no epics and memberships become “relates to” links (warning). If you later make it the epic type, these links can be turned into membership (Kanban offers it when you pick the epic type, see [epics-roadmap.md](epics-roadmap.md#turning-epics-on); API: `adopt_links`). |
 | Epic in an open sprint | imported without sprint (warning); a closed sprint is kept as history |
@@ -122,6 +122,11 @@ An import can be **repeated any number of times**. Kanban remembers which source
 | Project | a project created by an earlier run is reused automatically |
 
 This makes the import suitable for a transition period in which both systems run in parallel. Note: changes to these fields in Kanban are overwritten with the source's state.
+
+Types are matched **by name**. If you renamed the epic type in Kanban after the first run (other than in upper/lower
+case), the next run treats the source's epic type as a normal type (see [Epics](#epics)): it is created again under
+its source name, the imported epics get that type and stop being epics, their issues lose the epic (a “relates to” link instead) and
+their dates are removed (warnings). Rename the type back before importing again.
 
 ## Report
 
