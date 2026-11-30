@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { login as signIn } from '../../api'
+import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { ErrorNote, Field } from '../../components/ui'
 import { SsoButton, useOidcConfig, useSsoError } from '../../features/oidc/Sso'
@@ -57,7 +58,10 @@ export default function LoginPage({ appName }: { appName: string }) {
           </>
         )}
       </form>
-      <SourceLink className="source-link-auth" />
+      <div className="auth-foot">
+        <SourceLink />
+        <LangSwitch signedIn={false} />
+      </div>
     </div>
   )
 }

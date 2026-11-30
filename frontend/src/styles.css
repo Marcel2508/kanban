@@ -202,9 +202,21 @@ kbd {
   .source-link a, .panel-crumbs a { display: inline-block; padding: 8px 4px; margin: -8px -4px; }
 }
 .source-link a:hover { color: var(--text-2); text-decoration: underline; }
-.source-link-sidebar { padding: 6px 8px 0; }
+.side-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 4px 0 8px; }
+.auth-foot { align-self: end; display: flex; align-items: center; gap: 12px; }
+/* DE/EN switch (sidebar footer, login / setup) */
+.lang-switch { display: inline-flex; gap: 1px; padding: 1px; border-radius: 7px; background: var(--bg-sunken); border: 1px solid var(--border); flex: none; }
+.lang-switch button {
+  height: 20px; min-width: 26px; padding: 0 5px; border: 0; border-radius: 5px; background: transparent; color: var(--muted);
+  font: inherit; font-size: 10.5px; font-weight: 650; letter-spacing: .3px; cursor: pointer;
+}
+.lang-switch button:hover { color: var(--text); }
+.lang-switch button.on { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-xs); }
+.lang-switch button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .lang-switch button { height: 32px; min-width: 40px; font-size: 12px; }
+}
 .source-link-dialog { display: block; margin-top: 14px; text-align: center; }
-.source-link-auth { align-self: end; }
 .main { flex: 1; min-width: 0; overflow: auto; position: relative; }
 
 .mobile-bar { display: none; }

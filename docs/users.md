@@ -25,6 +25,14 @@ Accounts can also be created automatically:
 
 Sign-in works with the email address or the username.
 
+## Language
+
+The interface is available in German and English. Before sign-in it follows the browser's language (German → DE,
+anything else → EN); the **DE / EN** switch below the sign-in form overrides that on the device. Signed in, the
+profile language applies: change it with the **DE / EN** switch at the bottom of the sidebar or under **Profile**. It
+is also the language of notification emails. New accounts get the browser's language (setup, SSO) or the one the admin
+picks.
+
 ## Deactivating
 
 In the edit-user dialog, untick **Active**. The person is signed out immediately and can no longer sign in (also not

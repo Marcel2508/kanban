@@ -7,6 +7,7 @@ import { projectBadge } from '../../lib/format'
 import { modKeyLabel } from '../../lib/keyboard'
 import { Picker } from '../Picker'
 import { Avatar, IconBoard, IconChevronDown, IconGear, IconKeyboard, IconList, IconLogout, IconSearch, IconShield, IconUser } from '../ui'
+import { LangSwitch } from './LangSwitch'
 import { ColorModeSwitch } from '../../features/theme/ColorModeSwitch'
 import { SourceLink } from './SourceLink'
 
@@ -86,7 +87,10 @@ export function Sidebar({ me, current, section, open, onSearch, onHelp, onLogout
         </div>
         <ColorModeSwitch />
       </div>
-      <SourceLink className="source-link-sidebar" />
+      <div className="side-foot">
+        <SourceLink />
+        <LangSwitch signedIn />
+      </div>
     </aside>
   )
 }

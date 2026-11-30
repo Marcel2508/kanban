@@ -31,6 +31,7 @@ export interface ProfileUpdate {
   clear_default_project?: boolean
 }
 export const updateMe = (body: ProfileUpdate) => patch<User>('/me', body)
+export const updateMyLang = (lang: Lang) => patch<User>('/me', { lang })
 export const changePassword = (current: string, next: string) => post('/me/password', { current, new: next })
 
 export const sendTestEmail = (to: string) => post('/admin/test-email', { to })

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { completeSetup, type SetupRequest } from '../../api'
+import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { ErrorNote, Field } from '../../components/ui'
 import { Brand } from '../../features/theme/Brand'
 import { useInvalidate, useSubmit } from '../../hooks'
-import { browserLang, useT } from '../../i18n'
+import { deviceLang, useT } from '../../i18n'
 import { suggestKey } from '../../lib/projectKey'
 
 type SetupForm = Omit<SetupRequest, 'lang' | 'app_url'>
@@ -21,7 +22,7 @@ export default function SetupPage({ appName, tokenRequired = false }: { appName:
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     submit(async () => {
-      await completeSetup({ ...f, lang: browserLang(), app_url: window.location.origin })
+      await completeSetup({ ...f, lang: deviceLang(), app_url: window.location.origin })
       await invalidate.me()
     })
   }
@@ -59,7 +60,10 @@ export default function SetupPage({ appName, tokenRequired = false }: { appName:
         <ErrorNote error={error} />
         <button className="btn btn-primary btn-block" disabled={busy}>{t('auth.setupDone')}</button>
       </form>
-      <SourceLink className="source-link-auth" />
+      <div className="auth-foot">
+        <SourceLink />
+        <LangSwitch signedIn={false} />
+      </div>
     </div>
   )
 }

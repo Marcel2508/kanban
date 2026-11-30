@@ -4,7 +4,7 @@ import Layout from '../components/layout/Layout'
 import { Empty, ListSkeleton, Spinner, Toaster } from '../components/ui'
 import { useApplyTheme, useTheme } from '../features/theme/api'
 import { useIssue, useMe, useMeData, useSetupStatus } from '../hooks'
-import { browserLang, I18nProvider, useT } from '../i18n'
+import { I18nProvider, useDeviceLang, useT } from '../i18n'
 import LoginPage from '../pages/auth/LoginPage'
 import SetupPage from '../pages/auth/SetupPage'
 import BacklogRoute from '../pages/backlog/BacklogPage'
@@ -24,7 +24,8 @@ export default function App() {
   useApplyTheme(theme.data)
   const appName = theme.data?.app_name ?? me.data?.app_name ?? setup.data?.app_name ?? 'Kanban'
 
-  const lang = me.data?.user.lang ?? browserLang()
+  const deviceLang = useDeviceLang()
+  const lang = me.data?.user.lang ?? deviceLang
   useEffect(() => {
     document.documentElement.lang = lang
     // Signed in, the notification hook owns the title (adds the unread count).

@@ -42,9 +42,7 @@ export function I18nProvider({ lang, children }: { lang: Lang; children: ReactNo
 export const useT = () => useContext(Ctx).t
 export const useLang = () => useContext(Ctx).lang
 
-export function browserLang(): Lang {
-  return navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en'
-}
+export { deviceLang, setDeviceLang, useDeviceLang } from './deviceLang'
 
 /** Translate an ApiError (or anything thrown) into a user-facing message. */
 export function errorText(t: T, e: unknown): string {
