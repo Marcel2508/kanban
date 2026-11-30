@@ -1,7 +1,7 @@
 // Roadmap page (/p/KEY/roadmap): the project's epics on a timeline (desktop) or as a list grouped
 // by month (mobile), the "no target date" tray, release flags and the PDF export.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Picker } from '../../components/Picker'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
@@ -43,6 +43,9 @@ function Roadmap() {
   const [todayTick, setTodayTick] = useState(0)
   const [pdfOpen, setPdfOpen] = useState(false)
   const [printing, setPrinting] = useState<PrintOptions | null>(null)
+  // focus goes back to "Export PDF" when the dialog or the print preview closes
+  const exportBtn = useRef<HTMLButtonElement>(null)
+  const backToExport = () => exportBtn.current?.focus({ preventScroll: true })
   const data = project.data
   const et = data ? findEpicType(data.issue_types) : undefined
   const canEdit = !!data && canEditRole(data.project.role)
@@ -169,7 +172,7 @@ function Roadmap() {
         <div className="head-actions">
           {!canEdit && <span className="badge">{t('app.readonly')}</span>}
           {et && rows.length > 0 && (
-            <button className="btn" onClick={() => setPdfOpen(true)} title={t('roadmap.exportPdf')}><IconDownload /> <span className="btn-label">{t('roadmap.exportPdf')}</span></button>
+            <button ref={exportBtn} className="btn" onClick={() => setPdfOpen(true)} title={t('roadmap.exportPdf')}><IconDownload /> <span className="btn-label">{t('roadmap.exportPdf')}</span></button>
           )}
           {et && canEdit && (
             <button className="btn btn-primary" onClick={() => setCreating(true)} title={`${t('roadmap.newEpic')} (C)`}><IconPlus /> <span className="btn-label">{t('roadmap.newEpic')}</span> <kbd>C</kbd></button>
@@ -183,11 +186,11 @@ function Roadmap() {
         <PdfDialog
           projectName={data.project.name}
           range={defaultRange(sortScheduled(rows).map(datesOf), today)}
-          onClose={() => setPdfOpen(false)}
+          onClose={() => { setPdfOpen(false); backToExport() }}
           onCreate={(o) => { setPdfOpen(false); setPrinting(o) }}
         />
       )}
-      {printing && et && <PrintView opts={printing} rows={rows} versions={data.versions} epicType={et} today={today} onClose={() => setPrinting(null)} />}
+      {printing && et && <PrintView opts={printing} rows={rows} versions={data.versions} epicType={et} today={today} onClose={() => { setPrinting(null); backToExport() }} />}
       {creating && et && data && <LazyCreateIssueModal data={data} defaults={{ type_id: et.id }} onClose={() => setCreating(false)} onCreated={(i) => open(i.key)} />}
     </div>
   )

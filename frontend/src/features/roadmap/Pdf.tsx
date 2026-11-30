@@ -3,7 +3,7 @@
 // The default is the customer version: timeline over the full width, titles and progress in %,
 // no issue keys, assignees or status. "Details" adds the epic list with keys and status.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { IssueType, Version } from '../../api'
 import { Select } from '../../components/Picker'
@@ -130,8 +130,11 @@ export function PrintView({ opts, rows, versions, epicType, today, onClose }: {
   const showToday = opts.today && todayAt >= 0 && todayAt <= 1
   const timeW = opts.details ? PAGE_W - SIDE_W : PAGE_W
   const pct = (f: number) => `${f * 100}%`
+  const printBtn = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
+    // focus into the layer (aria-modal): keyboard users must not tab through the page behind it
+    printBtn.current?.focus({ preventScroll: true })
     document.body.classList.add('rm-printing')
     const id = window.setTimeout(() => window.print(), 300)
     return () => {
@@ -199,7 +202,7 @@ export function PrintView({ opts, rows, versions, epicType, today, onClose }: {
       <style>{'@page { size: A4 landscape; margin: 10mm 12mm; }'}</style>
       <div className="rmp-toolbar">
         <span>{t('roadmap.pdf.preview')}</span>
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>{t('roadmap.pdf.print')}</button>
+        <button ref={printBtn} type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>{t('roadmap.pdf.print')}</button>
         <button type="button" className="btn btn-sm" onClick={onClose}>{t('app.close')}</button>
       </div>
       <div className={`rmp-sheet lc-${epicType.color} ${opts.details ? 'details' : 'client'}`}>

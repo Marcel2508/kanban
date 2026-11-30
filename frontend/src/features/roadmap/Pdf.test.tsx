@@ -74,6 +74,43 @@ describe('PDF export', () => {
     expect(document.body.classList.contains('rm-printing')).toBe(false)
   })
 
+  it('the preview takes the focus; Escape closes it and focus returns to "Export PDF"', async () => {
+    const dlg = await openDialog()
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
+    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+    expect(view.getAttribute('aria-modal')).toBe('true')
+    expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Print / save as PDF' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Website Relaunch – Roadmap' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Export PDF' }))
+  })
+
+  it('a period over 15 months is shown in quarters', async () => {
+    const dlg = await openDialog()
+    fireEvent.click(within(dlg).getByRole('button', { name: 'From' }))
+    fireEvent.click(screen.getByRole('option', { name: 'January 2026' }))
+    fireEvent.click(within(dlg).getByRole('button', { name: 'To' }))
+    fireEvent.click(screen.getByRole('option', { name: 'June 2027' }))
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
+    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+    expect([...view.querySelectorAll('.rmp-months span')].map((x) => x.textContent)).toEqual(['Q1 2026', 'Q2', 'Q3', 'Q4', 'Q1 2027', 'Q2'])
+  })
+
+  it('leaves out epics, releases and the today line outside the period', async () => {
+    const dlg = await openDialog()
+    fireEvent.click(within(dlg).getByRole('button', { name: 'From' }))
+    fireEvent.click(screen.getByRole('option', { name: 'February 2027' }))
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
+    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+    expect(view.querySelector('.rmp-head .sub')?.textContent).toBe('As of 30 Nov 2026 · February 2027 to April 2027')
+    expect([...view.querySelectorAll('.rmp-months span')].map((x) => x.textContent)).toEqual(['Feb 2027', 'Mar', 'Apr'])
+    // Checkout & payments ends in January; only the milestone in March is left
+    expect(view.querySelectorAll('.rmp-row')).toHaveLength(1)
+    expect(view.querySelector('.rmp-dlabel')?.textContent).toBe('Blog migration15 Mar')
+    expect(view.querySelectorAll('.rmp-flag')).toHaveLength(0)
+    expect(view.querySelector('.rmp-today')).toBeNull()
+  })
+
   it('details version: list with keys, status and counts; options switch parts off', async () => {
     const dlg = await openDialog()
     fireEvent.click(within(dlg).getByLabelText('Details (list, issue keys, status)'))
