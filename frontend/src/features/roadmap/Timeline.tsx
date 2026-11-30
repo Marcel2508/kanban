@@ -3,11 +3,13 @@
 // Editors drag bars, edges, milestones, release flags and tray chips (pointer events, mouse and touch).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { IssueType, Member, Version } from '../../api'
 import { TypeIcon } from '../../components/issue/Types'
 import { useWindowEvent } from '../../hooks'
 import { useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
+import { isCoarsePointer } from '../../lib/viewport'
 import type { useRoadmapActions } from './hooks'
 import { datesOf, releases, type EpicRow, type ScheduledRow } from './model'
 import { EpicStatus, MiniProgress } from './parts'
@@ -61,6 +63,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
   const dragRef = useRef<Drag | null>(null)
   const suppressClick = useRef(false)
   const [hover, setHover] = useState<string | null>(null)
+  const canDrag = canEdit && !isCoarsePointer()
   const [pop, setPop] = useState<string | null>(null)
   // The visible part of the timeline (px), so tooltips and popovers open inside it.
   const [view, setView] = useState({ l: 0, r: 0 })
@@ -98,7 +101,12 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
       if (!row) return
       const before = datesOf(row)
       const body = dragPatch(before, applyDrag(d.mode, before, d.delta))
-      if (body) void actions.patchEpic(d.key, body)
+      if (!body) return
+      // A stored start hidden because it lies after the target (e.g. a target taken from a moved
+      // release) would make the server refuse a new target before it: the epic becomes a milestone.
+      const start = row.epic.start_date
+      if (body.target_date && !('start_date' in body) && start && start > body.target_date) body.start_date = null
+      void actions.patchEpic(d.key, body)
     } else if (d.kind === 'release') {
       if (d.delta !== 0) void actions.moveRelease(d.id, addDays(d.orig, d.delta))
     } else if (d.date) {
@@ -145,7 +153,8 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
   }, [dragging, width, range, rows, tray, actions])
 
   const startDrag = (e: React.PointerEvent, d: Drag) => {
-    if (!canEdit || e.button !== 0) return
+    // No dragging with touch: a finger swiping across the timeline must scroll it, not move epics.
+    if (!canDrag || e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
     setHover(null)
@@ -173,6 +182,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
   const showToday = todayAt >= 0 && todayAt <= 1
   const draggedEpic = drag?.kind === 'epic' && drag.moved ? rows.find((r) => r.epic.key === drag.key) : undefined
   const hovered = !drag && hover ? rows.findIndex((r) => r.epic.key === hover) : -1
+  const origin = useOrigin(timeRef, hovered >= 0 || pop !== null)
   const ghostDate = pop ?? (drag?.kind === 'chip' ? drag.date : null)
   const bodyH = Math.max(rows.length, 1) * ROW_H
 
@@ -288,10 +298,10 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
                       <span className="lbl">
                         {inside ? <>{r.done && '✓ '}{r.epic.title}<span>{count}</span></> : r.done && w >= 24 ? '✓' : null}
                       </span>
-                      {canEdit && !p.clipStart && (
+                      {canDrag && !p.clipStart && (
                         <span className="rm-handle start" title={t('roadmap.dragStart')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'start', x0: e.clientX, delta: 0, moved: false })} />
                       )}
-                      {canEdit && !p.clipEnd && (
+                      {canDrag && !p.clipEnd && (
                         <span className="rm-handle end" title={t('roadmap.dragEnd')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'end', x0: e.clientX, delta: 0, moved: false })} />
                       )}
                     </button>
@@ -304,10 +314,10 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
             </div>
 
             {draggedEpic && <DragLabel row={draggedEpic} dates={shown(draggedEpic)} index={rows.indexOf(draggedEpic)} range={range} width={width} />}
-            {hovered >= 0 && (
-              <Tooltip row={rows[hovered]!} index={hovered} count={rows.length} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} />
+            {hovered >= 0 && origin && (
+              <Tooltip row={rows[hovered]!} index={hovered} count={rows.length} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} origin={origin} />
             )}
-            {pop && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} onClose={() => setPop(null)} onCreate={actions.addRelease} />}
+            {pop && origin && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} origin={origin} onClose={() => setPop(null)} onCreate={actions.addRelease} />}
           </div>
         </div>
       </div>
@@ -357,8 +367,10 @@ function DragLabel({ row, dates, index, range, width }: { row: ScheduledRow; dat
   )
 }
 
-function Tooltip({ row, index, count, members, canEdit, epicType, x, view }: {
+function Tooltip({ row, index, count, members, canEdit, epicType, x, view, origin }: {
   row: ScheduledRow
+  /** viewport position of the timeline's top-left corner (the tooltip is portalled to the body) */
+  origin: { x: number; y: number }
   index: number
   count: number
   members: Member[]
@@ -375,8 +387,8 @@ function Tooltip({ row, index, count, members, canEdit, epicType, x, view }: {
   const top = HEAD_H + index * ROW_H + (below ? ROW_H - 6 : 6)
   const assignee = memberName(members, row.epic.assignee_id)
   const dates = datesOf(row)
-  return (
-    <div className={`rm-tip ${below ? '' : 'above'}`} style={{ left: Math.max(view.l + 4, Math.min(x, view.r - 324)), top }} role="tooltip">
+  return createPortal(
+    <div className={`rm-tip ${below ? '' : 'above'}`} style={{ left: origin.x + Math.max(view.l + 4, Math.min(x, view.r - 324)), top: origin.y + top }} role="tooltip" id="rm-tip">
       <h5><TypeIcon type={epicType} />{row.epic.title}</h5>
       <dl>
         <dt>{dates.start ? t('roadmap.tip.period') : t('roadmap.tip.target')}</dt>
@@ -388,13 +400,37 @@ function Tooltip({ row, index, count, members, canEdit, epicType, x, view }: {
         <dd>{[row.lane?.name, assignee].filter(Boolean).join(' · ')}</dd>
       </dl>
       <div className="foot">{canEdit ? t('roadmap.tip.hint') : t('roadmap.tip.hintRead')}</div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
+/** Viewport position of an element's top-left corner, kept current while scrolling/resizing. */
+function useOrigin(ref: React.RefObject<HTMLElement | null>, active: boolean): { x: number; y: number } | null {
+  const [o, setO] = useState<{ x: number; y: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!active || !el) return setO(null)
+    const update = () => {
+      const r = el.getBoundingClientRect()
+      setO({ x: r.left, y: r.top })
+    }
+    update()
+    window.addEventListener('scroll', update, true)
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', update)
+    }
+  }, [ref, active])
+  return o
+}
+
 /** "New release" popover at a date of the release row. */
-function ReleasePopover({ date, x, view, onClose, onCreate }: {
+function ReleasePopover({ date, x, view, origin, onClose, onCreate }: {
   date: string
+  /** viewport position of the timeline's top-left corner (the popover is portalled to the body) */
+  origin: { x: number; y: number }
   x: number
   view: { l: number; r: number }
   onClose: () => void
@@ -421,11 +457,11 @@ function ReleasePopover({ date, x, view, onClose, onCreate }: {
     if (ok) onClose()
   }
   const left = x + 280 > view.r ? Math.max(view.l + 4, x - 274) : x + 14
-  return (
+  return createPortal(
     <form
       ref={ref}
       className="rm-pop"
-      style={{ left, top: MONTHS_H + REL_H - 4 }}
+      style={{ left: origin.x + left, top: origin.y + MONTHS_H + REL_H - 4 }}
       onSubmit={submit}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}
       aria-label={t('roadmap.newRelease')}
@@ -443,7 +479,8 @@ function ReleasePopover({ date, x, view, onClose, onCreate }: {
         <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>{t('app.cancel')}</button>
         <button className="btn btn-sm btn-primary" disabled={!name.trim() || !day || busy}>{t('app.create')}</button>
       </div>
-    </form>
+    </form>,
+    document.body,
   )
 }
 

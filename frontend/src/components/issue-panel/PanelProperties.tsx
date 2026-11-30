@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { IssueDetail, IssuePatch, Priority, ProjectData } from '../../api'
 import { useIssues, useMeData } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
@@ -33,10 +33,16 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
   return (
     <div className="panel-quick">
       {(data.issue_types.length > 0 || issue.type_id != null) && (
-        <TypePicker types={data.issue_types} disabled={!canEdit} value={issue.type_id} onChange={async (v) => {
-          // An epic that becomes another type lets go of its issues: ask first.
-          const leaving = isEpic(issue, data.issue_types) && !data.issue_types.some((x) => x.id === v && x.is_epic)
-          if (leaving && issue.child_count > 0 && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: t('issue.unEpicMessage', { n: issue.child_count }), confirmLabel: t('issue.unEpicConfirm') }))) return
+        <TypePicker types={data.issue_types} noEpic={issue.subtask_count > 0} disabled={!canEdit} value={issue.type_id} onChange={async (v) => {
+          const wasEpic = isEpic(issue, data.issue_types)
+          const toEpic = data.issue_types.some((x) => x.id === v && x.is_epic)
+          // An epic that becomes another type lets go of its issues and dates: ask first.
+          if (wasEpic && !toEpic && (issue.child_count > 0 || issue.start_date || issue.target_date)
+            && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: t('issue.unEpicMessage', { n: issue.child_count }), confirmLabel: t('issue.unEpicConfirm') }))) return
+          // Becoming an epic takes the issue out of its sprint, parent and epic: ask first.
+          const openSprint = data.sprints.some((s) => s.id === issue.sprint_id && s.state !== 'closed')
+          if (!wasEpic && toEpic && (openSprint || issue.parent_id !== null || issue.epic_id !== null)
+            && !(await confirmDialog({ title: t('issue.toEpicTitle'), message: t('issue.toEpicMessage'), confirmLabel: t('issue.unEpicConfirm') }))) return
           update({ type_id: v })
         }} />
       )}
@@ -187,6 +193,7 @@ function Prop({ label, children, wide }: { label: string; children: ReactNode; w
 /**
  * A date (YYYY-MM-DD) that saves when it is complete and the field is left or Enter is pressed
  * (not on every keystroke, which a native date input reports as a valid date while typing the year).
+ * After saving it shows the stored value again, so a refused date doesn't look saved.
  */
 function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   value: string | null
@@ -194,14 +201,24 @@ function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   max?: string | null
   disabled?: boolean
   ariaLabel: string
-  onSave: (v: string | null) => void
+  onSave: (v: string | null) => Promise<void> | void
 }) {
   const t = useT()
   const [draft, setDraft] = useState(value ?? '')
+  const latest = useRef(value)
+  const sending = useRef<string | null | undefined>(undefined)
+  latest.current = value
   useEffect(() => setDraft(value ?? ''), [value])
-  const commit = (v: string) => {
+  const commit = async (v: string) => {
     const next = v || null
-    if (next !== value) onSave(next)
+    if (next === value || next === sending.current) return // unchanged, or Enter followed by blur
+    sending.current = next
+    try {
+      await onSave(next)
+    } finally {
+      sending.current = undefined
+      setDraft(latest.current ?? '')
+    }
   }
   return (
     <span className="date-field">

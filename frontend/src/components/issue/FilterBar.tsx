@@ -18,7 +18,7 @@ const MAX_AVATARS = 7
  * Text search, avatar quick filters and assignee/priority/version/"more" pickers above board and
  * backlog. With `lanes` (backlog) there is also a status filter, which can show done issues.
  */
-export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], epics = [], lanes, shown, total }: {
+export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], epics = [], canShowEpics = true, lanes, shown, total }: {
   filter: Filter
   onChange: (f: Filter) => void
   members: Member[]
@@ -27,6 +27,8 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
   types?: IssueType[]
   /** the project's epics (epic filter); with an epic type, "more" can also show the epics themselves */
   epics?: Issue[]
+  /** offer "Show epics" (not on a sprint board: epics are never in a sprint) */
+  canShowEpics?: boolean
   /** shows the status filter (backlog; on the board the lanes are the status) */
   lanes?: Lane[]
   shown: number
@@ -224,7 +226,7 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
             { value: 'blocked', label: t('filter.blocked') },
             { value: 'unestimated', label: t('filter.unestimated') },
             // a toggle next to the single choice above: epics are hidden from board and backlog unless shown
-            ...(epicType ? [{ value: 'epics', label: t('epic.show'), hint: filter.showEpics ? '✓' : undefined, icon: <TypeIcon type={epicType} /> }] : []),
+            ...(epicType && canShowEpics ? [{ value: 'epics', label: t('epic.show'), hint: filter.showEpics ? '✓' : undefined, icon: <TypeIcon type={epicType} /> }] : []),
           ]}
         >
           <IconFilter />

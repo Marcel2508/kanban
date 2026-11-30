@@ -134,6 +134,20 @@ describe('roadmap page', () => {
     expect(patches).toEqual([['/api/issues/WEB-18', { start_date: '2027-01-25' }], ['/api/issues/WEB-22', { target_date: '2027-03-01' }]])
   })
 
+  it('a milestone with a hidden start after its new target loses the start', async () => {
+    // e.g. the target came from a release that was moved before the start
+    const issues = EPICS.map((e) => (e.key === 'WEB-22' ? { ...e, start_date: '2027-04-01' } : e))
+    const { container, calls } = setup({ issues })
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    const dia = container.querySelector('.rm-dia[data-epic="WEB-22"]')!
+    fireEvent.pointerDown(dia, { clientX: 100, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 100 - 4.8 * 14 })
+    fireEvent.pointerUp(window)
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const patch = calls.find((c) => c.method === 'PATCH')!
+    expect([patch.url, JSON.parse(String(patch.init?.body))]).toEqual(['/api/issues/WEB-22', { target_date: '2027-03-01', start_date: null }])
+  })
+
   it('viewers read only: no handles, no dragging, no release creation', async () => {
     const { container, calls } = setup({ data: roadmapProject('viewer') })
     await screen.findByRole('heading', { name: 'Roadmap' })

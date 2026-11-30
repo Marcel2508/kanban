@@ -140,7 +140,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
           upload={{ defer: (token, file) => pendingUploads.current.set(token, file) }}
         />
         <div className="create-props">
-          {data.issue_types.length > 0 && <TypePicker caret={false} types={data.issue_types} value={f.type_id} onChange={(v) => setF({ ...f, type_id: v })} />}
+          {data.issue_types.length > 0 && <TypePicker caret={false} types={data.issue_types} noEpic={!!defaults?.parent_id} value={f.type_id} onChange={(v) => setF({ ...f, type_id: v })} />}
           <Picker className="pill" ariaLabel={t('issue.status')} value={String(f.lane_id)} options={statusOptions(lanes)} onChange={(v) => setF({ ...f, lane_id: Number(v) })}>
             {lane && <StatusDot tone={laneTone(lane, lanes)} />}<span className="label">{lane?.name}</span>
           </Picker>

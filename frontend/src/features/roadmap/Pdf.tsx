@@ -140,7 +140,10 @@ export function PrintView({ opts, rows, versions, epicType, today, onClose }: {
     }
   }, [])
   useWindowEvent('keydown', (e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented) onClose()
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault() // closes only the preview, not an issue panel behind it
+      onClose()
+    }
   })
 
   const progressText = (r: ScheduledRow) => (opts.details ? `${r.progress.done}/${r.progress.total}` : `${percent(r.progress)} %`)
@@ -192,7 +195,7 @@ export function PrintView({ opts, rows, versions, epicType, today, onClose }: {
   ].filter(Boolean)
 
   return createPortal(
-    <div className="rm-print" role="dialog" aria-label={opts.title}>
+    <div className="rm-print" role="dialog" aria-modal aria-label={opts.title}>
       <style>{'@page { size: A4 landscape; margin: 10mm 12mm; }'}</style>
       <div className="rmp-toolbar">
         <span>{t('roadmap.pdf.preview')}</span>

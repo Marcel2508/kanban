@@ -8,7 +8,8 @@ import { issue, issueDetail, lane, project, projectData } from '../../test/fixtu
 import { mockFetch, renderWithProviders, testQueryClient } from '../../test/render'
 import { activityText } from './activity'
 import { EpicChildren } from './EpicChildren'
-import { PropertyList } from './PanelProperties'
+import { PropertyList, QuickProperties } from './PanelProperties'
+import CreateIssueModal from '../issue/CreateIssueModal'
 import { makeT } from '../../i18n'
 
 const type = (p: Partial<IssueType>): IssueType => ({ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: false, is_epic: false, ...p })
@@ -87,6 +88,61 @@ describe('epic panel', () => {
     expect(update).toHaveBeenCalledWith({ start_date: null })
   })
 
+  it('shows the stored date again when saving fails', async () => {
+    // like the panel's update: the error is shown as a toast, the promise resolves, the issue is unchanged
+    const update = vi.fn(async () => {})
+    const { container } = renderWithProviders(<PropertyList issue={epic} data={data} canEdit update={update} />)
+    const start = within(container.querySelector('.props') as HTMLElement).getByLabelText('Start') as HTMLInputElement
+    fireEvent.change(start, { target: { value: '2027-05-01' } })
+    fireEvent.keyDown(start, { key: 'Enter' })
+    fireEvent.blur(start) // Enter, then leaving the field: one request
+    await waitFor(() => expect(start.value).toBe('2027-01-10'))
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks before an epic stops being one or an issue becomes one', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const user = userEvent.setup()
+    const update = vi.fn()
+    const { unmount } = renderWithProviders(<QuickProperties issue={epic} data={data} canEdit update={update} />)
+    await user.click(screen.getByRole('button', { name: 'Type' }))
+    await user.click(screen.getByRole('option', { name: 'Task' }))
+    expect(confirm).toHaveBeenCalledWith('No longer an epic?')
+    expect(update).not.toHaveBeenCalled()
+    unmount()
+    const inEpic = issueDetail({ id: 5, key: 'WEB-5', type_id: 1, epic_id: 10 })
+    renderWithProviders(<QuickProperties issue={inEpic} data={data} canEdit update={update} />)
+    await user.click(screen.getByRole('button', { name: 'Type' }))
+    await user.click(screen.getByRole('option', { name: 'Epic' }))
+    expect(confirm).toHaveBeenLastCalledWith('Turn into an epic?')
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('does not offer the epic type to issues with subtasks', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<QuickProperties issue={issueDetail({ id: 6, type_id: 1, subtask_count: 2 })} data={data} canEdit update={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Type' }))
+    expect(screen.queryByRole('option', { name: 'Epic' })).toBeNull()
+  })
+
+  it('creates an epic with dates and without sprint; other issues with an epic', async () => {
+    const user = userEvent.setup()
+    const sprintData = projectData({ project: project({ use_sprints: true }), issue_types: [TASK, EPIC], lanes: LANES })
+    const { unmount } = renderWithProviders(<CreateIssueModal data={sprintData} defaults={{ sprint_id: 5, type_id: 7 }} onClose={() => {}} />)
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Search')
+    fireEvent.change(screen.getByLabelText('Target date'), { target: { value: '2027-03-31' } })
+    await user.click(screen.getByRole('button', { name: /Create issue/ }))
+    await waitFor(() => expect(body('POST', '/api/projects/WEB/issues')).toMatchObject({ title: 'Search', type_id: 7, sprint_id: null, start_date: null, target_date: '2027-03-31' }))
+    expect(body('POST', '/api/projects/WEB/issues')).not.toHaveProperty('epic_id')
+    unmount()
+    fetchMock.calls.length = 0
+    renderWithProviders(<CreateIssueModal data={sprintData} defaults={{ epic_id: 10 }} onClose={() => {}} />)
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Refunds')
+    await user.click(screen.getByRole('button', { name: /Create issue/ }))
+    await waitFor(() => expect(body('POST', '/api/projects/WEB/issues')).toMatchObject({ title: 'Refunds', epic_id: 10 }))
+  })
+
   it('offers an epic picker on other issues', () => {
     const client = testQueryClient()
     client.setQueryData(qk.issues('WEB'), [epic, issue({ id: 5, key: 'WEB-5', epic_id: 10 })])
@@ -116,6 +172,16 @@ describe('epic type setting', () => {
     expect(radios[0]).toHaveProperty('disabled', true) // Task is the default
     await user.click(radios[1])
     await waitFor(() => expect(body('PATCH', '/api/issue-types/7')).toEqual({ is_epic: true, adopt_links: false }))
+  })
+
+  it('warns that deleting the epic type ends the epics', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const user = userEvent.setup()
+    render([TASK, EPIC])
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[1])
+    expect(confirm).toHaveBeenCalled()
+    expect(fetchMock.calls.some((c) => c.method === 'DELETE')).toBe(false)
   })
 
   it('can leave the project without an epic type', async () => {

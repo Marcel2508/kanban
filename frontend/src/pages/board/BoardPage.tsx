@@ -123,7 +123,7 @@ function Board() {
         <EmptyState icon={<IconInbox />} title={t('empty.boardTitle')} hint={canEdit ? t('empty.boardHint') : undefined} action={newIssueBtn} />
       ) : (
         <>
-          <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} shown={visible.length} total={scoped.length} />
+          <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} canShowEpics={!useSprints} shown={visible.length} total={scoped.length} />
           <DragDropContext onDragEnd={onDragEnd}>
             <div className="board">
               {data.lanes.map((lane) => (

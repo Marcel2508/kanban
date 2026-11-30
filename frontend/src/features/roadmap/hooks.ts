@@ -22,16 +22,18 @@ export function useRoadmapActions(projectKey: string) {
   const invalidate = useInvalidate()
 
   const patchEpic = useCallback(async (key: string, body: EpicDatePatch) => {
-    await qc.cancelQueries({ queryKey: qk.issues(projectKey), exact: true })
+    // Set before awaiting (the drag preview is gone already, so the bar must not jump back for a
+    // frame); cancel a running refetch without reverting the optimistic data.
     qc.setQueryData<Issue[]>(qk.issues(projectKey), (list) => list?.map((i) => (i.key === key ? { ...i, ...body } : i)))
+    await qc.cancelQueries({ queryKey: qk.issues(projectKey), exact: true }, { revert: false })
     const res = await run(() => updateIssue(key, body))
     invalidate.issueChanged(projectKey, key)
     return res.ok
   }, [qc, run, invalidate, projectKey])
 
   const moveRelease = useCallback(async (id: number, releaseDate: string) => {
-    await qc.cancelQueries({ queryKey: qk.project(projectKey), exact: true })
     qc.setQueryData<ProjectData>(qk.project(projectKey), (d) => d && { ...d, versions: d.versions.map((v) => (v.id === id ? { ...v, release_date: releaseDate } : v)) })
+    await qc.cancelQueries({ queryKey: qk.project(projectKey), exact: true }, { revert: false })
     const res = await run(() => updateVersion(id, { release_date: releaseDate }))
     invalidate.project(projectKey)
     return res.ok
@@ -63,11 +65,12 @@ const ZOOM_KEY = 'roadmap.zoom'
 /** Zoom level, remembered on this device. */
 export function useZoom(): [Zoom, (z: Zoom) => void] {
   const [zoom, setZoom] = useState<Zoom>(() => {
-    const v = localStorage.getItem(ZOOM_KEY) as Zoom | null
-    return v && ZOOMS.includes(v) ? v : 'months'
+    let v: string | null = null
+    try { v = localStorage.getItem(ZOOM_KEY) } catch { /* storage blocked */ }
+    return v && ZOOMS.includes(v as Zoom) ? (v as Zoom) : 'months'
   })
   const set = useCallback((z: Zoom) => {
-    localStorage.setItem(ZOOM_KEY, z)
+    try { localStorage.setItem(ZOOM_KEY, z) } catch { /* storage full or blocked: not remembered */ }
     setZoom(z)
   }, [])
   return [zoom, set]

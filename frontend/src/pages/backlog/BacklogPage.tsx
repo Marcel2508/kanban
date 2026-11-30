@@ -140,6 +140,7 @@ function Backlog() {
       return
     }
     const sprint = useSprints ? sectionSprintId(destId) : undefined
+    if (sprint != null && epics.isEpic(issue)) return // epics never join a sprint (shown with "Show epics")
     const joining = sprint === undefined ? null : joinsActiveSprint(openSprints, issue.sprint_id, sprint)
     if (drop.kind === 'detach') {
       // A subtask dragged out of its parent's block becomes an issue of its own there. It shows at

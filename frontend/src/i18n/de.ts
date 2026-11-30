@@ -257,6 +257,8 @@ export const de = {
   'issue.unEpicTitle': 'Kein Epic mehr?',
   'issue.unEpicMessage': 'Die {n} Tickets dieses Epics verlieren ihre Zuordnung, Start- und Zieldatum werden gelöscht.',
   'issue.unEpicConfirm': 'Typ ändern',
+  'issue.toEpicTitle': 'Zum Epic machen?',
+  'issue.toEpicMessage': 'Ein Epic läuft in keinem Sprint, ist kein Subticket und gehört keinem anderen Epic an – das Ticket verlässt Sprint, übergeordnetes Ticket und Epic.',
   'issue.epic': 'Epic',
   'issue.noEpic': 'Kein Epic',
   'issue.epicSearch': 'Epic suchen …',

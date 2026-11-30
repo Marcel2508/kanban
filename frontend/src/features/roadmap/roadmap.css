@@ -98,14 +98,14 @@
 .rm-row.done .rm-dlabel { color: var(--muted); }
 
 .rm-draglabel { position: absolute; z-index: 8; transform: translateY(-100%); background: var(--text); color: var(--bg-elev); font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
-.rm-tip { position: absolute; z-index: 20; width: 316px; box-sizing: border-box; background: var(--bg-elev); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 12px 14px; font-size: 12.5px; pointer-events: none; }
+.rm-tip { position: fixed; z-index: 70; width: 316px; box-sizing: border-box; background: var(--bg-elev); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 12px 14px; font-size: 12.5px; pointer-events: none; }
 .rm-tip.above { transform: translateY(-100%); }
 .rm-tip h5 { margin: 0 0 8px; font-size: 13.5px; display: flex; gap: 7px; align-items: center; }
 .rm-tip dl { display: grid; grid-template-columns: 90px 1fr; gap: 4px 8px; margin: 0; }
 .rm-tip dt { color: var(--muted); }
 .rm-tip dd { margin: 0; }
 .rm-tip .foot { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; }
-.rm-pop { position: absolute; z-index: 21; width: 260px; box-sizing: border-box; background: var(--bg-elev); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; cursor: default; }
+.rm-pop { position: fixed; z-index: 71; width: 260px; box-sizing: border-box; background: var(--bg-elev); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; cursor: default; }
 .rm-pop h5 { margin: 0; font-size: 13.5px; }
 
 /* ---------- tray ---------- */

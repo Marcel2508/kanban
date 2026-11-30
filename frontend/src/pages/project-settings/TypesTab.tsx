@@ -39,7 +39,9 @@ export function TypesTab({ data }: { data: ProjectData }) {
     refresh()
   }
   const remove = async (x: IssueType) => {
-    const ok = await confirmDialog({ title: t('type.deleteTitle', { name: x.name }), message: t('type.deleteMessage'), confirmLabel: t('app.delete'), danger: true })
+    // Deleting the epic type also ends every epic: say so, like unsetting it.
+    const message = x.is_epic ? `${t('type.deleteMessage')} ${t('type.epicUnsetMessage', { n: epicMembers() })}` : t('type.deleteMessage')
+    const ok = await confirmDialog({ title: t('type.deleteTitle', { name: x.name }), message, confirmLabel: t('app.delete'), danger: true })
     if (!ok || !(await run(() => deleteIssueType(x.id))).ok) return
     refresh()
     invalidate.issues(key)
