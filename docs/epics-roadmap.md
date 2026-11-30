@@ -34,14 +34,14 @@ rules:
 
 - It **never runs in a sprint**, is **never a subtask**, has **no subtasks** and belongs to **no epic** itself.
 - Only **top-level issues** join an epic, and each issue belongs to at most one. **Subtasks belong to their parent's
-  epic** automatically; a subtask's panel shows that epic read only (hover: “via WEB-12”).
+  epic** automatically; a subtask's panel shows that epic read only, with “via WEB-12”.
 - **Start and target date** are only available on epics.
 - Turning an issue into an epic (changing its type) drops its open sprint, parent and epic; Kanban asks first if there
   is something to drop. An issue with subtasks cannot become an epic.
 - Changing an epic to another type asks first (if it has issues or dates): its issues lose the epic, and its dates are
   removed.
 - Deleting an epic keeps its issues; they just no longer belong to an epic. An issue that becomes a subtask leaves its
-  epic.
+  epic; a subtask that becomes an issue of its own keeps its parent's epic.
 
 ### Adding issues to an epic
 
@@ -74,7 +74,8 @@ If an epic has no target date of its own but its target version has a release da
   sprints). They cannot be dropped into a sprint.
 - Cards and backlog rows show a small **tag with the epic's title**.
 - The **Epic** filter (next to the other filters, once the project has epics) shows the issues of one epic or
-  **Without epic**. Subtasks count under their parent's epic.
+  **Without epic**. Subtasks count under their parent's epic. With **Show epics** on, the chosen epic is listed
+  too.
 
 ## Roadmap
 

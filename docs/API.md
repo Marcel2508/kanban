@@ -118,7 +118,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/projects/{key}/issues` | Issues (without closed sprints; `?include_closed=1` for all) |
+| GET | `/projects/{key}/issues` | Issues (without closed sprints, except epics; `?include_closed=1` for all) |
 | POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `label_ids`, `type_id` (omitted: the project's default type), `estimate`, `epic_id`, `start_date`, `target_date` (see [Epics](#epics)), `position` (`top`/`bottom`) |
 | GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `children` (an epic's issues, epics only), `comments`, `attachments`, `activities` |
 | PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values. `label_ids` replaces the issue's labels |
@@ -140,13 +140,13 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 
 One issue type per project can be the epic type (`is_epic`). Its issues — epics — group other issues for the roadmap. Issues (lists and details) carry `epic_id` and `epic_key`, `start_date` and `target_date` (`YYYY-MM-DD`, epics only) and, for epics, `child_count` / `child_done` (their issues, done ones by done lane). Rules, with their error codes (400 unless noted):
 
-- Only top-level issues that are not epics have an `epic_id`; subtasks belong to their parent's epic (`subtask_epic`, also when `epic_id` and `parent_id` come in one request). An issue that becomes a subtask leaves its epic. The epic must be an epic of the same project (`invalid_epic`).
+- Only top-level issues that are not epics have an `epic_id`; subtasks belong to their parent's epic (`subtask_epic`, also when `epic_id` and `parent_id` come in one request). An issue that becomes a subtask leaves its epic; a subtask that becomes top-level (`parent_id: null`) keeps its former parent's epic unless the request sets `epic_id`. The epic must be an epic of the same project (`invalid_epic`).
 - Epics are never put into a sprint (`epic_sprint` for a `sprint_id` on create, update or move; a closed sprint an issue was in before it became an epic stays as history), never subtasks or parents (`epic_parent`) and never in an epic (`epic_nested`).
 - Only epics have dates (`epic_dates`); the start date must not be after the target date (`date_order`). Other date formats than `YYYY-MM-DD` are refused (`validation`).
 - A type whose issues are or have subtasks cannot become the epic type (409 `epic_type_conflict`); otherwise its issues leave their open sprint and epic. These bulk changes are recorded in each issue's history. Changing an issue's type to the epic type takes it out of its open sprint, parent and epic (refused with `epic_parent` if it has subtasks); changing it away takes its issues out of it and drops its dates.
 - Deleting an epic keeps its issues; they leave the epic (recorded in their history).
 
-An epic that kept a closed sprint is, like every issue of a closed sprint, only listed with `?include_closed=1`. Changes are recorded in the activity log as the fields `epic`, `start_date` and `target_date`. The roadmap's releases are the versions with a `release_date`; an epic without `target_date` is placed at its version's release date. How epics and the roadmap work in the UI: [epics-roadmap.md](epics-roadmap.md).
+Epics are always listed, also when they kept a closed sprint (other issues of closed sprints only with `?include_closed=1`). Changes are recorded in the activity log as the fields `epic`, `start_date` and `target_date`. The roadmap's releases are the versions with a `release_date`; an epic without `target_date` is placed at its version's release date. How epics and the roadmap work in the UI: [epics-roadmap.md](epics-roadmap.md).
 
 ### Sprints and versions
 
