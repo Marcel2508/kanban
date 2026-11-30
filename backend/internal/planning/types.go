@@ -205,6 +205,11 @@ func releaseEpics(q store.Querier, typeID, userID int64) error {
 	if _, err := q.Exec(`UPDATE issues SET epic_id = NULL WHERE epic_id IN (SELECT id FROM issues WHERE type_id = ?)`, typeID); err != nil {
 		return err
 	}
+	for _, col := range []string{"start_date", "target_date"} {
+		if err := logBulk(q, userID, col, "i."+col, "''", `FROM issues i WHERE i.type_id = ? AND i.`+col+` IS NOT NULL`, typeID); err != nil {
+			return err
+		}
+	}
 	_, err := q.Exec(`UPDATE issues SET start_date = NULL, target_date = NULL WHERE type_id = ?`, typeID)
 	return err
 }

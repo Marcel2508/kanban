@@ -269,11 +269,15 @@ func TestEpicsStayOutOfSprintsAndHierarchies(t *testing.T) {
 		t.Fatalf("issue with subtasks as epic: %d %s", code, data)
 	}
 
-	// An epic that becomes a task releases its issues.
+	// An epic that becomes a task releases its issues and loses its dates (recorded).
 	member := f.createIssue(f.member, map[string]any{"title": "member", "epic_id": other.ID})
+	f.member.must("PATCH", "/api/issues/"+other.Key, map[string]any{"target_date": "2027-03-01"}, 200, nil)
 	f.member.must("PATCH", "/api/issues/"+other.Key, map[string]any{"type_id": task.ID}, 200, nil)
 	if d := f.issue(member.Key); d.EpicID != nil || !hasActivity(d, "epic", other.Key, "") {
 		t.Fatalf("issue kept a former epic: %v", d.EpicID)
+	}
+	if d := f.issue(other.Key); d.TargetDate != nil || !hasActivity(d, "target_date", "2027-03-01", "") {
+		t.Fatalf("dates of a former epic: %v / %+v", d.TargetDate, d.Activities)
 	}
 }
 
@@ -441,6 +445,20 @@ func TestClosedSprintsStayWhenATypeBecomesTheEpicType(t *testing.T) {
 	if d.SprintID != nil || !hasActivity(d, "sprint", "Open", "") {
 		t.Fatalf("epic stayed in an open sprint: %v", d.SprintID)
 	}
+
+	// The issue list (board, backlog, roadmap) leaves out closed sprints, but never epics: the
+	// roadmap would lose the epic that kept its closed sprint as history.
+	other := f.createIssue(f.member, map[string]any{"title": "task"})
+	if _, err := f.app.db.Exec(`UPDATE issues SET sprint_id = ? WHERE id = ?`, old.ID, other.ID); err != nil { // a task of the closed sprint
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, is := range f.listIssues("") {
+		listed[is.Key] = true
+	}
+	if !listed[done.Key] || !listed[running.Key] || listed[other.Key] {
+		t.Fatalf("list: %v", listed)
+	}
 }
 
 func TestBulkEpicChangesAreRecorded(t *testing.T) {
@@ -455,10 +473,14 @@ func TestBulkEpicChangesAreRecorded(t *testing.T) {
 	if d := f.issue(a.Key); d.EpicID == nil || !hasActivity(d, "epic", "", epic.Key) {
 		t.Fatalf("adoption not recorded: %+v", d.Activities)
 	}
-	// … released when the type stops being the epic type …
+	// … released when the type stops being the epic type, which also removes the epic's dates …
+	f.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"start_date": "2027-01-01", "target_date": "2027-02-01"}, 200, nil)
 	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": false}, 200, nil)
 	if d := f.issue(a.Key); d.EpicID != nil || !hasActivity(d, "epic", epic.Key, "") {
 		t.Fatalf("release not recorded: %+v", d.Activities)
+	}
+	if d := f.issue(epic.Key); d.StartDate != nil || !hasActivity(d, "start_date", "2027-01-01", "") || !hasActivity(d, "target_date", "2027-02-01", "") {
+		t.Fatalf("dates removal not recorded: %+v", d.Activities)
 	}
 	// … and when the epic itself is deleted.
 	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": true}, 200, nil)

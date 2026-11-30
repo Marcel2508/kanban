@@ -125,7 +125,8 @@ func IssueByID(q store.Querier, id int64) (*domain.IssueSummary, error) {
 	return s, err
 }
 
-// List serves GET /api/projects/{key}/issues (closed sprints only with ?include_closed=1).
+// List serves GET /api/projects/{key}/issues (closed sprints only with ?include_closed=1). Epics
+// are always listed: a closed sprint is history they may keep, and the roadmap needs them all.
 func (svc *Service) List(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	p, err := svc.Auth.Project(u, r.PathValue("key"))
 	if err != nil {
@@ -133,7 +134,8 @@ func (svc *Service) List(w http.ResponseWriter, r *http.Request, u *domain.User)
 	}
 	where := `WHERE i.project_id = ?`
 	if r.URL.Query().Get("include_closed") != "1" {
-		where += ` AND (i.sprint_id IS NULL OR i.sprint_id NOT IN (SELECT id FROM sprints WHERE project_id = i.project_id AND state = 'closed'))`
+		where += ` AND (i.sprint_id IS NULL OR i.sprint_id NOT IN (SELECT id FROM sprints WHERE project_id = i.project_id AND state = 'closed')
+			OR i.type_id IN (SELECT id FROM issue_types WHERE project_id = i.project_id AND is_epic = 1))`
 	}
 	issues, err := queryIssues(svc.DB, where+` ORDER BY i.rank, i.id`, p.ID)
 	if err != nil {

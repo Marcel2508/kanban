@@ -136,9 +136,17 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 			if err := releaseChildren(tx, s.ID, userID, s.Key); err != nil {
 				return err
 			}
-			if s.StartDate != nil || s.TargetDate != nil {
+			if s.StartDate != nil {
 				set("start_date", nil)
+				if err := AddActivity(tx, s.ID, userID, "updated", "start_date", *s.StartDate, ""); err != nil {
+					return err
+				}
+			}
+			if s.TargetDate != nil {
 				set("target_date", nil)
+				if err := AddActivity(tx, s.ID, userID, "updated", "target_date", *s.TargetDate, ""); err != nil {
+					return err
+				}
 			}
 		}
 		for _, k := range []string{"start_date", "target_date"} {
