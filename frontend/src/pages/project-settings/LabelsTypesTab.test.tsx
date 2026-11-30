@@ -10,7 +10,7 @@ import { LabelsTab } from './LabelsTab'
 import { TypesTab } from './TypesTab'
 
 const LABELS: Label[] = [{ id: 1, project_id: 1, name: 'Bug', color: 'red' }]
-const TYPES: IssueType[] = [{ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: true }]
+const TYPES: IssueType[] = [{ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: true, is_epic: false }]
 
 afterEach(() => vi.unstubAllGlobals())
 
