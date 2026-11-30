@@ -24,12 +24,13 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
   const epicTitles = useMemo(() => new Map((issues.data ?? []).map((i) => [i.id, i.title])), [issues.data])
   const candidates = useMemo(() => epicCandidates(issues.data ?? [], data.issue_types, issue.id), [issues.data, data.issue_types, issue.id])
 
-  const refresh = (otherKey?: string) => {
+  const refresh = (...otherKeys: (string | null | undefined)[]) => {
     invalidate.issueChanged(issue.project_key, issue.key)
-    if (otherKey) invalidate.issue(otherKey)
+    for (const k of otherKeys) if (k) invalidate.issue(k)
   }
-  const setEpic = async (key: string, epicId: number | null) => {
-    if ((await run(() => updateIssue(key, { epic_id: epicId }))).ok) refresh(key)
+  /** `fromEpic`: the epic the issue leaves (its list and progress change too) */
+  const setEpic = async (key: string, epicId: number | null, fromEpic?: string | null) => {
+    if ((await run(() => updateIssue(key, { epic_id: epicId }))).ok) refresh(key, fromEpic)
   }
   const pct = (n: number) => (children.length ? `${(n / children.length) * 100}%` : '0')
 
@@ -90,7 +91,7 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
               hint: c.epic_id ? `${t('epic.inOther', { e: epicTitles.get(c.epic_id) ?? '' })} · ${c.key}` : c.key,
               keywords: c.key,
             }))}
-            onChange={(key) => key && setEpic(key, issue.id)}
+            onChange={(key) => key && setEpic(key, issue.id, candidates.find((c) => c.key === key)?.epic_key)}
           >
             <IconPlus /> {t('epic.add')}
           </Picker>

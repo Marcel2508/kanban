@@ -22,7 +22,16 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
 
   const update = async (body: IssuePatch) => {
     const res = await run(() => updateIssue(issue.key, body))
-    if (res.ok) refresh(res.value)
+    if (!res.ok) return
+    refresh(res.value)
+    // Epic membership changed (directly, by a type change or by becoming a subtask): the epics'
+    // issue lists and progress change too; an epic changing type releases all of its issues.
+    if ('epic_id' in body || 'type_id' in body || 'parent_id' in body) {
+      for (const k of new Set([issue.epic_key, res.value.epic_key])) if (k) invalidate.issue(k)
+      if ('type_id' in body && (issue.children?.length ?? 0) > 0) {
+        qc.invalidateQueries({ queryKey: qk.allIssues, predicate: (q) => q.queryKey[1] !== issue.key && String(q.queryKey[1]).startsWith(`${issue.project_key}-`) })
+      }
+    }
   }
 
   const toggleWatch = async (watching: boolean) => {

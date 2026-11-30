@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { qk, type IssueType } from '../../api'
+import { qk, type IssueDetail, type IssuePatch, type IssueType } from '../../api'
 import { TypesTab } from '../../pages/project-settings/TypesTab'
 import { issue, issueDetail, lane, project, projectData, sprint } from '../../test/fixtures'
 import { mockFetch, renderWithProviders, testQueryClient } from '../../test/render'
 import { activityText } from './activity'
 import { EpicChildren } from './EpicChildren'
 import { PropertyList, QuickProperties } from './PanelProperties'
+import { useIssueActions } from './useIssueActions'
 import CreateIssueModal from '../issue/CreateIssueModal'
 import { makeT } from '../../i18n'
 
@@ -177,6 +178,61 @@ describe('epic panel', () => {
   it('formats date changes in the history', () => {
     const t = makeT('en')
     expect(activityText(t, { action: 'updated', field: 'target_date', old_value: '', new_value: '2027-03-31' }, 'de')).toBe('set the target date to “31.03.2027”')
+  })
+})
+
+describe('epic cache refresh', () => {
+  const stale = (client: ReturnType<typeof testQueryClient>, key: string) => client.getQueryState(qk.issue(key))?.isInvalidated
+  const seeded = (...keys: string[]) => {
+    const client = testQueryClient()
+    for (const k of keys) client.setQueryData(qk.issue(k), issueDetail({ key: k }))
+    return client
+  }
+  let update: (b: IssuePatch) => Promise<void>
+  function Actions({ issue: i }: { issue: IssueDetail }) {
+    update = useIssueActions(i, () => {}).update
+    return null
+  }
+
+  it('refreshes the epic an issue leaves and the one it joins', async () => {
+    vi.stubGlobal('fetch', mockFetch({ 'PATCH /api/issues/WEB-5': issueDetail({ key: 'WEB-5', epic_id: 11, epic_key: 'WEB-11' }) }).fn)
+    const client = seeded('WEB-10', 'WEB-11', 'WEB-12')
+    renderWithProviders(<Actions issue={issueDetail({ key: 'WEB-5', epic_id: 10, epic_key: 'WEB-10' })} />, { client })
+    await act(() => update({ epic_id: 11 }))
+    expect(stale(client, 'WEB-10')).toBe(true)
+    expect(stale(client, 'WEB-11')).toBe(true)
+    expect(stale(client, 'WEB-12')).toBe(false)
+  })
+
+  it('refreshes the issues of an epic that changes its type', async () => {
+    vi.stubGlobal('fetch', mockFetch({ 'PATCH /api/issues/WEB-10': issueDetail({ key: 'WEB-10', type_id: 1 }) }).fn)
+    const client = seeded('WEB-2', 'OPS-2')
+    const epic = issueDetail({ key: 'WEB-10', type_id: 7, child_count: 1, children: [issue({ key: 'WEB-2', epic_id: 10 })] })
+    renderWithProviders(<Actions issue={epic} />, { client })
+    await act(() => update({ type_id: 1 }))
+    expect(stale(client, 'WEB-2')).toBe(true)
+    expect(stale(client, 'OPS-2')).toBe(false)
+  })
+
+  it('refreshes the epic an issue is taken from in “Add issue”', async () => {
+    vi.stubGlobal('fetch', mockFetch({ 'PATCH /api/issues/WEB-5': issueDetail({ key: 'WEB-5', epic_id: 10 }) }).fn)
+    const client = seeded('WEB-11')
+    client.setQueryData(qk.issues('WEB'), [issue({ id: 11, key: 'WEB-11', type_id: 7, title: 'Search' }), issue({ id: 5, key: 'WEB-5', title: 'Filters', epic_id: 11, epic_key: 'WEB-11' })])
+    const data = projectData({ issue_types: [TASK, EPIC], lanes: LANES })
+    const user = userEvent.setup()
+    renderWithProviders(<EpicChildren issue={issueDetail({ id: 10, key: 'WEB-10', type_id: 7, children: [] })} data={data} canEdit />, { client })
+    await user.click(screen.getByRole('button', { name: 'Add issue' }))
+    await user.click(screen.getByRole('option', { name: /Filters/ }))
+    await waitFor(() => expect(stale(client, 'WEB-11')).toBe(true))
+  })
+
+  it('refreshes open issues when the epic type changes', async () => {
+    const client = seeded('WEB-3')
+    client.setQueryData(qk.issuesWithClosed('WEB'), [])
+    const user = userEvent.setup()
+    renderWithProviders(<TypesTab data={projectData({ project: project({ role: 'owner' }), issue_types: [TASK, EPIC] })} />, { client })
+    await user.click(screen.getByRole('radio', { name: 'No epic type' }))
+    await waitFor(() => expect(stale(client, 'WEB-3')).toBe(true))
   })
 })
 

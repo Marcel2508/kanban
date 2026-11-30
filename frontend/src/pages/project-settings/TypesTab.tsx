@@ -71,6 +71,7 @@ export function TypesTab({ data }: { data: ProjectData }) {
     if (!(await run(() => updateIssueType(x.id, { is_epic: true, adopt_links: adopt }))).ok) return
     refresh()
     invalidate.issues(key)
+    invalidate.allIssues() // open or cached issues gain or lose their epic
   }
   const noEpic = async () => {
     if (!current) return
@@ -78,6 +79,7 @@ export function TypesTab({ data }: { data: ProjectData }) {
     if (!ok || !(await run(() => updateIssueType(current.id, { is_epic: false }))).ok) return
     refresh()
     invalidate.issues(key)
+    invalidate.allIssues()
   }
 
   return (
