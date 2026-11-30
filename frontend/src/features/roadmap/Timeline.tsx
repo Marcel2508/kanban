@@ -126,7 +126,11 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
       if (!d) return
       const dx = e.clientX - d.x0
       if (d.kind === 'chip') set({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(dx, e.clientY - d.y0) > 4, date: dropDate(e.clientX, e.clientY) })
-      else set({ ...d, moved: d.moved || Math.abs(dx) > 3, delta: dayDelta(dx, width, range) })
+      else {
+        // A few pixels of jitter during a click are no drag (zoomed out, 3 px are several days).
+        const moved = d.moved || Math.abs(dx) > 3
+        set({ ...d, moved, delta: moved ? dayDelta(dx, width, range) : 0 })
+      }
     }
     const up = () => {
       const d = dragRef.current
@@ -138,7 +142,15 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
       commit(d)
     }
     const cancel = () => set(null)
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cancel() } }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      const d = dragRef.current
+      cancel()
+      // The button is still held: the click after releasing it must not open the epic (or the
+      // release popover) either.
+      if (d?.moved) suppressClickUntilRelease()
+    }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
@@ -164,6 +176,18 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
   }
   const click = (key: string) => {
     if (!suppressClick.current) onOpen(key)
+  }
+  /** Ignores clicks until the pointer is released (the click right after the release included). */
+  const suppressClickUntilRelease = () => {
+    suppressClick.current = true
+    const release = () => {
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointerdown', release, true)
+      window.setTimeout(() => { suppressClick.current = false }, 0)
+    }
+    window.addEventListener('pointerup', release, true)
+    // a pointerup outside the window may be lost: the next press ends it then
+    window.addEventListener('pointerdown', release, true)
   }
 
   const shown = (r: ScheduledRow): EpicDates => (drag?.kind === 'epic' && drag.key === r.epic.key ? applyDrag(drag.mode, datesOf(r), drag.delta) : datesOf(r))
@@ -315,7 +339,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
 
             {draggedEpic && <DragLabel row={draggedEpic} dates={shown(draggedEpic)} index={rows.indexOf(draggedEpic)} range={range} width={width} />}
             {hovered >= 0 && origin && (
-              <Tooltip row={rows[hovered]!} index={hovered} count={rows.length} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} origin={origin} />
+              <Tooltip row={rows[hovered]!} index={hovered} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} origin={origin} />
             )}
             {pop && origin && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} origin={origin} onClose={() => setPop(null)} onCreate={actions.addRelease} />}
           </div>
@@ -367,12 +391,14 @@ function DragLabel({ row, dates, index, range, width }: { row: ScheduledRow; dat
   )
 }
 
-function Tooltip({ row, index, count, members, canEdit, epicType, x, view, origin }: {
+/** Rough height of the tooltip (px), to decide whether it fits below its row. */
+const TIP_H = 200
+
+function Tooltip({ row, index, members, canEdit, epicType, x, view, origin }: {
   row: ScheduledRow
   /** viewport position of the timeline's top-left corner (the tooltip is portalled to the body) */
   origin: { x: number; y: number }
   index: number
-  count: number
   members: Member[]
   canEdit: boolean
   epicType: IssueType
@@ -383,7 +409,9 @@ function Tooltip({ row, index, count, members, canEdit, epicType, x, view, origi
   const lang = useLang()
   const { done, total } = row.progress
   const v = row.version
-  const below = index < count - 2 || count < 4
+  // Below the row unless that runs off the bottom of the window (and there is room above).
+  const rowTop = origin.y + HEAD_H + index * ROW_H
+  const below = rowTop + ROW_H + TIP_H <= window.innerHeight || rowTop - TIP_H < 0
   const top = HEAD_H + index * ROW_H + (below ? ROW_H - 6 : 6)
   const assignee = memberName(members, row.epic.assignee_id)
   const dates = datesOf(row)
