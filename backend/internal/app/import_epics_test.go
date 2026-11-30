@@ -186,3 +186,184 @@ func TestImportEpicTypeIntoExistingProject(t *testing.T) {
 		t.Fatalf("member: %+v", m)
 	}
 }
+
+// A re-run after the epic type was renamed in Kanban keeps the epics: the source's epic type maps
+// to the renamed type instead of becoming a new normal type that would turn the epics into plain
+// issues (their dates and members gone, the epics back in their sprint).
+func TestImportReRunAfterEpicTypeRenamed(t *testing.T) {
+	f := newFixture(t)
+	mustImport(t, f.app, epicBundle(), writer.Options{})
+	var et domain.IssueType
+	for _, ty := range f.projectTypes("EP") {
+		if ty.IsEpic {
+			et = ty
+		}
+	}
+	f.admin.must("PATCH", "/api/issue-types/"+itoa(et.ID), map[string]any{"name": "Vorhaben"}, 200, nil)
+
+	rep := mustImport(t, f.app, epicBundle(), writer.Options{})
+	if !hasWarning(rep, `epic type "Epic" is mapped to the epic type "Vorhaben"`) || rep.Counts["epics"].Updated != 2 {
+		t.Fatalf("warnings %v, epics %+v", rep.Warnings, rep.Counts["epics"])
+	}
+	if ts := f.projectTypes("EP"); len(ts) != 2 {
+		t.Fatalf("types: %+v", ts)
+	}
+	e1 := f.issueKey("EP-1")
+	if e1.TypeID == nil || *e1.TypeID != et.ID || e1.SprintID != nil || e1.TargetDate == nil || len(e1.Children) != 2 || len(e1.Subtasks) != 0 {
+		t.Fatalf("epic after the re-run: %+v, %d children, %d subtasks", e1.IssueSummary, len(e1.Children), len(e1.Subtasks))
+	}
+}
+
+// Ids of an earlier run that live in another project are never used for epics or parents.
+func TestImportEpicReferencesStayInTheProject(t *testing.T) {
+	f := newFixture(t)
+	mustImport(t, f.app, epicBundle(), writer.Options{}) // project EP: e1 epic, s1 story
+	b := epicBundle()
+	b.Project = importer.Project{ExternalID: "p-other", Key: "OT", Name: "Other"}
+	b.Issues = []importer.Issue{
+		{ExternalID: "x1", Number: 1, Key: "OT-1", Title: "Member elsewhere", Type: "Story", EpicID: "e1", Rank: 1},
+		{ExternalID: "x2", Number: 2, Key: "OT-2", Title: "Subtask elsewhere", Type: "Story", ParentID: "s1", Rank: 2},
+	}
+	rep := mustImport(t, f.app, b, writer.Options{})
+	x1, x2 := f.issueKey("OT-1"), f.issueKey("OT-2")
+	if x1.EpicID != nil || x2.ParentID != nil {
+		t.Fatalf("cross-project references: epic %v, parent %v", x1.EpicID, x2.ParentID)
+	}
+	if !hasWarning(rep, "OT-1: epic e1 is not part of the import") || !hasWarning(rep, "OT-2: parent issue s1 is not part of the import") {
+		t.Fatalf("warnings: %v", rep.Warnings)
+	}
+	if e1 := f.issueKey("EP-1"); len(e1.Children) != 2 {
+		t.Fatalf("epic in EP changed: %+v", e1.Children)
+	}
+}
+
+// The bundle's epic type cannot be the project's default type, nor a type whose issues are
+// subtasks or have subtasks: it is imported as a normal type, with a warning.
+func TestImportEpicTypeRefusedByTheProject(t *testing.T) {
+	bundle := func(epicType string) *importer.Bundle {
+		b := epicBundle()
+		b.IssueTypes = []importer.IssueType{{Name: epicType, IsEpic: true}}
+		b.Issues = b.Issues[:3]
+		b.Issues[0].Type, b.Issues[1].Type = epicType, epicType
+		return b
+	}
+	f := newFixture(t)
+	types := f.projectTypes("WEB")
+	task, bug := types[0], types[1]
+	rep := mustImport(t, f.app, bundle(task.Name), writer.Options{Into: "WEB"})
+	if !hasWarning(rep, `issue type "`+task.Name+`" is the default type of project WEB and cannot be its epic type`) || rep.Counts["epics"] != nil {
+		t.Fatalf("default type: warnings %v, epics %+v", rep.Warnings, rep.Counts["epics"])
+	}
+
+	f = newFixture(t)
+	parent := f.createIssue(f.member, map[string]any{"title": "bug with subtask", "type_id": bug.ID})
+	f.createIssue(f.member, map[string]any{"title": "sub", "parent_id": parent.ID})
+	rep = mustImport(t, f.app, bundle(bug.Name), writer.Options{Into: "WEB"})
+	if !hasWarning(rep, `issue type "Bug" cannot become the epic type of project WEB: 1 of its issues`) || rep.Counts["epics"] != nil {
+		t.Fatalf("type with subtasks: warnings %v, epics %+v", rep.Warnings, rep.Counts["epics"])
+	}
+	for _, ty := range f.projectTypes("WEB") {
+		if ty.IsEpic {
+			t.Fatalf("epic type set: %+v", ty)
+		}
+	}
+	if d := f.issue(parent.Key); len(d.Subtasks) != 1 || d.ParentID != nil {
+		t.Fatalf("existing hierarchy changed: %+v", d.IssueSummary)
+	}
+}
+
+// A re-run whose source changed the hierarchy brings local data in line with the epic rules and
+// reports each correction; the dry run of that re-run changes nothing.
+func TestImportReRunEnforcesEpicRules(t *testing.T) {
+	f := newFixture(t)
+	mustImport(t, f.app, epicBundle(), writer.Options{})
+	// Kanban-side changes: a local issue joins epic one, another becomes a subtask of the member s1.
+	var local, sub domain.IssueSummary
+	f.admin.must("POST", "/api/projects/EP/issues", map[string]any{"title": "local member", "epic_id": f.issueKey("EP-1").ID}, 201, &local)
+	f.admin.must("POST", "/api/projects/EP/issues", map[string]any{"title": "local subtask", "parent_id": f.issueKey("EP-3").ID}, 201, &sub)
+
+	// The source turns epic one into a story and the member s1 into an epic.
+	b := epicBundle()
+	b.Issues[0].Type = "Story"
+	b.Issues[2].Type = "Epic"
+	snapshot := func() string {
+		var out []string
+		for _, k := range []string{"EP-1", "EP-3", "EP-4", local.Key, sub.Key} {
+			d := f.issueKey(k)
+			out = append(out, k+":"+itoa(ptrOr(d.TypeID))+"/"+itoa(ptrOr(d.EpicID))+"/"+itoa(ptrOr(d.ParentID))+"/"+itoa(ptrOr(d.SprintID))+"/"+strPtrOr(d.TargetDate))
+		}
+		return strings.Join(out, " ")
+	}
+	before := snapshot()
+	mustImport(t, f.app, b, writer.Options{DryRun: true})
+	if after := snapshot(); after != before {
+		t.Fatalf("dry run changed data:\n%s\n%s", before, after)
+	}
+
+	rep := mustImport(t, f.app, b, writer.Options{})
+	e1, s1, s2, l, ls := f.issueKey("EP-1"), f.issueKey("EP-3"), f.issueKey("EP-4"), f.issueKey(local.Key), f.issueKey(sub.Key)
+	if e1.StartDate != nil || e1.TargetDate != nil || len(e1.Children) != 0 || e1.SprintID == nil {
+		t.Fatalf("former epic: %+v, children %d", e1.IssueSummary, len(e1.Children))
+	}
+	if l.EpicID != nil {
+		t.Fatalf("local issue kept the former epic: %+v", l.IssueSummary)
+	}
+	if s1.EpicID != nil || s1.SprintID != nil || len(s1.Subtasks) != 0 {
+		t.Fatalf("new epic: %+v, subtasks %d", s1.IssueSummary, len(s1.Subtasks))
+	}
+	for _, d := range []domain.IssueDetail{s2, ls} { // the source's and the local subtask join the new epic
+		if d.ParentID != nil || d.EpicID == nil || *d.EpicID != s1.ID {
+			t.Fatalf("subtask of the new epic: %+v", d.IssueSummary)
+		}
+	}
+	for _, w := range []string{"EP-3: epics are not planned in sprints", "EP-3: epics cannot belong to an epic", "EP-4: sub-task of an epic",
+		"1 sub-tasks of epics became issues of the epic", "1 issues left an epic that is no epic any more", "1 issues that are no epics lost their start / target date"} {
+		if !hasWarning(rep, w) {
+			t.Errorf("missing warning %q in %v", w, rep.Warnings)
+		}
+	}
+}
+
+// A parent that only an earlier run imported (e.g. a later run with a filter) is checked like
+// one of the bundle: an epic takes the issue as a member, a subtask cannot be a parent.
+func TestImportParentsFromAnEarlierRun(t *testing.T) {
+	f := newFixture(t)
+	mustImport(t, f.app, epicBundle(), writer.Options{}) // EP-1 epic, EP-3 story, EP-4 its subtask
+	b := epicBundle()
+	b.Issues = []importer.Issue{
+		{ExternalID: "n1", Number: 20, Key: "EP-20", Title: "below the epic", Type: "Story", ParentID: "e1", Rank: 20},
+		{ExternalID: "n2", Number: 21, Key: "EP-21", Title: "below a subtask", Type: "Story", ParentID: "s2", Rank: 21},
+		{ExternalID: "n3", Number: 22, Key: "EP-22", Title: "below the story", Type: "Story", ParentID: "s1", Rank: 22},
+	}
+	rep := mustImport(t, f.app, b, writer.Options{})
+	e1, s1, s2 := f.issueKey("EP-1"), f.issueKey("EP-3"), f.issueKey("EP-4")
+	n1, n2, n3 := f.issueKey("EP-20"), f.issueKey("EP-21"), f.issueKey("EP-22")
+	if n1.ParentID != nil || n1.EpicID == nil || *n1.EpicID != e1.ID {
+		t.Fatalf("issue below the epic: %+v", n1.IssueSummary)
+	}
+	if n2.ParentID != nil || !hasWarning(rep, "EP-21: multi-level hierarchy — imported as a \"relates\" link to s2") {
+		t.Fatalf("subtask of a subtask: %+v, warnings %v", n2.IssueSummary, rep.Warnings)
+	}
+	var links int
+	f.app.db.QueryRow(`SELECT COUNT(*) FROM issue_links WHERE type = 'relates' AND source_id = ? AND target_id = ?`, s2.ID, n2.ID).Scan(&links)
+	if links != 1 {
+		t.Fatalf("no fallback link EP-4 → EP-21")
+	}
+	if n3.ParentID == nil || *n3.ParentID != s1.ID || n3.EpicID != nil {
+		t.Fatalf("subtask of a story: %+v", n3.IssueSummary)
+	}
+}
+
+func ptrOr(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func strPtrOr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}

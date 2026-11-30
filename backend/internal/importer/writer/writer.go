@@ -578,6 +578,29 @@ func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
 	return nil
 }
 
+// epicsImportedAs reports whether an earlier run imported an issue of the source's epic type
+// (by name) that is now of the project's epic type epicType.
+func (w *importWriter) epicsImportedAs(tx *sql.Tx, name string, epicType int64) (bool, error) {
+	for i := range w.b.Issues {
+		is := &w.b.Issues[i]
+		if n, err := planning.CleanTypeName(is.Type); err != nil || !strings.EqualFold(n, name) {
+			continue
+		}
+		id, ok := w.mapped("issue", is.ExternalID)
+		if !ok {
+			continue
+		}
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM issues WHERE id = ? AND project_id = ? AND type_id = ?`, id, w.pid, epicType).Scan(&n); err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func isEpicDef(defs []importer.IssueType, name string) bool {
 	for _, t := range defs {
 		if n, err := planning.CleanTypeName(t.Name); err == nil && strings.EqualFold(n, name) {
@@ -603,6 +626,18 @@ func (w *importWriter) setupEpicType(tx *sql.Tx, t importer.IssueType) error {
 		}
 		if strings.EqualFold(curName, name) {
 			w.types[strings.ToLower(name)] = *cur
+			return nil
+		}
+		// A re-run after the epic type was renamed here: the source's epics, imported earlier,
+		// are of the project's epic type. Keep mapping to it, or the re-run would turn them into
+		// normal issues and drop their dates and members.
+		renamed, err := w.epicsImportedAs(tx, name, *cur)
+		if err != nil {
+			return err
+		}
+		if renamed {
+			w.types[strings.ToLower(name)] = *cur
+			w.rep.warn("the source's epic type %q is mapped to the epic type %q of project %s (renamed after an earlier run)", name, curName, w.projectKey)
 			return nil
 		}
 		if _, err := w.ensureType(tx, name, t.Icon, t.Color); err != nil {
@@ -1580,8 +1615,14 @@ func (w *importWriter) writeParents(tx *sql.Tx) error {
 				return err
 			}
 			parentIsSubtask := false
+			parentRef := is.ParentID
 			if p != nil && pid != 0 && !parentIsEpic {
 				if parentIsSubtask, err = w.becomesSubtask(tx, p); err != nil {
+					return err
+				}
+				parentRef = firstNonEmpty(p.Key, p.ExternalID)
+			} else if pid != 0 && !parentIsEpic { // a parent from an earlier run: is it a subtask there?
+				if err := tx.QueryRow(`SELECT parent_id IS NOT NULL FROM issues WHERE id = ?`, pid).Scan(&parentIsSubtask); err != nil {
 					return err
 				}
 			}
@@ -1594,15 +1635,13 @@ func (w *importWriter) writeParents(tx *sql.Tx) error {
 				pid = 0
 			case parentIsEpic:
 				// epics have no subtasks: the subtask becomes a top-level issue of the epic
-				if is.EpicID == "" {
-					w.parentEpic[is.ExternalID] = pid
-				}
+				w.parentEpic[is.ExternalID] = pid
 				w.rep.warn("%s: sub-task of an epic — imported as an issue of the epic", ref)
 				pid = 0
 			case parentIsSubtask:
 				// parent is itself a subtask → keep the relation as a link
 				w.b.Links = append(w.b.Links, importer.Link{Type: "relates", SourceID: is.ParentID, TargetID: is.ExternalID})
-				w.rep.warn("%s: multi-level hierarchy — imported as a \"relates\" link to %s", ref, firstNonEmpty(p.Key, p.ExternalID))
+				w.rep.warn("%s: multi-level hierarchy — imported as a \"relates\" link to %s", ref, parentRef)
 				pid = 0
 			}
 			if pid != 0 && pid != id {
@@ -1631,24 +1670,30 @@ func (w *importWriter) writeParents(tx *sql.Tx) error {
 // that just became the epic type may have left issues that break them).
 func (w *importWriter) writeEpics(tx *sql.Tx) error {
 	cnt := func() *Count { return w.rep.count("memberships") } // the report row only when there are epics
-	fallback := func(is *importer.Issue, reason string) {
-		w.b.Links = append(w.b.Links, importer.Link{Type: "relates", SourceID: is.EpicID, TargetID: is.ExternalID})
-		w.rep.warn("%s: %s — imported as a \"relates\" link to %s", firstNonEmpty(is.Key, is.ExternalID), reason, is.EpicID)
-		cnt().Skipped++
-	}
 	for i := range w.b.Issues {
 		is := &w.b.Issues[i]
 		id := w.issues[is.ExternalID]
 		if id == 0 {
 			continue
 		}
+		// A sub-task of an epic joins that epic, unless it names a (usable) epic of its own.
+		parentEpic := w.parentEpic[is.ExternalID]
+		skip := func() {
+			if parentEpic == 0 {
+				cnt().Skipped++
+			}
+		}
+		fallback := func(is *importer.Issue, reason string) {
+			w.b.Links = append(w.b.Links, importer.Link{Type: "relates", SourceID: is.EpicID, TargetID: is.ExternalID})
+			w.rep.warn("%s: %s — imported as a \"relates\" link to %s", firstNonEmpty(is.Key, is.ExternalID), reason, is.EpicID)
+			skip()
+		}
 		var epic int64
 		switch {
 		case is.EpicID == "":
-			epic = w.parentEpic[is.ExternalID]
 		case is.EpicID == is.ExternalID:
 			w.rep.warn("%s: an issue cannot be its own epic", firstNonEmpty(is.Key, is.ExternalID))
-			cnt().Skipped++
+			skip()
 		case w.epics[id]:
 			fallback(is, "epics cannot belong to an epic")
 		default:
@@ -1665,8 +1710,12 @@ func (w *importWriter) writeEpics(tx *sql.Tx) error {
 			}
 			switch {
 			case epic == 0:
-				w.rep.warn("%s: epic %s is not part of the import — imported without epic", firstNonEmpty(is.Key, is.ExternalID), is.EpicID)
-				cnt().Skipped++
+				if parentEpic == 0 {
+					w.rep.warn("%s: epic %s is not part of the import — imported without epic", firstNonEmpty(is.Key, is.ExternalID), is.EpicID)
+				} else {
+					w.rep.warn("%s: epic %s is not part of the import — imported as an issue of its parent's epic", firstNonEmpty(is.Key, is.ExternalID), is.EpicID)
+				}
+				skip()
 			case parent.Valid:
 				epic = 0
 				fallback(is, "subtasks belong to their parent's epic")
@@ -1674,6 +1723,9 @@ func (w *importWriter) writeEpics(tx *sql.Tx) error {
 				epic = 0
 				fallback(is, fmt.Sprintf("%s is not an epic in project %s", is.EpicID, w.projectKey))
 			}
+		}
+		if epic == 0 {
+			epic = parentEpic
 		}
 		if epic == 0 {
 			if w.existing[is.ExternalID] {
@@ -1708,25 +1760,32 @@ func (w *importWriter) enforceEpicRules(tx *sql.Tx) error {
 	if n, _ := res.RowsAffected(); n > 0 {
 		w.rep.warn("%d sub-tasks of epics became issues of the epic (epics have no subtasks)", n)
 	}
+	// Each correction is reported with the number of issues it changed (also issues that are not
+	// part of this import, e.g. issues added to an epic here whose type the source changed).
 	for _, st := range []struct {
 		q    string
 		args []any
+		warn string
 	}{
 		{`UPDATE issues SET parent_id = NULL, epic_id = NULL
 			WHERE project_id = ? AND type_id = ? AND (parent_id IS NOT NULL OR epic_id IS NOT NULL)`,
-			[]any{w.pid, w.epicType}},
+			[]any{w.pid, w.epicType}, "%d epics left their parent or epic (epics are never subtasks and belong to no epic)"},
 		{`UPDATE issues SET sprint_id = NULL
 			WHERE project_id = ? AND type_id = ? AND sprint_id IN (SELECT id FROM sprints WHERE state != 'closed')`,
-			[]any{w.pid, w.epicType}},
+			[]any{w.pid, w.epicType}, "%d epics left their open sprint (epics are not planned in sprints)"},
 		{`UPDATE issues SET epic_id = NULL WHERE project_id = ? AND epic_id IS NOT NULL
 			AND (parent_id IS NOT NULL OR epic_id NOT IN (SELECT id FROM issues WHERE project_id = ? AND type_id = ?))`,
-			[]any{w.pid, w.pid, w.epicType}},
+			[]any{w.pid, w.pid, w.epicType}, "%d issues left an epic that is no epic any more, or are subtasks (subtasks follow their parent's epic)"},
 		{`UPDATE issues SET start_date = NULL, target_date = NULL WHERE project_id = ? AND (type_id IS NULL OR type_id != ?)
 			AND (start_date IS NOT NULL OR target_date IS NOT NULL)`,
-			[]any{w.pid, w.epicType}},
+			[]any{w.pid, w.epicType}, "%d issues that are no epics lost their start / target date (only epics carry them)"},
 	} {
-		if _, err := tx.Exec(st.q, st.args...); err != nil {
+		res, err := tx.Exec(st.q, st.args...)
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			w.rep.warn(st.warn, n)
 		}
 	}
 	return nil
@@ -1808,7 +1867,15 @@ func (w *importWriter) writeLinks(tx *sql.Tx) error {
 	for _, l := range w.b.Links {
 		typ := strings.ToLower(strings.TrimSpace(l.Type))
 		ext := typ + "|" + l.SourceID + "|" + l.TargetID
+		// either end may be an issue an earlier run imported into this project (e.g. the fallback
+		// links for parents and epics of a filtered re-run)
 		src, tgt := w.issues[l.SourceID], w.issues[l.TargetID]
+		if src == 0 {
+			src = w.mappedIssue(tx, l.SourceID)
+		}
+		if tgt == 0 {
+			tgt = w.mappedIssue(tx, l.TargetID)
+		}
 		if !importLinkTypes[typ] {
 			w.rep.warn("link %s → %s: unknown type %q", l.SourceID, l.TargetID, l.Type)
 			w.rep.count("links").Skipped++
