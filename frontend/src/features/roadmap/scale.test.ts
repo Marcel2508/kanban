@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addDays, addMonths, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fraction, fromDay, fullDate, gridLines, labelFits, lastMonthOf,
-  longMonth, midFraction, monthRange, period, placement, rangeDays, shortDate, snapRange, ticks, timelineWidth, toDay, todayIso,
+  addDays, addMonths, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fraction, fromDay, fullDate, gridLines, isMajorLine, labelFits, lastMonthOf,
+  longMonth, midFraction, monthRange, monthsBetween, period, placement, rangeDays, shortDate, snapRange, startOfQuarter, ticks, timelineWidth, toDay, todayIso,
+  type DragMode,
 } from './scale'
 
 const R = { from: '2026-11-01', to: '2027-07-01' } // Nov 2026 … Jun 2027
@@ -145,5 +146,98 @@ describe('labels', () => {
   it('fit inside wide bars only', () => {
     expect(labelFits('Checkout & payments 4/7', 400)).toBe(true)
     expect(labelFits('Mobile navigation 3/4', 120)).toBe(false)
+  })
+})
+
+describe('calendar edge cases', () => {
+  it('day numbers are consecutive over years, leap days and DST changes', () => {
+    let n = toDay('2023-01-01')
+    let iso = '2023-01-01'
+    for (; iso < '2030-01-01'; n++) {
+      expect(toDay(iso)).toBe(n)
+      expect(fromDay(n)).toBe(iso)
+      iso = addDays(iso, 1)
+    }
+    expect(toDay('2030-01-01') - toDay('2023-01-01')).toBe(7 * 365 + 2) // 2024 and 2028 are leap years
+  })
+  it('leap years in day and month arithmetic', () => {
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29')
+    expect(addDays('2027-02-28', 1)).toBe('2027-03-01')
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29')
+    expect(addMonths('2028-02-29', 12)).toBe('2029-02-28')
+    expect(addMonths('2026-12-15', 1)).toBe('2027-01-15')
+    expect(addMonths('2027-01-15', -1)).toBe('2026-12-15')
+  })
+  it('quarter starts', () => {
+    const months = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12']
+    expect(months.map((m) => startOfQuarter(`2027-${m}-17`).slice(5, 7))).toEqual(['01', '01', '01', '04', '04', '04', '07', '07', '07', '10', '10', '10'])
+  })
+  it('today is the local day, also just after midnight and around the DST changes', () => {
+    expect(todayIso(new Date(2027, 0, 1, 0, 0, 1))).toBe('2027-01-01')
+    expect(todayIso(new Date(2027, 2, 28, 23, 59))).toBe('2027-03-28')
+    expect(todayIso(new Date(2026, 9, 25, 0, 30))).toBe('2026-10-25')
+  })
+  it('month counts for the PDF (more than 15 months → quarters)', () => {
+    expect(monthsBetween('2026-10', '2027-04')).toBe(7)
+    expect(monthsBetween('2026-01', '2027-03')).toBe(15)
+    expect(monthsBetween('2027-04', '2026-01')).toBe(16)
+  })
+})
+
+describe('range edge cases', () => {
+  it('default range: an epic whose start lies after its target counts with its target', () => {
+    expect(defaultRange([{ start: '2027-05-01', target: '2026-06-10' }], '2026-11-30')).toEqual({ from: '2026-06-01', to: '2027-01-01' })
+  })
+  it('default range over a year end, with today at the end of a month', () => {
+    expect(defaultRange([{ start: null, target: '2027-12-31' }], '2027-03-31')).toEqual({ from: '2027-02-01', to: '2028-02-01' })
+  })
+  it('snapping across a year end', () => {
+    expect(snapRange({ from: '2026-12-15', to: '2027-01-10' }, 'quarters')).toEqual({ from: '2026-10-01', to: '2027-04-01' })
+    expect(snapRange({ from: '2026-12-15', to: '2027-01-01' }, 'year')).toEqual({ from: '2026-01-01', to: '2027-01-01' })
+  })
+  it('every day of the range maps to a position and back', () => {
+    const r = snapRange({ from: '2027-01-01', to: '2029-01-01' }, 'months')
+    for (let i = 0; i < rangeDays(r); i++) {
+      const iso = addDays(r.from, i)
+      expect(dateAt(midFraction(iso, r), r)).toBe(iso)
+      expect(dateAt(fraction(iso, r) + 1e-9, r)).toBe(iso)
+    }
+  })
+  it('major gridlines: quarter starts (quarters view), January (year view)', () => {
+    const r = { from: '2026-01-01', to: '2028-01-01' }
+    const major = (zoom: 'quarters' | 'year') => gridLines(r, zoom).filter((f) => isMajorLine(dateAt(f + 0.0001, r), zoom)).map((f) => dateAt(f + 0.0001, r))
+    expect(major('year')).toEqual(['2027-01-01'])
+    expect(major('quarters')).toEqual(['2026-04-01', '2026-07-01', '2026-10-01', '2027-01-01', '2027-04-01', '2027-07-01', '2027-10-01'])
+    expect(gridLines(r, 'months').some((f) => isMajorLine(dateAt(f + 0.0001, r), 'months'))).toBe(false)
+  })
+})
+
+describe('placement and dragging edge cases', () => {
+  it('a one-day bar, and a bar ending on the last day is not clipped', () => {
+    expect(placement('2027-02-14', '2027-02-14', R)).toMatchObject({ kind: 'bar', clipStart: false, clipEnd: false })
+    const p = placement('2027-06-01', '2027-06-30', R)
+    expect(p).toMatchObject({ kind: 'bar', right: 1, clipEnd: false })
+  })
+  it('milestones on the first and last day are inside', () => {
+    expect(placement(null, '2026-11-01', R)?.kind).toBe('milestone')
+    expect(placement(null, '2027-06-30', R)?.kind).toBe('milestone')
+    expect(placement(null, '2026-10-31', R)).toBeNull()
+  })
+  it('no drag ever produces a start after the target', () => {
+    const modes: DragMode[] = ['move', 'start', 'end', 'milestone']
+    const dates = [{ start: '2026-11-09', target: '2027-01-25' }, { start: '2027-01-25', target: '2027-01-25' }, { start: null, target: '2027-03-15' }]
+    for (const mode of modes) {
+      for (const d of dates) {
+        // bars (with start) are moved or resized, milestones (without) moved
+        if (mode === 'milestone' ? d.start : mode !== 'move' && !d.start) continue
+        for (let delta = -400; delta <= 400; delta += 7) {
+          const after = applyDrag(mode, d, delta)
+          if (after.start) expect(after.start <= after.target).toBe(true)
+        }
+      }
+    }
+  })
+  it('a drag across the leap day counts calendar days', () => {
+    expect(applyDrag('move', { start: '2028-02-20', target: '2028-02-28' }, 7)).toEqual({ start: '2028-02-27', target: '2028-03-06' })
   })
 })

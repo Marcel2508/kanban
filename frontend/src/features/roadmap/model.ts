@@ -99,7 +99,9 @@ export function monthGroups(rows: EpicRow[]): MonthGroup[] {
   const sorted = [...rows.filter(isScheduled)].sort((a, b) => a.target.localeCompare(b.target) || a.epic.title.localeCompare(b.epic.title))
   for (const r of sorted) {
     const m = r.target.slice(0, 7)
-    groups.set(m, [...(groups.get(m) ?? []), r])
+    const g = groups.get(m)
+    if (g) g.push(r)
+    else groups.set(m, [r])
   }
   const out: MonthGroup[] = [...groups].map(([month, rows]) => ({ month, rows }))
   const rest = unscheduled(rows)

@@ -54,3 +54,16 @@ describe('releases and mobile groups', () => {
     expect(g[4]!.rows.map((r) => r.epic.title)).toEqual(['Newsletter'])
   })
 })
+
+describe('mobile groups', () => {
+  it('orders the epics of a month by target, then title', () => {
+    const many = [
+      epic({ id: 11, title: 'B', target_date: '2027-02-20' }),
+      epic({ id: 12, title: 'A', target_date: '2027-02-20' }),
+      epic({ id: 13, title: 'C', target_date: '2027-02-03' }),
+      epic({ id: 14, title: 'D', target_date: '2027-01-31' }),
+    ]
+    const g = monthGroups(epicRows(many, types, lanes, versions))
+    expect(g.map((x) => [x.month, x.rows.map((r) => r.epic.title)])).toEqual([['2027-01', ['D']], ['2027-02', ['C', 'A', 'B']]])
+  })
+})
