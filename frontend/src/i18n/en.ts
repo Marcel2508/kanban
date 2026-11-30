@@ -21,6 +21,8 @@ export const en: Record<keyof typeof de, string> = {
   'app.search': 'Search …',
   'app.noResults': 'No results',
   'app.copyLink': 'Copy link',
+  'app.copyManual': 'Couldn’t copy – the text is selected, copy it with Ctrl/⌘+C.',
+  'app.copyFailed': 'Couldn’t copy',
   'app.copied': 'Copied',
   'app.sourceCode': 'Source code (AGPL-3.0)',
   'app.version': 'Version',

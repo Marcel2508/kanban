@@ -20,6 +20,8 @@ export const de = {
   'app.search': 'Suchen …',
   'app.noResults': 'Keine Treffer',
   'app.copyLink': 'Link kopieren',
+  'app.copyManual': 'Kopieren nicht möglich – der Text ist markiert, kopiere ihn mit Strg/⌘+C.',
+  'app.copyFailed': 'Kopieren nicht möglich',
   'app.copied': 'Kopiert',
   'app.sourceCode': 'Quellcode (AGPL-3.0)',
   'app.version': 'Version',

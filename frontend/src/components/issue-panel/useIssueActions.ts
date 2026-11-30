@@ -56,7 +56,9 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
   }
 
   const copyLink = async () => {
-    if (await copyText(`${window.location.origin}/i/${issue.key}`)) toast(t('app.copied'))
+    const url = `${window.location.origin}/i/${issue.key}`
+    if (await copyText(url)) toast(t('app.copied'))
+    else toast(`${t('app.copyFailed')}: ${url}`, 'err')
   }
 
   return { refresh, update, toggleWatch, remove, copyLink, duplicate, detach }
