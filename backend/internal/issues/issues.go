@@ -777,6 +777,20 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 					return err
 				}
 			}
+			// A subtask that becomes a top-level issue keeps the epic it belonged to through its
+			// parent, unless the request sets the epic itself.
+			if pid == nil && s.ParentID != nil && raw["epic_id"] == nil {
+				var pe sql.NullInt64
+				if err := tx.QueryRow(`SELECT epic_id FROM issues WHERE id = ?`, *s.ParentID).Scan(&pe); err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				if pe.Valid {
+					set("epic_id", pe.Int64)
+					if err := AddActivity(tx, s.ID, u.ID, "updated", "epic", "", issueKeyOf(tx, &pe.Int64)); err != nil {
+						return err
+					}
+				}
+			}
 		}
 	}
 	if v, ok := raw["sprint_id"]; ok && !sprintChanged {

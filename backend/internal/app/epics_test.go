@@ -209,6 +209,31 @@ func TestSubtasksFollowTheirParentsEpic(t *testing.T) {
 	if d.EpicID != nil || !hasActivity(d, "epic", epic.Key, "") {
 		t.Fatalf("subtask kept its own epic: %+v", d.EpicID)
 	}
+
+	// A subtask that becomes a top-level issue keeps its parent's epic (recorded) …
+	f.member.must("PATCH", "/api/issues/"+sub.Key, map[string]any{"parent_id": nil}, 200, &d)
+	if d.ParentID != nil || d.EpicID == nil || *d.EpicID != epic.ID || !hasActivity(d, "epic", "", epic.Key) {
+		t.Fatalf("detached subtask: %+v", d.IssueSummary)
+	}
+	// … unless the request sets the epic itself.
+	other := f.createIssue(f.member, map[string]any{"title": "E2", "type_id": et.ID})
+	sub2 := f.createIssue(f.member, map[string]any{"title": "sub2", "parent_id": parent.ID})
+	f.member.must("PATCH", "/api/issues/"+sub2.Key, map[string]any{"parent_id": nil, "epic_id": other.ID}, 200, &d)
+	if d.EpicID == nil || *d.EpicID != other.ID {
+		t.Fatalf("explicit epic: %+v", d.EpicID)
+	}
+	sub3 := f.createIssue(f.member, map[string]any{"title": "sub3", "parent_id": parent.ID})
+	f.member.must("PATCH", "/api/issues/"+sub3.Key, map[string]any{"parent_id": nil, "epic_id": nil}, 200, &d)
+	if d.EpicID != nil {
+		t.Fatalf("explicit no epic: %+v", d.EpicID)
+	}
+	// A subtask moving to another parent follows that parent (no epic of its own).
+	plain := f.createIssue(f.member, map[string]any{"title": "plain parent"})
+	sub4 := f.createIssue(f.member, map[string]any{"title": "sub4", "parent_id": parent.ID})
+	f.member.must("PATCH", "/api/issues/"+sub4.Key, map[string]any{"parent_id": plain.ID}, 200, &d)
+	if d.EpicID != nil || d.ParentID == nil || *d.ParentID != plain.ID {
+		t.Fatalf("subtask moved to another parent: %+v", d.IssueSummary)
+	}
 }
 
 func TestEpicsStayOutOfSprintsAndHierarchies(t *testing.T) {
