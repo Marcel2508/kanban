@@ -88,7 +88,7 @@ export function Sidebar({ me, current, section, open, onSearch, onHelp, onLogout
         <ColorModeSwitch />
       </div>
       <div className="side-foot">
-        <SourceLink />
+        <SourceLink short />
         <LangSwitch signedIn />
       </div>
     </aside>

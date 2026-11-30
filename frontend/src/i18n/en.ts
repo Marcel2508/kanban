@@ -25,6 +25,7 @@ export const en: Record<keyof typeof de, string> = {
   'app.copyFailed': 'Couldn’t copy',
   'app.copied': 'Copied',
   'app.sourceCode': 'Source code (AGPL-3.0)',
+  'app.sourceCodeShort': 'Source code',
   'app.version': 'Version',
   'app.notFound': 'Not found',
 

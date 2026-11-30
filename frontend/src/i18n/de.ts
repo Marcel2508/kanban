@@ -24,6 +24,7 @@ export const de = {
   'app.copyFailed': 'Kopieren nicht möglich',
   'app.copied': 'Kopiert',
   'app.sourceCode': 'Quellcode (AGPL-3.0)',
+  'app.sourceCodeShort': 'Quellcode',
   'app.version': 'Version',
   'app.notFound': 'Nicht gefunden',
 
