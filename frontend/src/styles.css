@@ -1109,6 +1109,9 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
 .epic-child .subtask { flex: 1; min-width: 0; }
 .epic-child > .icon-btn { margin-right: 6px; opacity: .55; }
 .epic-child:hover > .icon-btn, .epic-child > .icon-btn:focus-visible { opacity: 1; }
+.prop-value > .epic-via { max-width: 100%; min-width: 0; }
+.epic-via .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.epic-via .muted { flex: none; }
 .epic-child-status { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .epic-actions { margin-top: 8px; display: flex; gap: 8px; }
 .date-field { display: inline-flex; align-items: center; gap: 4px; width: 100%; color: var(--muted); }

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { qk, type IssueType } from '../../api'
 import { TypesTab } from '../../pages/project-settings/TypesTab'
-import { issue, issueDetail, lane, project, projectData } from '../../test/fixtures'
+import { issue, issueDetail, lane, project, projectData, sprint } from '../../test/fixtures'
 import { mockFetch, renderWithProviders, testQueryClient } from '../../test/render'
 import { activityText } from './activity'
 import { EpicChildren } from './EpicChildren'
@@ -149,6 +149,29 @@ describe('epic panel', () => {
     renderWithProviders(<PropertyList issue={issueDetail({ id: 5, key: 'WEB-5', epic_id: 10 })} data={data} canEdit update={vi.fn()} />, { client })
     expect(screen.getByRole('button', { name: 'Epic' }).textContent).toContain('Checkout')
     expect(screen.getByText('Sprint')).toBeTruthy()
+  })
+
+  it('shows a subtask’s epic with the parent it comes from (visible, not only on hover)', () => {
+    const client = testQueryClient()
+    client.setQueryData(qk.issues('WEB'), [epic, issue({ id: 5, key: 'WEB-5', epic_id: 10 }), issue({ id: 6, key: 'WEB-6', parent_id: 5, parent_key: 'WEB-5' })])
+    const { container } = renderWithProviders(<PropertyList issue={issueDetail({ id: 6, key: 'WEB-6', parent_id: 5, parent_key: 'WEB-5' })} data={data} canEdit update={vi.fn()} />, { client })
+    expect(screen.queryByRole('button', { name: 'Epic' })).toBeNull()
+    expect(container.querySelector('.epic-via')?.textContent).toBe('Checkoutvia WEB-5')
+  })
+
+  it('shows the epic of issues in a closed sprint', async () => {
+    const closed = projectData({ issue_types: [TASK, EPIC], lanes: LANES, sprints: [sprint({ id: 4, state: 'closed' })] })
+    const client = testQueryClient()
+    // the default list leaves closed sprints out
+    client.setQueryData(qk.issues('WEB'), [epic])
+    const parent = issue({ id: 5, key: 'WEB-5', epic_id: 10, epic_key: 'WEB-10', sprint_id: 4 })
+    const sub = issue({ id: 6, key: 'WEB-6', parent_id: 5, parent_key: 'WEB-5', sprint_id: 4 })
+    client.setQueryData(qk.issuesWithClosed('WEB'), [epic, parent, sub])
+    const { unmount } = renderWithProviders(<PropertyList issue={issueDetail(parent)} data={closed} canEdit update={vi.fn()} />, { client })
+    expect(screen.getByRole('button', { name: 'Epic' }).textContent).toContain('Checkout')
+    unmount()
+    const { container } = renderWithProviders(<PropertyList issue={issueDetail(sub)} data={closed} canEdit update={vi.fn()} />, { client })
+    expect(container.querySelector('.epic-via')?.textContent).toBe('Checkoutvia WEB-5')
   })
 
   it('formats date changes in the history', () => {

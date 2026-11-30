@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { IssueDetail, IssuePatch, Priority, ProjectData } from '../../api'
-import { useIssues, useMeData } from '../../hooks'
+import { useIssues, useIssuesWithClosed, useMeData } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
 import { epicIndex, isEpic } from '../../lib/epics'
@@ -76,8 +76,14 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
   const reporter = memberName(data.members, issue.reporter_id)
   const epicMode = isEpic(issue, data.issue_types)
   const epicType = data.issue_types.find((x) => x.is_epic)
-  const epics = useMemo(() => epicIndex(allIssues.data ?? [], data.issue_types), [allIssues.data, data.issue_types])
-  const myEpic = epics.epicFor.get(issue.id)
+  // Issues of a closed sprint (and their parents) are not in the default list: look them up with the closed ones.
+  const inClosedSprint = data.sprints.some((s) => s.id === issue.sprint_id && s.state === 'closed')
+  const withClosed = useIssuesWithClosed(inClosedSprint && !epicMode && epicType ? issue.project_key : undefined)
+  const epicSource = (inClosedSprint && withClosed.data) || allIssues.data
+  const epics = useMemo(() => epicIndex(epicSource ?? [], data.issue_types), [epicSource, data.issue_types])
+  const myEpicId = issue.parent_id === null ? issue.epic_id : epics.epicOf(issue)
+  const myEpic = epics.epics.find((e) => e.id === myEpicId)
+  const myEpicTitle = myEpic?.title ?? (issue.parent_id === null ? issue.epic_key : null)
   const children = issue.children ?? []
 
   return (
@@ -112,8 +118,13 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
         <Prop label={t('issue.epic')}>
           {issue.parent_id ? (
             // Subtasks belong to their parent's epic.
-            <span className="static" title={issue.parent_key ? t('issue.epicViaParent', { key: issue.parent_key }) : undefined}>
-              {myEpic ? <><TypeIcon type={epicType} />{myEpic.title}</> : t('issue.noEpic')}
+            <span className="static epic-via">
+              {myEpicTitle ? (
+                <>
+                  <TypeIcon type={epicType} /><span className="label">{myEpicTitle}</span>
+                  {issue.parent_key && <span className="muted small">{t('issue.epicViaParent', { key: issue.parent_key })}</span>}
+                </>
+              ) : t('issue.noEpic')}
             </span>
           ) : (
             <Picker
@@ -130,7 +141,7 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
               ]}
               onChange={(v) => update({ epic_id: v ? Number(v) : null })}
             >
-              {myEpic && <TypeIcon type={epicType} />}<span className="label">{myEpic?.title ?? t('issue.noEpic')}</span><span className="caret"><IconChevronDown /></span>
+              {myEpicTitle && <TypeIcon type={epicType} />}<span className="label">{myEpicTitle ?? t('issue.noEpic')}</span><span className="caret"><IconChevronDown /></span>
             </Picker>
           )}
         </Prop>
