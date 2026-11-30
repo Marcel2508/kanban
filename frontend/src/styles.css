@@ -231,6 +231,9 @@ kbd {
 .page-narrow { max-width: 920px; margin-inline: auto; }
 .page-board { display: flex; flex-direction: column; height: 100%; padding-bottom: 0; }
 .page.page-board { padding-bottom: 0; }
+/* Columns stop growing at 380px: keep the header (New issue button) and filter bar aligned with the last column. */
+.page-board { --col-max: 380px; }
+.page-board > .page-head, .page-board > .filter-bar { max-width: calc(var(--lanes, 99) * var(--col-max) + (var(--lanes, 99) - 1) * 14px); }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
 .page-head-main { min-width: 0; flex: 1; }
 .head-actions { flex: none; }
@@ -424,7 +427,7 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
    Board
    ========================================================================= */
 .board { display: flex; gap: 14px; flex: 1; min-height: 0; overflow-x: auto; padding-bottom: 18px; align-items: stretch; scroll-snap-type: x proximity; }
-.column { flex: 1 0 272px; max-width: 380px; display: flex; flex-direction: column; background: var(--column); border-radius: var(--r-lg); max-height: 100%; scroll-snap-align: start; border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.column { flex: 1 0 272px; max-width: var(--col-max); display: flex; flex-direction: column; background: var(--column); border-radius: var(--r-lg); max-height: 100%; scroll-snap-align: start; border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .column-over { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); background: color-mix(in srgb, var(--danger-soft) 50%, var(--column)); }
 .column-head { display: flex; align-items: center; gap: 8px; padding: 12px 8px 8px 14px; min-height: 46px; }
 .column-name { font-weight: 620; font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1052,7 +1055,8 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
 @media (min-width: 1800px) and (min-height: 600px) {
   /* Board: lanes share the full width; the cap grows with the screen so 2–3 lanes don't become
      huge cards, and many lanes still shrink to 272px and scroll sideways. */
-  .column { flex: 1 1 0; min-width: 272px; max-width: clamp(420px, 22vw, 880px); }
+  .page-board { --col-max: clamp(420px, 22vw, 880px); }
+  .column { flex: 1 1 0; min-width: 272px; }
   /* Issue panel: wider on big screens. */
   .app { --panel-w: clamp(720px, 36vw, 1000px); }
   .panel { width: var(--panel-w); }

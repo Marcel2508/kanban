@@ -94,7 +94,8 @@ function Board() {
   )
 
   return (
-    <div className="page page-board">
+    // --lanes caps header and filter bar at the columns' total width (wide screens).
+    <div className="page page-board" style={{ '--lanes': data.lanes.length } as React.CSSProperties}>
       <header className="page-head">
         <div className="page-head-main">
           <div className="crumb">{data.project.name}</div>
