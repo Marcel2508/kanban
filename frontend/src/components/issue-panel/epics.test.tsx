@@ -101,6 +101,33 @@ describe('epic panel', () => {
     expect(update).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the stored date when the field is left half-typed', () => {
+    const update = vi.fn()
+    const { container } = renderWithProviders(<PropertyList issue={epic} data={data} canEdit update={update} />)
+    const target = within(container.querySelector('.props') as HTMLElement).getByLabelText('Target date') as HTMLInputElement
+    // browsers report an incomplete date as '' with validity.badInput
+    fireEvent.change(target, { target: { value: '' } })
+    Object.defineProperty(target, 'validity', { value: { badInput: true }, configurable: true })
+    fireEvent.blur(target)
+    expect(update).not.toHaveBeenCalled()
+    expect(target.value).toBe('2027-03-31')
+    // an emptied field (no bad input) removes the date
+    Object.defineProperty(target, 'validity', { value: { badInput: false }, configurable: true })
+    fireEvent.change(target, { target: { value: '' } })
+    fireEvent.blur(target)
+    expect(update).toHaveBeenCalledWith({ target_date: null })
+  })
+
+  it('creates one issue when Enter is pressed twice', async () => {
+    renderWithProviders(<EpicChildren issue={epic} data={data} canEdit />)
+    const input = screen.getByRole('textbox', { name: 'New issue in epic' })
+    fireEvent.change(input, { target: { value: 'Refunds' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe(''))
+    expect(fetchMock.calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  })
+
   it('asks before an epic stops being one or an issue becomes one', async () => {
     const confirm = vi.fn(() => false)
     vi.stubGlobal('confirm', confirm)

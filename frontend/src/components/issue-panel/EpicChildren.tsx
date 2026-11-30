@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { nextPanelState } from '../layout/panelHistory'
 import { createIssue, updateIssue, type IssueDetail, type ProjectData } from '../../api'
@@ -106,9 +106,13 @@ function EpicAdd({ projectKey, epicId, onAdded }: { projectKey: string; epicId: 
   const t = useT()
   const run = useRun()
   const [title, setTitle] = useState('')
+  const busy = useRef(false)
   const submit = async () => {
-    if (!title.trim()) return
-    if (!(await run(() => createIssue(projectKey, { title, epic_id: epicId }))).ok) return
+    if (!title.trim() || busy.current) return // e.g. Enter pressed twice: one issue
+    busy.current = true
+    const ok = (await run(() => createIssue(projectKey, { title, epic_id: epicId }))).ok
+    busy.current = false
+    if (!ok) return
     setTitle('')
     onAdded()
   }

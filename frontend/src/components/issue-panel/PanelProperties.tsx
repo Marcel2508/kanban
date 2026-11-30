@@ -204,7 +204,8 @@ function Prop({ label, children, wide }: { label: string; children: ReactNode; w
 /**
  * A date (YYYY-MM-DD) that saves when it is complete and the field is left or Enter is pressed
  * (not on every keystroke, which a native date input reports as a valid date while typing the year).
- * After saving it shows the stored value again, so a refused date doesn't look saved.
+ * After saving it shows the stored value again, so a refused date doesn't look saved; an
+ * incomplete date is dropped (the stored one stays). Clearing the field removes the date.
  */
 function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   value: string | null
@@ -220,8 +221,10 @@ function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   const sending = useRef<string | null | undefined>(undefined)
   latest.current = value
   useEffect(() => setDraft(value ?? ''), [value])
-  const commit = async (v: string) => {
-    const next = v || null
+  const commit = async (input: HTMLInputElement) => {
+    // A half-typed date reads as '' (badInput): keep the stored date instead of removing it.
+    if (input.validity?.badInput) return setDraft(value ?? '')
+    const next = input.value || null
     if (next === value || next === sending.current) return // unchanged, or Enter followed by blur
     sending.current = next
     try {
@@ -242,8 +245,8 @@ function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
         min={min ?? undefined}
         max={max ?? undefined}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={(e) => commit(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget.value) }}
+        onBlur={(e) => commit(e.currentTarget)}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget) }}
       />
       {value && !disabled && (
         <button type="button" className="icon-btn" title={t('issue.clearDate')} aria-label={`${t('issue.clearDate')}: ${ariaLabel}`} onClick={() => onSave(null)}><IconX /></button>
