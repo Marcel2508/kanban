@@ -50,13 +50,17 @@ export function subtasksByParent(issues: Issue[]): Map<number, Issue[]> {
   return m
 }
 
-/** Rows of a section: each issue, followed by its subtasks when it is expanded (and not hidden, e.g. while dragged). */
-export function flatRows(issues: Issue[], subs: Map<number, Issue[]>, expanded: Set<number>, hidden: number | null = null): Row[] {
+/**
+ * Rows of a section: each issue, followed by its subtasks when it is expanded (and not hidden, e.g.
+ * while dragged). Subtasks in `hits` (filter matches) are shown even under a collapsed parent.
+ */
+export function flatRows(issues: Issue[], subs: Map<number, Issue[]>, expanded: Set<number>, hidden: number | null = null, hits?: Set<number>): Row[] {
   const out: Row[] = []
   for (const issue of issues) {
     out.push({ issue, sub: false })
-    if (!expanded.has(issue.id) || issue.id === hidden) continue
-    for (const s of subs.get(issue.id) ?? []) out.push({ issue: s, sub: true })
+    if (issue.id === hidden) continue
+    const open = expanded.has(issue.id)
+    for (const s of subs.get(issue.id) ?? []) if (open || hits?.has(s.id)) out.push({ issue: s, sub: true })
   }
   return out
 }

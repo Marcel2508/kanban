@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { DragDropContext, type BeforeCapture, type DropResult } from '@hello-pangea/dnd'
-import { createSprint, deleteSprint, type Estimation, type Issue, type Sprint } from '../../api'
+import { createSprint, deleteSprint, qk, type Estimation, type Issue, type Sprint } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { confirmDetach, detachSubtask } from '../../components/issue/detachSubtask'
 import { FilterBar } from '../../components/issue/FilterBar'
@@ -17,7 +18,8 @@ import { useBlockedMap } from '../../features/links/hooks'
 import { useInvalidate, useIssues, useIssuesWithClosed, useMeData, useMoveIssue, useProject, useProjectEvents, useRun, type MoveArgs } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { sumEstimates } from '../../lib/estimates'
-import { applyFilter } from '../../lib/filters'
+import { applyFilter, isFiltered } from '../../lib/filters'
+import { localRank } from '../../lib/ranking'
 import { doneLaneIds } from '../../lib/lanes'
 import { BacklogSection } from './BacklogSection'
 import { BACKLOG, buildSections, flatRows, resolveDrop, sectionSprintId, sprintSectionId, subtasksByParent } from './sections'
@@ -42,6 +44,7 @@ function Backlog() {
   const location = useLocation()
   const project = useProject(projectKey)
   const move = useMoveIssue(projectKey)
+  const qc = useQueryClient()
   const data = project.data
   const [filter, setFilter] = useIssueFilter(`filter:backlog:${projectKey}`, data)
   // Status "open" (default) hides done issues in the backlog; any other status filter shows them,
@@ -49,7 +52,12 @@ function Backlog() {
   const includeDone = (filter.status ?? 'open') !== 'open'
   const current = useIssues(projectKey)
   const withClosed = useIssuesWithClosed(includeDone ? projectKey : undefined)
-  const issues = includeDone && withClosed.data ? withClosed : current
+  const fetched = includeDone && withClosed.data ? withClosed : current
+  const issuesKey = includeDone && withClosed.data ? qk.issuesWithClosed(projectKey) : qk.issues(projectKey)
+  // A subtask dropped outside its parent shows at the drop position while the detach dialog is open
+  // and until the server's data has it there (this client only; cancelling puts it back).
+  const [detaching, setDetaching] = useState<Detaching | null>(null)
+  const issues = useMemo(() => ({ data: fetched.data && detaching ? withDetached(fetched.data, detaching, doneLaneIds(project.data?.lanes ?? [])) : fetched.data }), [fetched.data, detaching, project.data?.lanes])
   const canEdit = !!data && data.project.role !== 'viewer'
   const [creating, setCreating] = useCreateIssueDialog(canEdit)
   const [sprintModal, setSprintModal] = useState<{ sprint: Sprint; mode: 'edit' | 'start' } | null>(null)
@@ -70,10 +78,22 @@ function Backlog() {
     const closed = new Set((data?.sprints ?? []).filter((s) => s.state === 'closed').map((s) => s.id))
     return new Set((issues.data ?? []).filter((i) => i.sprint_id !== null && closed.has(i.sprint_id)).map((i) => i.id))
   }, [data?.sprints, issues.data])
-  // Subtasks are shown under their parent (count/progress), not as backlog rows.
+  // Subtasks are listed under their parent (indented, when expanded), never as rows of their own.
   const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null), [issues.data])
   const subs = useMemo(() => subtasksByParent(issues.data ?? []), [issues.data])
-  const visible = useMemo(() => applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked }), [topLevel, filter, me.user.id, doneLanes, blocked])
+  // Filters (other than the default "open" status) also search subtasks: a hit shows up under its
+  // parent, which is listed even if it doesn't match itself. Done subtasks count unless the status filter says otherwise.
+  const subHits = useMemo(() => {
+    if (!isFiltered({ ...filter, status: 'open' })) return new Set<number>()
+    const subFilter = (filter.status ?? 'open') === 'open' ? { ...filter, status: 'all' } : filter
+    const all = (issues.data ?? []).filter((i) => i.parent_id !== null)
+    return new Set(applyFilter(all, subFilter, me.user.id, { doneLanes, blocked }).map((i) => i.id))
+  }, [issues.data, filter, me.user.id, doneLanes, blocked])
+  const visible = useMemo(() => {
+    const own = new Set(applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked }).map((i) => i.id))
+    const parents = new Set((issues.data ?? []).filter((i) => subHits.has(i.id)).map((i) => i.parent_id))
+    return topLevel.filter((i) => own.has(i.id) || parents.has(i.id))
+  }, [topLevel, issues.data, filter, me.user.id, doneLanes, blocked, subHits])
   const sections = useMemo(() => buildSections(visible, openSprints, doneLanes, useSprints, includeDone), [visible, openSprints, doneLanes, useSprints, includeDone])
   // "x of y" counts what the sections show, with and without the other filters.
   const countRows = (m: Map<string, Issue[]>) => [...m.values()].reduce((n, l) => n + l.length, 0)
@@ -87,7 +107,7 @@ function Backlog() {
   const open = (i: Issue) => setParams({ issue: i.key }, { state: nextPanelState(location.state) })
   const backlogIssues = sections.get(BACKLOG) ?? []
 
-  const rowsOf = (sectionId: string) => flatRows(sections.get(sectionId) ?? [], subs, expanded, dragParent)
+  const rowsOf = (sectionId: string) => flatRows(sections.get(sectionId) ?? [], subs, expanded, dragParent, subHits)
   const parentsWithSubs = topLevel.filter((i) => subs.has(i.id))
   const allExpanded = parentsWithSubs.length > 0 && parentsWithSubs.every((i) => expanded.has(i.id))
   const expand = (id: number) => {
@@ -119,14 +139,23 @@ function Backlog() {
     const sprint = useSprints ? sectionSprintId(destId) : undefined
     const joining = sprint === undefined ? null : joinsActiveSprint(openSprints, issue.sprint_id, sprint)
     if (drop.kind === 'detach') {
-      // A subtask dragged out of its parent's block becomes an issue of its own there.
+      // A subtask dragged out of its parent's block becomes an issue of its own there. It shows at
+      // the drop position right away (only here) and goes back if the dialog is cancelled.
       const parentKey = issue.parent_key ?? ''
-      if (!(await confirmDetach(t, issue.key, parentKey, joining))) return
+      setDetaching({ id: issue.id, parentId: issue.parent_id!, rank: localRank(issues.data ?? [], issue, drop.prev, drop.next), sprint })
+      if (!(await confirmDetach(t, issue.key, parentKey, joining))) return setDetaching(null)
       const res = await run(() => detachSubtask(issue.key, parentKey, sprint))
-      if (!res.ok) return
-      toast(t('issue.detached', { key: issue.key }))
-      move.mutate({ issue: { ...issue, parent_id: null }, prev: drop.prev, next: drop.next }, { onError })
-      invalidate.issueChanged(projectKey, issue.key, parentKey)
+      if (res.ok) {
+        toast(t('issue.detached', { key: issue.key }))
+        try {
+          await move.mutateAsync({ issue: { ...issue, parent_id: null }, prev: drop.prev, next: drop.next })
+        } catch (e) {
+          onError(e)
+        }
+        invalidate.issueChanged(projectKey, issue.key, parentKey)
+        await qc.refetchQueries({ queryKey: issuesKey, exact: true })
+      }
+      setDetaching(null)
       return
     }
     const args: MoveArgs = { issue, prev: drop.prev, next: drop.next }
@@ -272,4 +301,24 @@ function useExpanded(projectKey: string): [Set<number>, (s: Set<number>) => void
     }
   }, [storageKey, expanded])
   return [expanded, setExpanded]
+}
+
+interface Detaching {
+  id: number
+  parentId: number
+  rank: number
+  /** new sprint, undefined: unchanged */
+  sprint: number | null | undefined
+}
+
+/** The issue list as if the subtask were already detached (and its parent had one subtask less). */
+function withDetached(list: Issue[], d: Detaching, doneLanes: Set<number>): Issue[] {
+  const sub = list.find((i) => i.id === d.id)
+  const stillSub = sub?.parent_id === d.parentId
+  const done = !!sub && doneLanes.has(sub.lane_id)
+  return list.map((i) => {
+    if (i.id === d.id) return { ...i, parent_id: null, parent_key: null, rank: d.rank, sprint_id: d.sprint === undefined ? i.sprint_id : d.sprint }
+    if (stillSub && i.id === d.parentId) return { ...i, subtask_count: i.subtask_count - 1, subtask_done: i.subtask_done - (done ? 1 : 0) }
+    return i
+  })
 }

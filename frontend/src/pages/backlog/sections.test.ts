@@ -54,6 +54,11 @@ describe('backlog rows with subtasks', () => {
     expect(ids(flatRows([a, b], subs, new Set([10])))).toEqual(['10', '  12', '  11', '20'])
     expect(ids(flatRows([a, b], subs, new Set([10, 20]), 10))).toEqual(['10', '20', '  21'])
   })
+  it('shows filter hits even under collapsed parents', () => {
+    expect(ids(flatRows([a, b], subs, new Set(), null, new Set([11, 21])))).toEqual(['10', '  11', '20', '  21'])
+    // an expanded parent still shows all of its subtasks
+    expect(ids(flatRows([a], subs, new Set([10]), null, new Set([11])))).toEqual(['10', '  12', '  11'])
+  })
 
   const rows = flatRows([a, b], subs, new Set([10, 20]))
   const without = (id: number) => rows.filter((r) => r.issue.id !== id)
