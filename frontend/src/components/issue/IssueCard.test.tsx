@@ -32,6 +32,15 @@ describe('IssueCard', () => {
     expect(card.querySelector('.parent-ref')?.textContent).toBe('WEB-1')
     expect([...card.querySelectorAll('.meta-ico')].map((e) => e.textContent?.trim())).toEqual(['2', '4'])
   })
+  it('tags the card with its epic (full title on hover, cut off in the tag)', () => {
+    const epic = issue({ id: 10, key: 'WEB-10', type_id: 7, title: 'A very long epic title that does not fit on a card' })
+    const types = [{ id: 7, project_id: 1, name: 'Epic', icon: 'epic' as const, color: 'purple' as const, position: 0, is_default: false, is_epic: true }]
+    const { container } = renderWithProviders(<IssueCard issue={issue({ epic_id: 10 })} members={members} types={types} epic={epic} onOpen={() => {}} />)
+    const chip = container.querySelector('.card-epic .epic-chip')!
+    expect(chip.getAttribute('title')).toBe('WEB-10 · A very long epic title that does not fit on a card')
+    expect(chip.querySelector('.epic-chip-label')?.textContent).toBe(epic.title)
+    expect(chip.querySelector('.type-icon')).toBeTruthy()
+  })
   it('hides empty meta and the estimate when estimation is off', () => {
     const { container } = renderWithProviders(<IssueCard issue={issue({ estimate: 3 })} members={[]} onOpen={() => {}} />)
     expect(container.querySelector('.est-chip')).toBeNull()
