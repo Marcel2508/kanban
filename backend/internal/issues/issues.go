@@ -37,7 +37,10 @@ const issueSelect = `SELECT i.id, i.project_id, i.number, p.key || '-' || i.numb
 	(SELECT COUNT(*) FROM comments WHERE issue_id = i.id),
 	(SELECT COUNT(*) FROM attachments WHERE issue_id = i.id),
 	i.estimate, i.version_id,
-	COALESCE((SELECT group_concat(label_id) FROM issue_labels WHERE issue_id = i.id), ''), i.type_id
+	COALESCE((SELECT group_concat(label_id) FROM issue_labels WHERE issue_id = i.id), ''), i.type_id,
+	i.epic_id, (SELECT p.key || '-' || x.number FROM issues x WHERE x.id = i.epic_id), i.start_date, i.target_date,
+	(SELECT COUNT(*) FROM issues c WHERE c.epic_id = i.id),
+	(SELECT COUNT(*) FROM issues c JOIN lanes l ON l.id = c.lane_id WHERE c.epic_id = i.id AND l.is_done = 1)
 FROM issues i JOIN projects p ON p.id = i.project_id `
 
 func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.IssueSummary, error) {
@@ -47,10 +50,12 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	var estimate sql.NullFloat64
 	var version sql.NullInt64
 	var labels string
-	var typ sql.NullInt64
+	var typ, epic sql.NullInt64
+	var epicKey, start, target sql.NullString
 	dest := append([]any{&s.ID, &s.ProjectID, &s.Number, &s.Key, &s.Title, &s.LaneID, &sprint, &parent, &parentKey,
 		&s.Priority, &assignee, &reporter, &s.Rank, &s.CreatedAt, &s.UpdatedAt,
-		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels, &typ}, extra...)
+		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels, &typ,
+		&epic, &epicKey, &start, &target, &s.ChildCount, &s.ChildDone}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -59,6 +64,8 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	s.VersionID = store.NullInt(version)
 	s.LabelIDs = planning.ParseLabelIDs(labels)
 	s.TypeID = store.NullInt(typ)
+	s.EpicID, s.EpicKey = store.NullInt(epic), store.NullStr(epicKey)
+	s.StartDate, s.TargetDate = store.NullStr(start), store.NullStr(target)
 	if estimate.Valid {
 		v := estimate.Float64
 		s.Estimate = &v
@@ -254,6 +261,9 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		VersionID   *int64     `json:"version_id"`
 		LabelIDs    []int64    `json:"label_ids"`
 		TypeID      optionalID `json:"type_id"` // omitted: the project's default type; null: none
+		EpicID      *int64     `json:"epic_id"`
+		StartDate   *string    `json:"start_date"` // epics only
+		TargetDate  *string    `json:"target_date"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -274,12 +284,55 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err := svc.checkAssignee(p.ID, in.AssigneeID); err != nil {
 		return err
 	}
+	if in.StartDate, err = normalizeDate(in.StartDate); err != nil {
+		return err
+	}
+	if in.TargetDate, err = normalizeDate(in.TargetDate); err != nil {
+		return err
+	}
+	if err := checkDateOrder(in.StartDate, in.TargetDate); err != nil {
+		return err
+	}
 
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+
+	typeID := in.TypeID.V
+	if !in.TypeID.Set {
+		typeID = planning.DefaultTypeID(tx, p.ID)
+	} else if err := planning.CheckType(tx, p.ID, typeID); err != nil {
+		return err
+	}
+	isEpic, err := planning.IsEpicType(tx, typeID)
+	if err != nil {
+		return err
+	}
+	if isEpic {
+		// An epic is never a subtask, never in a sprint (a sprint default from the backlog is dropped)
+		// and belongs to no epic.
+		if in.ParentID != nil {
+			return errEpicParent
+		}
+		if in.EpicID != nil {
+			return errEpicNested
+		}
+		in.SprintID = nil
+	} else {
+		if in.StartDate != nil || in.TargetDate != nil {
+			return errEpicDates
+		}
+		if in.EpicID != nil {
+			if in.ParentID != nil {
+				return errSubtaskEpic
+			}
+			if err := checkEpic(tx, p.ID, *in.EpicID); err != nil {
+				return err
+			}
+		}
+	}
 
 	if in.LaneID == nil {
 		var first int64
@@ -315,12 +368,6 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err != nil {
 		return err
 	}
-	typeID := in.TypeID.V
-	if !in.TypeID.Set {
-		typeID = planning.DefaultTypeID(tx, p.ID)
-	} else if err := planning.CheckType(tx, p.ID, typeID); err != nil {
-		return err
-	}
 	if in.Position == "top" {
 		var m sql.NullFloat64
 		_ = tx.QueryRow(`SELECT MIN(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
@@ -331,9 +378,9 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		rank = m.Float64 + RankStep
 	}
 	now := store.Now()
-	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, num, in.Title, in.Description, *in.LaneID, in.SprintID, in.ParentID, in.Priority, in.AssigneeID, u.ID, rank, now, now, in.Estimate, in.VersionID, typeID)
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, epic_id, start_date, target_date)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, num, in.Title, in.Description, *in.LaneID, in.SprintID, in.ParentID, in.Priority, in.AssigneeID, u.ID, rank, now, now, in.Estimate, in.VersionID, typeID, in.EpicID, in.StartDate, in.TargetDate)
 	if err != nil {
 		return err
 	}
@@ -354,6 +401,11 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	}
 	if in.ParentID != nil {
 		_ = AddActivity(tx, *in.ParentID, u.ID, "subtask_added", "", "", p.Key+"-"+strconv.FormatInt(num, 10))
+	}
+	if in.EpicID != nil {
+		if err := AddActivity(tx, id, u.ID, "updated", "epic", "", issueKeyOf(tx, in.EpicID)); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -414,6 +466,13 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 	var err error
 	if d.Subtasks, err = queryIssues(svc.DB, `WHERE i.parent_id = ? ORDER BY i.rank, i.id`, s.ID); err != nil {
 		return nil, err
+	}
+	if epic, err := planning.IsEpicType(svc.DB, s.TypeID); err != nil {
+		return nil, err
+	} else if epic {
+		if d.Children, err = queryIssues(svc.DB, `WHERE i.epic_id = ? ORDER BY i.rank, i.id`, s.ID); err != nil {
+			return nil, err
+		}
 	}
 
 	d.Comments = []domain.Comment{}
@@ -593,6 +652,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			}
 		}
 	}
+	newType := s.TypeID
 	if v, ok := raw["type_id"]; ok {
 		tid, err := httpx.NullableInt(v)
 		if err != nil {
@@ -606,7 +666,11 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			if err := AddActivity(tx, s.ID, u.ID, "updated", "type", planning.TypeName(tx, s.TypeID), planning.TypeName(tx, tid)); err != nil {
 				return err
 			}
+			newType = tid
 		}
+	}
+	if err := svc.applyEpicFields(tx, s, u.ID, raw, newType, set); err != nil {
+		return err
 	}
 	touched := false
 	if v, ok := raw["label_ids"]; ok {
@@ -697,6 +761,13 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			set("parent_id", pid)
 			if err := AddActivity(tx, s.ID, u.ID, "updated", "parent", issueKeyOf(tx, s.ParentID), issueKeyOf(tx, pid)); err != nil {
 				return err
+			}
+			// A subtask belongs to its parent's epic, not to one of its own.
+			if pid != nil && s.EpicID != nil && raw["epic_id"] == nil {
+				set("epic_id", nil)
+				if err := AddActivity(tx, s.ID, u.ID, "updated", "epic", issueKeyOf(tx, s.EpicID), ""); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -812,6 +883,11 @@ func (svc *Service) Move(w http.ResponseWriter, r *http.Request, u *domain.User)
 		if !eqPtr(sp, s.SprintID) {
 			if s.ParentID != nil {
 				return httpx.NewError(400, "subtask_sprint", "subtasks follow their parent's sprint")
+			}
+			if epic, err := planning.IsEpicType(tx, s.TypeID); err != nil {
+				return err
+			} else if epic && sp != nil {
+				return errEpicSprint
 			}
 			if err := checkSprint(tx, s.ProjectID, sp); err != nil {
 				return err

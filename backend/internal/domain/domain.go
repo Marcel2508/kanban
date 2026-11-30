@@ -102,6 +102,9 @@ type IssueType struct {
 	Color     string `json:"color"`
 	Position  int    `json:"position"`
 	IsDefault bool   `json:"is_default"`
+	// IsEpic marks the project's epic type (at most one): its issues collect other issues, never
+	// run in a sprint and appear on the roadmap.
+	IsEpic bool `json:"is_epic"`
 }
 
 // IssueSummary is an issue as listed on the board and in the backlog.
@@ -129,6 +132,15 @@ type IssueSummary struct {
 	VersionID       *int64   `json:"version_id"`
 	LabelIDs        []int64  `json:"label_ids"`
 	TypeID          *int64   `json:"type_id"`
+	// EpicID is the epic this issue belongs to (top-level issues only; subtasks follow their parent).
+	EpicID  *int64  `json:"epic_id"`
+	EpicKey *string `json:"epic_key"`
+	// StartDate and TargetDate (YYYY-MM-DD) are set on epics only.
+	StartDate  *string `json:"start_date"`
+	TargetDate *string `json:"target_date"`
+	// ChildCount / ChildDone count an epic's issues (all of them, closed sprints included).
+	ChildCount int `json:"child_count"`
+	ChildDone  int `json:"child_done"`
 }
 
 // IssueDetail is an issue with comments, attachments, history, subtasks and links (issue panel).
@@ -138,6 +150,7 @@ type IssueDetail struct {
 	ProjectKey  string         `json:"project_key"`
 	Role        string         `json:"role"`
 	Subtasks    []IssueSummary `json:"subtasks"`
+	Children    []IssueSummary `json:"children,omitempty"` // an epic's issues (epics only)
 	Comments    []Comment      `json:"comments"`
 	Attachments []Attachment   `json:"attachments"`
 	Activities  []Activity     `json:"activities"`

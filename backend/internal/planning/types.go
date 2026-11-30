@@ -83,11 +83,11 @@ func CleanTypeName(s string) (string, error) {
 	return s, nil
 }
 
-const typeCols = `id, project_id, name, icon, color, position, is_default`
+const typeCols = `id, project_id, name, icon, color, position, is_default, is_epic`
 
 func scanType(row interface{ Scan(...any) error }) (*domain.IssueType, error) {
 	var t domain.IssueType
-	if err := row.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Icon, &t.Color, &t.Position, &t.IsDefault); err != nil {
+	if err := row.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Icon, &t.Color, &t.Position, &t.IsDefault, &t.IsEpic); err != nil {
 		return nil, err
 	}
 	return &t, nil
@@ -160,6 +160,90 @@ func (svc *Service) typeForUser(u *domain.User, id int64) (*domain.IssueType, st
 
 var errTypeExists = httpx.NewError(409, "type_exists", "an issue type with this name already exists")
 
+var errEpicDefault = httpx.NewError(400, "epic_default", "the default type cannot be the epic type")
+
+// IsEpicType reports whether tid is an epic type (false for nil).
+func IsEpicType(q store.Querier, tid *int64) (bool, error) {
+	if tid == nil {
+		return false, nil
+	}
+	var epic bool
+	err := q.QueryRow(`SELECT is_epic FROM issue_types WHERE id = ?`, *tid).Scan(&epic)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return epic, err
+}
+
+// EpicTypeID returns the project's epic type (nil when it has none).
+func EpicTypeID(q store.Querier, pid int64) *int64 {
+	var id int64
+	if q.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND is_epic = 1`, pid).Scan(&id) != nil {
+		return nil
+	}
+	return &id
+}
+
+// releaseEpics is called when the issues of type typeID stop being epics: their issues leave
+// them and their roadmap dates go.
+func releaseEpics(q store.Querier, typeID int64) error {
+	if _, err := q.Exec(`UPDATE issues SET epic_id = NULL WHERE epic_id IN (SELECT id FROM issues WHERE type_id = ?)`, typeID); err != nil {
+		return err
+	}
+	_, err := q.Exec(`UPDATE issues SET start_date = NULL, target_date = NULL WHERE type_id = ?`, typeID)
+	return err
+}
+
+var errEpicTypeConflict = httpx.NewError(409, "epic_type_conflict", "issues of this type are subtasks or have subtasks; epics cannot be either")
+
+// becomeEpics is called when the issues of type typeID become epics: they leave their sprint and
+// epic. Subtasks (and issues with subtasks) cannot be epics, so their presence refuses the change.
+func becomeEpics(q store.Querier, typeID int64) error {
+	var n int
+	if err := q.QueryRow(`SELECT COUNT(*) FROM issues i WHERE i.type_id = ? AND (i.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = i.id))`, typeID).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return errEpicTypeConflict
+	}
+	_, err := q.Exec(`UPDATE issues SET sprint_id = NULL, epic_id = NULL WHERE type_id = ?`, typeID)
+	return err
+}
+
+// linkedEpic finds, for issue i, the epic (type typeID) of its oldest "relates" link.
+const linkedEpic = `(SELECT e.id FROM issue_links l JOIN issues e ON e.id = CASE WHEN l.source_id = i.id THEN l.target_id ELSE l.source_id END
+	WHERE l.type = 'relates' AND (l.source_id = i.id OR l.target_id = i.id) AND e.type_id = ? AND e.project_id = i.project_id ORDER BY l.id LIMIT 1)`
+
+// AdoptEpicLinks turns "relates" links between the epics of type typeID and other top-level issues
+// without an epic into epic membership (imports used to model epics that way). The links stay.
+// It returns the number of issues that joined an epic.
+func AdoptEpicLinks(q store.Querier, pid, typeID int64) (int64, error) {
+	res, err := q.Exec(`UPDATE issues AS i SET epic_id = `+linkedEpic+`
+		WHERE i.project_id = ? AND i.epic_id IS NULL AND i.parent_id IS NULL AND (i.type_id IS NULL OR i.type_id != ?)
+		AND `+linkedEpic+` IS NOT NULL`, typeID, pid, typeID, typeID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// setEpicType makes type id the project's epic type (or, with on=false, leaves the project without
+// one) and brings the issues in line.
+func setEpicType(q store.Querier, pid, id int64, on bool) error {
+	if prev := EpicTypeID(q, pid); prev != nil && (*prev != id || !on) {
+		if err := releaseEpics(q, *prev); err != nil {
+			return err
+		}
+	}
+	if _, err := q.Exec(`UPDATE issue_types SET is_epic = (id = ? AND ?) WHERE project_id = ?`, id, on, pid); err != nil {
+		return err
+	}
+	if on {
+		return becomeEpics(q, id)
+	}
+	return nil
+}
+
 // MakeDefaultType makes type id the default of project pid and clears the flag of the others.
 func MakeDefaultType(q store.Querier, pid, id int64) error {
 	_, err := q.Exec(`UPDATE issue_types SET is_default = (id = ?) WHERE project_id = ?`, id, pid)
@@ -180,6 +264,7 @@ func (svc *Service) CreateType(w http.ResponseWriter, r *http.Request, u *domain
 		Icon      string `json:"icon"`
 		Color     string `json:"color"`
 		IsDefault bool   `json:"is_default"`
+		IsEpic    bool   `json:"is_epic"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -219,7 +304,14 @@ func (svc *Service) CreateType(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	id, _ := res.LastInsertId()
-	if in.IsDefault || n == 0 {
+	if in.IsEpic {
+		if in.IsDefault || n == 0 {
+			return errEpicDefault
+		}
+		if err := setEpicType(tx, p.ID, id, true); err != nil {
+			return err
+		}
+	} else if in.IsDefault || n == 0 {
 		if err := MakeDefaultType(tx, p.ID, id); err != nil {
 			return err
 		}
@@ -236,7 +328,9 @@ func (svc *Service) CreateType(w http.ResponseWriter, r *http.Request, u *domain
 	return nil
 }
 
-// UpdateType serves PATCH /api/issue-types/{id}: name, icon, colour, position, default (owners).
+// UpdateType serves PATCH /api/issue-types/{id}: name, icon, colour, position, default and epic
+// (owners). With is_epic true, "adopt_links": true also turns the "relates" links between the epics
+// and other issues into epic membership.
 func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := httpx.PathInt(r, "id")
 	if err != nil {
@@ -290,6 +384,23 @@ func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain
 			return httpx.BadRequest("choose another type as default instead")
 		}
 	}
+	var epic *bool
+	if x, ok := raw["is_epic"]; ok {
+		if json.Unmarshal(x, &epic) != nil || epic == nil {
+			return httpx.BadRequest("is_epic must be a boolean")
+		}
+	}
+	adopt := false
+	if x, ok := raw["adopt_links"]; ok && json.Unmarshal(x, &adopt) != nil {
+		return httpx.BadRequest("adopt_links must be a boolean")
+	}
+	willBeEpic := t.IsEpic
+	if epic != nil {
+		willBeEpic = *epic
+	}
+	if willBeEpic && (makeDef || t.IsDefault) {
+		return errEpicDefault
+	}
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
@@ -308,10 +419,27 @@ func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain
 		}
 		t.IsDefault = true
 	}
+	issuesChanged := false
+	if epic != nil && *epic != t.IsEpic {
+		if err := setEpicType(tx, t.ProjectID, t.ID, *epic); err != nil {
+			return err
+		}
+		t.IsEpic, issuesChanged = *epic, true
+	}
+	if adopt && t.IsEpic {
+		n, err := AdoptEpicLinks(tx, t.ProjectID, t.ID)
+		if err != nil {
+			return err
+		}
+		issuesChanged = issuesChanged || n > 0
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
 	svc.Events.Publish(t.ProjectID, realtime.Event{Type: realtime.TypeProject, ActorID: u.ID})
+	if issuesChanged {
+		svc.Events.Publish(t.ProjectID, realtime.Event{Type: realtime.TypeIssue, ActorID: u.ID})
+	}
 	httpx.WriteJSON(w, 200, t)
 	return nil
 }
@@ -334,6 +462,11 @@ func (svc *Service) DeleteType(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	defer tx.Rollback()
+	if t.IsEpic { // its issues stop being epics
+		if err := releaseEpics(tx, t.ID); err != nil {
+			return err
+		}
+	}
 	// issues.type_id is ON DELETE SET NULL.
 	if _, err := tx.Exec(`DELETE FROM issue_types WHERE id = ?`, t.ID); err != nil {
 		return err
