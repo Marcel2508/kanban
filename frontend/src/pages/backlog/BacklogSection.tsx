@@ -30,6 +30,8 @@ interface Props {
   blocked?: Map<number, string[]>
   /** mute done rows (only while the status filter shows done issues) */
   muteDone?: boolean
+  /** ids of issues that can't be dragged (issues of closed sprints) */
+  pinned?: Set<number>
   onOpen: (i: Issue) => void
   canEdit: boolean
   emptyText: string
@@ -56,7 +58,7 @@ export function BacklogSection(props: Props) {
           {(dp, snap) => (
             <div ref={dp.innerRef} {...dp.droppableProps} className={`bl-list ${snap.isDraggingOver ? 'drop-over' : ''}`}>
               {props.issues.map((issue, idx) => (
-                <Draggable key={issue.key} draggableId={issue.key} index={idx} isDragDisabled={!props.canEdit}>
+                <Draggable key={issue.key} draggableId={issue.key} index={idx} isDragDisabled={!props.canEdit || !!props.pinned?.has(issue.id)}>
                   {(p, s) => (
                     <div
                       ref={p.innerRef}

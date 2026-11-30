@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { nextPanelState } from '../../components/layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
-import { useInvalidate, useIssues, useRun } from '../../hooks'
+import { useInvalidate, useIssuesWithClosed, useRun } from '../../hooks'
 import { useT, type TKey } from '../../i18n'
 import { laneTone } from '../../lib/lanes'
 import { Picker } from '../../components/Picker'
@@ -20,7 +20,8 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
   const invalidate = useInvalidate()
   const projectKey = issue.project_key
   const links = useProjectLinks(projectKey)
-  const issues = useIssues(projectKey)
+  // With closed sprints: a link to a finished issue (e.g. an imported epic's children) still needs its title and status.
+  const issues = useIssuesWithClosed(projectKey)
   const [adding, setAdding] = useState(false)
   const [kind, setKind] = useState<LinkKind>('relates')
 

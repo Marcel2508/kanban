@@ -12,7 +12,7 @@ import { SprintMeta } from '../../components/sprint/SprintMeta'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../../components/sprint/joinActiveSprint'
 import { Empty, IconPlus, ListSkeleton, toast } from '../../components/ui'
 import { useBlockedMap } from '../../features/links/hooks'
-import { useInvalidate, useIssues, useMeData, useMoveIssue, useProject, useProjectEvents, useRun, type MoveArgs } from '../../hooks'
+import { useInvalidate, useIssues, useIssuesWithClosed, useMeData, useMoveIssue, useProject, useProjectEvents, useRun, type MoveArgs } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { sumEstimates } from '../../lib/estimates'
 import { applyFilter } from '../../lib/filters'
@@ -40,10 +40,15 @@ function Backlog() {
   const [, setParams] = useSearchParams()
   const location = useLocation()
   const project = useProject(projectKey)
-  const issues = useIssues(projectKey)
   const move = useMoveIssue(projectKey)
   const data = project.data
   const [filter, setFilter] = useIssueFilter(`filter:backlog:${projectKey}`, data)
+  // Status "open" (default) hides done issues in the backlog; any other status filter shows them,
+  // including those of closed sprints (where most finished work lives, e.g. after a Jira import).
+  const includeDone = (filter.status ?? 'open') !== 'open'
+  const current = useIssues(projectKey)
+  const withClosed = useIssuesWithClosed(includeDone ? projectKey : undefined)
+  const issues = includeDone && withClosed.data ? withClosed : current
   const canEdit = !!data && data.project.role !== 'viewer'
   const [creating, setCreating] = useCreateIssueDialog(canEdit)
   const [sprintModal, setSprintModal] = useState<{ sprint: Sprint; mode: 'edit' | 'start' } | null>(null)
@@ -51,16 +56,19 @@ function Backlog() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
 
   useProjectEvents(projectKey, () => navigate('/'))
-  const blocked = useBlockedMap(projectKey, issues.data, data?.lanes)
+  const blocked = useBlockedMap(projectKey, current.data, data?.lanes)
 
   const doneLanes = useMemo(() => doneLaneIds(data?.lanes ?? []), [data?.lanes])
   const useSprints = !!data?.project.use_sprints
   const openSprints = useMemo(() => (data?.sprints ?? []).filter((s) => s.state !== 'closed'), [data?.sprints])
+  // Issues of closed sprints are shown (done filter) but stay where they are: moving them would rewrite sprint history.
+  const pinned = useMemo(() => {
+    const closed = new Set((data?.sprints ?? []).filter((s) => s.state === 'closed').map((s) => s.id))
+    return new Set((issues.data ?? []).filter((i) => i.sprint_id !== null && closed.has(i.sprint_id)).map((i) => i.id))
+  }, [data?.sprints, issues.data])
   // Subtasks are shown under their parent (count/progress), not as backlog rows.
   const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null), [issues.data])
   const visible = useMemo(() => applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked }), [topLevel, filter, me.user.id, doneLanes, blocked])
-  // Status "open" (default) hides done issues in the backlog; any other status filter shows them.
-  const includeDone = (filter.status ?? 'open') !== 'open'
   const sections = useMemo(() => buildSections(visible, openSprints, doneLanes, useSprints, includeDone), [visible, openSprints, doneLanes, useSprints, includeDone])
   // "x of y" counts what the sections show, with and without the other filters.
   const countRows = (m: Map<string, Issue[]>) => [...m.values()].reduce((n, l) => n + l.length, 0)
@@ -77,7 +85,7 @@ function Backlog() {
   const onDragEnd = async (r: DropResult) => {
     if (!r.destination || !canEdit) return
     const issue = topLevel.find((i) => i.key === r.draggableId)
-    if (!issue) return
+    if (!issue || pinned.has(issue.id)) return
     if (r.source.droppableId === r.destination.droppableId && r.source.index === r.destination.index) return
     const destId = r.destination.droppableId
     const list = (sections.get(destId) ?? []).filter((i) => i.id !== issue.id)
@@ -109,7 +117,7 @@ function Backlog() {
     setCollapsed(n)
   }
 
-  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone }
+  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone, pinned }
 
   return (
     <div className="page page-backlog">
