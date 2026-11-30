@@ -102,3 +102,21 @@ describe('sanitizeFilter', () => {
     expect(sanitizeFilter({ ...emptyFilter, assignee: '8', version: '4' }, members, versions)).toEqual(emptyFilter)
   })
 })
+
+describe('epic filter', () => {
+  const inEpic = issue({ id: 1, epic_id: 10 })
+  const sub = issue({ id: 2, parent_id: 1 })
+  const loose = issue({ id: 3 })
+  const epicOf = (i: { epic_id: number | null; parent_id: number | null }) => (i.parent_id === 1 ? 10 : i.epic_id)
+  it('keeps issues of one epic (subtasks via the context) or those without', () => {
+    expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: '10' }, 1, { epicOf }).map((i) => i.id)).toEqual([1, 2])
+    expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: 'none' }, 1, { epicOf }).map((i) => i.id)).toEqual([3])
+    // without a context the issue's own epic counts
+    expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: '10' }, 1).map((i) => i.id)).toEqual([1])
+  })
+  it('counts as filtered, and is dropped without an epic type', () => {
+    expect(isFiltered({ ...emptyFilter, epic: '10' })).toBe(true)
+    expect(isFiltered({ ...emptyFilter, showEpics: true })).toBe(true)
+    expect(sanitizeFilter({ ...emptyFilter, epic: '10', showEpics: true }, [], [], [], [], [])).toEqual(emptyFilter)
+  })
+})

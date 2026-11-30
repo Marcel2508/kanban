@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { qk, type IssueType } from '../../api'
+import { TypesTab } from '../../pages/project-settings/TypesTab'
+import { issue, issueDetail, lane, project, projectData } from '../../test/fixtures'
+import { mockFetch, renderWithProviders, testQueryClient } from '../../test/render'
+import { activityText } from './activity'
+import { EpicChildren } from './EpicChildren'
+import { PropertyList } from './PanelProperties'
+import { makeT } from '../../i18n'
+
+const type = (p: Partial<IssueType>): IssueType => ({ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: false, is_epic: false, ...p })
+const TASK = type({ id: 1, is_default: true })
+const EPIC = type({ id: 7, name: 'Epic', icon: 'epic', color: 'purple', is_epic: true })
+const LANES = [lane({ id: 1, name: 'To do' }), lane({ id: 2, name: 'Doing', position: 1 }), lane({ id: 3, name: 'Done', position: 2, is_done: true })]
+
+let fetchMock: ReturnType<typeof mockFetch>
+beforeEach(() => {
+  fetchMock = mockFetch({
+    'PATCH /api/issues/WEB-2': issueDetail({ key: 'WEB-2' }),
+    'PATCH /api/issues/WEB-10': issueDetail({ key: 'WEB-10' }),
+    'POST /api/projects/WEB/issues': issue({ key: 'WEB-30' }),
+    'PATCH /api/issue-types/7': EPIC,
+    'GET /api/projects/WEB/links': [],
+  })
+  vi.stubGlobal('fetch', fetchMock.fn)
+  vi.stubGlobal('confirm', () => true) // confirmDialog without a DialogHost
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const body = (method: string, url: string) => {
+  const c = fetchMock.calls.find((x) => x.method === method && x.url === url)
+  return c ? JSON.parse(String(c.init?.body)) : undefined
+}
+
+describe('epic panel', () => {
+  const data = projectData({ issue_types: [TASK, EPIC], lanes: LANES })
+  const epic = issueDetail({
+    id: 10, key: 'WEB-10', type_id: 7, title: 'Checkout', child_count: 3, child_done: 1, start_date: '2027-01-10', target_date: '2027-03-31',
+    children: [
+      issue({ id: 2, key: 'WEB-2', title: 'PayPal', lane_id: 3, epic_id: 10, estimate: 3 }),
+      issue({ id: 3, key: 'WEB-3', title: 'Webhook', lane_id: 2, epic_id: 10, estimate: 5 }),
+      issue({ id: 4, key: 'WEB-4', title: 'Invoice', lane_id: 1, epic_id: 10 }),
+    ],
+  })
+
+  it('lists the epic’s issues with progress and lets them go', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProviders(<EpicChildren issue={epic} data={data} canEdit />)
+    expect(container.querySelector('.epic-prog')?.textContent).toBe('1 of 3 done · 1 in progress')
+    expect(screen.getByText('PayPal')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Remove from epic: WEB-2' }))
+    await waitFor(() => expect(body('PATCH', '/api/issues/WEB-2')).toEqual({ epic_id: null }))
+  })
+
+  it('creates a new issue in the epic', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<EpicChildren issue={epic} data={data} canEdit />)
+    await user.type(screen.getByRole('textbox', { name: 'New issue in epic' }), 'Refunds{Enter}')
+    await waitFor(() => expect(body('POST', '/api/projects/WEB/issues')).toEqual({ title: 'Refunds', epic_id: 10 }))
+  })
+
+  it('is read-only for viewers', () => {
+    renderWithProviders(<EpicChildren issue={epic} data={data} canEdit={false} />)
+    expect(screen.queryByRole('button', { name: /Remove from epic/ })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'New issue in epic' })).toBeNull()
+  })
+
+  it('shows dates and the estimate sum instead of sprint and parent', async () => {
+    const update = vi.fn()
+    const { container } = renderWithProviders(<PropertyList issue={epic} data={data} canEdit update={update} />)
+    const props = within(container.querySelector('.props') as HTMLElement)
+    expect(props.queryByText('Sprint')).toBeNull()
+    expect(props.queryByText('Parent')).toBeNull()
+    expect(props.getByText('Target version')).toBeTruthy()
+    expect(props.getByText('8 SP from 3 issues')).toBeTruthy()
+    const target = props.getByLabelText('Target date') as HTMLInputElement
+    expect(target.value).toBe('2027-03-31')
+    // saved when left, not while typing
+    fireEvent.change(target, { target: { value: '2027-04-30' } })
+    expect(update).not.toHaveBeenCalled()
+    fireEvent.blur(target)
+    expect(update).toHaveBeenCalledWith({ target_date: '2027-04-30' })
+    await userEvent.setup().click(props.getByRole('button', { name: 'Remove date: Start' }))
+    expect(update).toHaveBeenCalledWith({ start_date: null })
+  })
+
+  it('offers an epic picker on other issues', () => {
+    const client = testQueryClient()
+    client.setQueryData(qk.issues('WEB'), [epic, issue({ id: 5, key: 'WEB-5', epic_id: 10 })])
+    renderWithProviders(<PropertyList issue={issueDetail({ id: 5, key: 'WEB-5', epic_id: 10 })} data={data} canEdit update={vi.fn()} />, { client })
+    expect(screen.getByRole('button', { name: 'Epic' }).textContent).toContain('Checkout')
+    expect(screen.getByText('Sprint')).toBeTruthy()
+  })
+
+  it('formats date changes in the history', () => {
+    const t = makeT('en')
+    expect(activityText(t, { action: 'updated', field: 'target_date', old_value: '', new_value: '2027-03-31' }, 'de')).toBe('set the target date to “31.03.2027”')
+  })
+})
+
+describe('epic type setting', () => {
+  const render = (types: IssueType[]) => {
+    const client = testQueryClient()
+    client.setQueryData(qk.issuesWithClosed('WEB'), [issue({ id: 1, type_id: 7 })])
+    const data = projectData({ project: project({ role: 'owner' }), issue_types: types })
+    return renderWithProviders(<TypesTab data={data} />, { client })
+  }
+
+  it('makes a type the epic type, never the default one', async () => {
+    const user = userEvent.setup()
+    render([TASK, { ...EPIC, is_epic: false }])
+    const radios = screen.getAllByRole('radio', { name: 'Epic' })
+    expect(radios[0]).toHaveProperty('disabled', true) // Task is the default
+    await user.click(radios[1])
+    await waitFor(() => expect(body('PATCH', '/api/issue-types/7')).toEqual({ is_epic: true, adopt_links: false }))
+  })
+
+  it('can leave the project without an epic type', async () => {
+    const user = userEvent.setup()
+    render([TASK, EPIC])
+    await user.click(screen.getByRole('radio', { name: 'No epic type' }))
+    await waitFor(() => expect(body('PATCH', '/api/issue-types/7')).toEqual({ is_epic: false }))
+  })
+})
