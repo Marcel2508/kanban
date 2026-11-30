@@ -1,16 +1,17 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createIssue, updateIssue, type Issue, type Priority, type ProjectData } from '../../api'
 import MarkdownEditor from '../../features/editor/MarkdownEditor'
 import { flushDeferredUploads } from '../../features/editor/uploads'
-import { useInvalidate, useMeData, useSubmit } from '../../hooks'
+import { useInvalidate, useIssues, useMeData, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { modKeyLabel } from '../../lib/keyboard'
+import { epicsOf } from '../../lib/epics'
 import { laneTone } from '../../lib/lanes'
 import { projectBadge } from '../../lib/format'
 import { Picker } from '../Picker'
-import { Avatar, ErrorNote, IconTarget, Modal, PriorityIcon, StatusDot, toast } from '../ui'
+import { Avatar, ErrorNote, IconCalendar, IconTarget, Modal, PriorityIcon, StatusDot, toast } from '../ui'
 import { EstimatePicker, VersionPicker } from './IssueFields'
-import { TypePicker } from './Types'
+import { TypeIcon, TypePicker } from './Types'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActiveSprint'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
 
@@ -20,6 +21,8 @@ export interface CreateIssueDefaults {
   sprint_id?: number | null
   /** creates a subtask */
   parent_id?: number
+  /** creates an issue in this epic */
+  epic_id?: number
 }
 
 interface Draft {
@@ -32,6 +35,10 @@ interface Draft {
   estimate: number | null
   version_id: number | null
   type_id: number | null
+  epic_id: number | null
+  /** epics only (YYYY-MM-DD or '') */
+  start_date: string
+  target_date: string
 }
 
 /** "New issue" dialog (Linear-style: big title, description editor, property pills). Lazy-loaded. */
@@ -56,6 +63,9 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
     estimate: null,
     version_id: null,
     type_id: (data.issue_types.find((x) => x.is_default) ?? data.issue_types[0])?.id ?? null,
+    epic_id: defaults?.epic_id ?? null,
+    start_date: '',
+    target_date: '',
   })
   const [another, setAnother] = useState(false)
   // Images pasted before the issue exists are uploaded right after creation.
@@ -64,11 +74,17 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
   const lane = lanes.find((l) => l.id === f.lane_id)
   const assignee = members.find((m) => String(m.user_id) === f.assignee_id)
   const sprint = sprints.find((s) => String(s.id) === f.sprint_id)
+  const issues = useIssues(project.key)
+  const epicType = data.issue_types.find((x) => x.is_epic)
+  // An epic gets dates instead of a sprint and never an epic of its own; subtasks follow their parent's epic.
+  const epicMode = !!epicType && f.type_id === epicType.id && !defaults?.parent_id
+  const epics = useMemo(() => epicsOf(issues.data ?? [], data.issue_types), [issues.data, data.issue_types])
+  const epic = epics.find((e) => e.id === f.epic_id)
 
   const send = async () => {
     if (!f.title.trim() || busy) return
     // Opened from the board the running sprint is the expected target; chosen by hand it changes the sprint's scope.
-    const joining = defaults?.parent_id ? null : joinsActiveSprint(sprints, defaults?.sprint_id ?? null, f.sprint_id ? Number(f.sprint_id) : null)
+    const joining = defaults?.parent_id || epicMode ? null : joinsActiveSprint(sprints, defaults?.sprint_id ?? null, f.sprint_id ? Number(f.sprint_id) : null)
     if (joining && !(await confirmJoinActiveSprint(t, joining))) return
     let created: Issue | undefined
     const ok = await submit(async () => {
@@ -78,11 +94,14 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
         lane_id: f.lane_id,
         priority: f.priority,
         assignee_id: f.assignee_id ? Number(f.assignee_id) : null,
-        sprint_id: f.sprint_id ? Number(f.sprint_id) : null,
+        sprint_id: f.sprint_id && !epicMode ? Number(f.sprint_id) : null,
         parent_id: defaults?.parent_id ?? null,
         estimate: f.estimate,
         version_id: f.version_id,
         type_id: f.type_id,
+        ...(epicMode
+          ? { start_date: f.start_date || null, target_date: f.target_date || null }
+          : { epic_id: defaults?.parent_id ? null : f.epic_id }),
       })
       if (pendingUploads.current.size > 0) {
         const r = await flushDeferredUploads(created.key, f.description, pendingUploads.current)
@@ -131,7 +150,33 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
           </Picker>
           <EstimatePicker caret={false} mode={project.estimation} value={f.estimate} onChange={(v) => setF({ ...f, estimate: v })} />
           <VersionPicker caret={false} projectKey={project.key} versions={data.versions} value={f.version_id} canCreate onChange={(v) => setF({ ...f, version_id: v })} />
-          {project.use_sprints && !defaults?.parent_id && (
+          {epicMode && (
+            <>
+              <label className="pill create-date" title={t('issue.start')}>
+                <IconCalendar /><span className="sr-only">{t('issue.start')}</span>
+                <input type="date" aria-label={t('issue.start')} value={f.start_date} max={f.target_date || undefined} onChange={(e) => setF({ ...f, start_date: e.target.value })} />
+              </label>
+              <label className="pill create-date" title={t('issue.target')}>
+                <IconTarget /><span className="sr-only">{t('issue.target')}</span>
+                <input type="date" aria-label={t('issue.target')} value={f.target_date} min={f.start_date || undefined} onChange={(e) => setF({ ...f, target_date: e.target.value })} />
+              </label>
+            </>
+          )}
+          {!epicMode && epicType && !defaults?.parent_id && epics.length > 0 && (
+            <Picker
+              className="pill"
+              ariaLabel={t('issue.epic')}
+              searchable
+              searchPlaceholder={t('issue.epicSearch')}
+              width={320}
+              value={f.epic_id ? String(f.epic_id) : ''}
+              options={[{ value: '', label: t('issue.noEpic') }, ...epics.map((e) => ({ value: String(e.id), label: e.title, hint: e.key, keywords: e.key, icon: <TypeIcon type={epicType} /> }))]}
+              onChange={(v) => setF({ ...f, epic_id: v ? Number(v) : null })}
+            >
+              <TypeIcon type={epicType} /><span className="label">{epic?.title ?? t('issue.noEpic')}</span>
+            </Picker>
+          )}
+          {project.use_sprints && !defaults?.parent_id && !epicMode && (
             <Picker className="pill" ariaLabel={t('issue.sprint')} value={f.sprint_id} options={sprintOptions(sprints, t)} onChange={(v) => setF({ ...f, sprint_id: v })}>
               <IconTarget /><span className="label">{sprint?.name ?? t('issue.noSprint')}</span>
             </Picker>

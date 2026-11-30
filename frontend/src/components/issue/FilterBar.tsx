@@ -1,4 +1,4 @@
-import type { IssueType, Label, Lane, Member, Version } from '../../api'
+import type { Issue, IssueType, Label, Lane, Member, Version } from '../../api'
 import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
 import { emptyFilter, isFiltered, type Filter } from '../../lib/filters'
@@ -18,13 +18,15 @@ const MAX_AVATARS = 7
  * Text search, avatar quick filters and assignee/priority/version/"more" pickers above board and
  * backlog. With `lanes` (backlog) there is also a status filter, which can show done issues.
  */
-export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], lanes, shown, total }: {
+export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], epics = [], lanes, shown, total }: {
   filter: Filter
   onChange: (f: Filter) => void
   members: Member[]
   versions?: Version[]
   labels?: Label[]
   types?: IssueType[]
+  /** the project's epics (epic filter); with an epic type, "more" can also show the epics themselves */
+  epics?: Issue[]
   /** shows the status filter (backlog; on the board the lanes are the status) */
   lanes?: Lane[]
   shown: number
@@ -57,6 +59,10 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
           : statusLane?.name ?? t('filter.status')
   const more = filter.more ?? 'all'
   const moreLabel = more === 'blocked' ? t('filter.blocked') : more === 'unestimated' ? t('filter.unestimated') : t('filter.more')
+  const epicType = types.find((x) => x.is_epic)
+  const epic = filter.epic ?? 'all'
+  const epicSel = epics.find((e) => String(e.id) === epic)
+  const epicLabel = epic === 'all' ? `${t('issue.epic')}: ${t('filter.all')}` : epic === 'none' ? t('epic.filterNone') : epicSel?.title ?? t('issue.epic')
   const active = members.filter((m) => m.is_active)
   const toggleAssignee = (id: number) => onChange({ ...filter, assignee: filter.assignee === String(id) ? 'all' : String(id) })
 
@@ -190,15 +196,35 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
             <span className="caret"><IconChevronDown /></span>
           </Picker>
         )}
+        {epicType && epics.length > 0 && (
+          <Picker
+            className={`pill ${epic !== 'all' ? 'active' : ''}`}
+            ariaLabel={t('issue.epic')}
+            searchable={epics.length > 6}
+            value={epic}
+            onChange={(v) => onChange({ ...filter, epic: v })}
+            options={[
+              { value: 'all', label: t('filter.all') },
+              { value: 'none', label: t('epic.filterNone') },
+              ...epics.map((e) => ({ value: String(e.id), label: e.title, hint: e.key, keywords: e.key, icon: <TypeIcon type={epicType} /> })),
+            ]}
+          >
+            <TypeIcon type={epicType} />
+            <span className="label">{epicLabel}</span>
+            <span className="caret"><IconChevronDown /></span>
+          </Picker>
+        )}
         <Picker
-          className={`pill ${more !== 'all' ? 'active' : ''}`}
+          className={`pill ${more !== 'all' || filter.showEpics ? 'active' : ''}`}
           ariaLabel={t('filter.more')}
           value={more}
-          onChange={(v) => onChange({ ...filter, more: v as Filter['more'] })}
+          onChange={(v) => onChange(v === 'epics' ? { ...filter, showEpics: !filter.showEpics } : { ...filter, more: v as Filter['more'] })}
           options={[
             { value: 'all', label: t('filter.all') },
             { value: 'blocked', label: t('filter.blocked') },
             { value: 'unestimated', label: t('filter.unestimated') },
+            // a toggle next to the single choice above: epics are hidden from board and backlog unless shown
+            ...(epicType ? [{ value: 'epics', label: t('epic.show'), hint: filter.showEpics ? '✓' : undefined, icon: <TypeIcon type={epicType} /> }] : []),
           ]}
         >
           <IconFilter />

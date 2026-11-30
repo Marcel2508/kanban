@@ -4,6 +4,7 @@ import { memberName } from '../../lib/format'
 import { Avatar, IconClip, IconComment, IconSub, PriorityIcon } from '../ui'
 import { EstimateChip, VersionChip } from './IssueFields'
 import { LabelChips, labelsOf } from './Labels'
+import { EpicChip } from './EpicChip'
 import { TypeIcon, typeOf } from './Types'
 import { SubtaskProgress } from './SubtaskProgress'
 
@@ -18,10 +19,12 @@ export interface IssueCardProps {
   dragging?: boolean
   /** keys of unfinished issues blocking this one (shows a lock) */
   blockedBy?: string[]
+  /** the epic the issue belongs to (shown as a tag) */
+  epic?: Issue
 }
 
 /** Board card. */
-export function IssueCard({ issue, members, versions = [], labels = [], types = [], estimation = 'none', onOpen, dragging, blockedBy }: IssueCardProps) {
+export function IssueCard({ issue, members, versions = [], labels = [], types = [], estimation = 'none', onOpen, dragging, blockedBy, epic }: IssueCardProps) {
   return (
     <div
       className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
@@ -35,6 +38,7 @@ export function IssueCard({ issue, members, versions = [], labels = [], types = 
         <BlockedBadge blockedBy={blockedBy} />
         <PriorityIcon p={issue.priority} />
       </div>
+      {epic && <div className="card-epic"><EpicChip epic={epic} type={typeOf(types, epic.type_id)} /></div>}
       <div className="card-title">{issue.title}</div>
       {labelsOf(labels, issue.label_ids).length > 0 && <div className="card-labels"><LabelChips labels={labels} ids={issue.label_ids} max={4} /></div>}
       <div className="card-foot">

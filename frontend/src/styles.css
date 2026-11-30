@@ -914,8 +914,10 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .type-icon { display: inline-grid; place-items: center; flex: none; color: var(--lc); }
 .card-top .type-icon { margin-right: -2px; }
 .type-icon.type-none { width: 14px; }
-.type-row { display: grid; grid-template-columns: auto auto minmax(0, 260px) auto 1fr 32px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.type-row { display: grid; grid-template-columns: auto auto minmax(0, 260px) auto auto 1fr 32px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
 .type-row:first-child { border-top: 0; }
+.type-row .t-epic.on { color: var(--accent-text); font-weight: 600; }
+.t-epic-none { padding: 10px 0 2px; color: var(--muted); }
 .type-row .l-count { text-align: right; }
 .label-list { display: flex; flex-direction: column; }
 .label-row { display: grid; grid-template-columns: auto minmax(0, 260px) minmax(0, 1fr) 90px 32px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
@@ -955,9 +957,9 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
   .bl-row .version-chip, .bl-row .label-chips { display: none; }
   .label-row { grid-template-columns: auto minmax(0, 1fr) auto 36px; }
   .label-row .l-preview { display: none; }
-  .type-row { grid-template-columns: auto auto minmax(0, 1fr) 36px; grid-template-areas: "icon color name del" "def def cnt cnt"; gap: 6px 10px; }
+  .type-row { grid-template-columns: auto auto minmax(0, 1fr) 36px; grid-template-areas: "icon color name del" "def epic cnt cnt"; gap: 6px 10px; }
   .type-row > :nth-child(1) { grid-area: icon; } .type-row > :nth-child(2) { grid-area: color; } .type-row > :nth-child(3) { grid-area: name; }
-  .type-row .t-default { grid-area: def; } .type-row .l-count { grid-area: cnt; } .type-row > :nth-child(6) { grid-area: del; }
+  .type-row .t-default { grid-area: def; } .type-row .t-epic { grid-area: epic; } .type-row .l-count { grid-area: cnt; } .type-row > :last-child { grid-area: del; }
   .copy-label { display: none; }
   .token-row { flex-wrap: wrap; }
   .token-row .token-main { flex: 1 1 calc(100% - 44px); }
@@ -1091,3 +1093,27 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
   /* The board makes room for the panel instead of being covered by it. */
   .app.has-panel > .main { margin-right: var(--panel-w); }
 }
+
+/* ---------- epics ---------- */
+.epic-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 20px; padding: 0 7px 0 4px; border-radius: 5px; font-size: 11.5px; font-weight: 600; color: var(--accent-text); background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev)); white-space: nowrap; overflow: hidden; flex: 0 1 auto; min-width: 0; }
+.epic-chip .type-icon { flex: none; }
+.epic-chip-label { overflow: hidden; text-overflow: ellipsis; }
+.card-epic { display: flex; margin: 2px 0 4px; min-width: 0; }
+.bl-row .epic-chip { max-width: 180px; }
+.epic-prog { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 12.5px; color: var(--text-2); }
+.epic-prog-bar { flex: 1; display: flex; height: 6px; border-radius: 4px; background: var(--bg-active); overflow: hidden; }
+.epic-prog-bar b { background: var(--tone-done); }
+.epic-prog-bar i { background: var(--tone-active); }
+.epic-child { display: flex; align-items: center; background: var(--bg-elev); }
+.epic-child + .epic-child, .epic-children .epic-child + .subtask-add { box-shadow: inset 0 1px 0 var(--border); }
+.epic-child .subtask { flex: 1; min-width: 0; }
+.epic-child > .icon-btn { margin-right: 6px; opacity: .55; }
+.epic-child:hover > .icon-btn, .epic-child > .icon-btn:focus-visible { opacity: 1; }
+.epic-child-status { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.epic-actions { margin-top: 8px; display: flex; gap: 8px; }
+.date-field { display: inline-flex; align-items: center; gap: 4px; width: 100%; color: var(--muted); padding-left: 8px; }
+.date-field .input { flex: 1; min-width: 0; height: 30px; border-color: transparent; background: transparent; box-shadow: none; padding: 0 4px; color: var(--text); }
+.date-field .input:hover:not(:disabled), .date-field .input:focus { border-color: var(--border); background: var(--bg-elev); }
+.create-date { display: inline-flex; align-items: center; gap: 6px; }
+.create-date input { border: 0; background: transparent; font: inherit; font-size: 12.5px; color: inherit; padding: 0; min-width: 0; }
+@media (pointer: coarse) { .epic-child > .icon-btn { opacity: 1; } .date-field .input, .create-date input { font-size: 16px; } }

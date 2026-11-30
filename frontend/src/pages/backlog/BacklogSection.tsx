@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Draggable, Droppable } from '@hello-pangea/dnd'
 import type { Estimation, Issue, IssueType, Label, Lane, Member, Version } from '../../api'
+import { EpicChip } from '../../components/issue/EpicChip'
 import { EstimateChip, VersionChip } from '../../components/issue/IssueFields'
 import { LabelChips } from '../../components/issue/Labels'
 import { LanePill } from '../../components/issue/LanePill'
@@ -38,6 +39,8 @@ interface Props {
   muteDone?: boolean
   /** ids of issues that can't be dragged (issues of closed sprints) */
   pinned?: Set<number>
+  /** issue id → its epic (tag on top-level rows) */
+  epics?: Map<number, Issue>
   onOpen: (i: Issue) => void
   canEdit: boolean
   emptyText: string
@@ -95,6 +98,7 @@ export function BacklogSection(props: Props) {
                         <TypeIcon type={typeOf(props.types, issue.type_id)} keepSpace={props.types.length > 0} />
                         <span className="issue-key">{issue.key}</span>
                         <span className="bl-title">{issue.title}</span>
+                        {!sub && <EpicChip epic={props.epics?.get(issue.id)} type={props.types.find((x) => x.is_epic)} />}
                         <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />
                         <LabelChips labels={props.labels} ids={issue.label_ids} max={3} />
                         <VersionChip version={props.versions.find((v) => v.id === issue.version_id)} />

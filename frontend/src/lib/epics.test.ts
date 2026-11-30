@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IssueType } from '../api'
 import { issue, lane, version } from '../test/fixtures'
-import { effectiveTarget, epicCandidates, epicIdOf, epicProgress, epicsOf, epicType, isEpic, toneCounts } from './epics'
+import { adoptableCount, effectiveTarget, epicIndex, epicCandidates, epicIdOf, epicProgress, epicsOf, epicType, isEpic, toneCounts } from './epics'
 
 const type = (p: Partial<IssueType>): IssueType => ({ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: false, is_epic: false, ...p })
 const TYPES = [type({ id: 1, is_default: true }), type({ id: 7, name: 'Epic', icon: 'epic', color: 'purple', is_epic: true })]
@@ -54,5 +54,30 @@ describe('epics', () => {
     expect(epicIdOf({ epic_id: null, parent_id: 1 }, byId)).toBe(50)
     expect(epicIdOf({ epic_id: 60, parent_id: null }, byId)).toBe(60)
     expect(epicIdOf({ epic_id: null, parent_id: 9 }, byId)).toBeNull()
+  })
+
+  it('counts issues that linked epics would adopt', () => {
+    const epic = issue({ id: 1, type_id: 7 })
+    const a = issue({ id: 2 })
+    const sub = issue({ id: 3, parent_id: 2 })
+    const inEpic = issue({ id: 4, epic_id: 9 })
+    const otherEpic = issue({ id: 5, type_id: 7 })
+    const link = (s: number, t: number, type = 'relates') => ({ type, source_id: s, target_id: t })
+    const links = [link(1, 2), link(2, 1), link(1, 3), link(4, 1), link(1, 5), link(6, 1, 'blocks')]
+    expect(adoptableCount(links, [epic, a, sub, inEpic, otherEpic, issue({ id: 6 })], 7)).toBe(1)
+  })
+
+  it('indexes epics for board and backlog', () => {
+    const epic = issue({ id: 1, type_id: 7, title: 'E' })
+    const child = issue({ id: 2, epic_id: 1 })
+    const sub = issue({ id: 3, parent_id: 2 })
+    const loose = issue({ id: 4 })
+    const ix = epicIndex([epic, child, sub, loose], TYPES)
+    expect(ix.epics.map((e) => e.id)).toEqual([1])
+    expect(ix.isEpic(epic)).toBe(true)
+    expect(ix.epicOf(sub)).toBe(1)
+    expect(ix.epicFor.get(2)?.id).toBe(1)
+    expect(ix.epicFor.get(3)?.id).toBe(1)
+    expect(ix.epicFor.has(4)).toBe(false)
   })
 })

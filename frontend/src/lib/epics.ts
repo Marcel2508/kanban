@@ -77,3 +77,45 @@ export function epicIdOf(issue: Pick<Issue, 'epic_id' | 'parent_id'>, byId: Map<
   if (issue.parent_id !== null) return byId.get(issue.parent_id)?.epic_id ?? null
   return issue.epic_id
 }
+
+/**
+ * Issues that "adopt_links" would add to an epic of type `typeId`: top-level issues of another type
+ * without an epic, linked to such an epic with "relates" (how imports used to model epics).
+ */
+export function adoptableCount(links: { type: string; source_id: number; target_id: number }[], issues: Issue[], typeId: number): number {
+  const byId = new Map(issues.map((i) => [i.id, i]))
+  const isEpicOfType = (id: number) => byId.get(id)?.type_id === typeId
+  const out = new Set<number>()
+  for (const l of links) {
+    if (l.type !== 'relates') continue
+    for (const [e, other] of [[l.source_id, l.target_id], [l.target_id, l.source_id]]) {
+      const o = byId.get(other)
+      if (isEpicOfType(e) && o && o.type_id !== typeId && o.parent_id === null && o.epic_id === null) out.add(other)
+    }
+  }
+  return out.size
+}
+
+export interface EpicIndex {
+  isEpic: (i: Pick<Issue, 'type_id'>) => boolean
+  /** the project's epics, by title */
+  epics: Issue[]
+  /** the epic an issue belongs to (subtasks: their parent's) */
+  epicOf: (i: Pick<Issue, 'epic_id' | 'parent_id'>) => number | null
+  /** issue id → the epic it belongs to (subtasks: their parent's) */
+  epicFor: Map<number, Issue>
+}
+
+/** Everything board and backlog need to know about the epics of a list of issues. */
+export function epicIndex(issues: Issue[], types: IssueType[]): EpicIndex {
+  const isEpicFn = epicPredicate(types)
+  const byId = new Map(issues.map((i) => [i.id, i]))
+  const epicOf = (i: Pick<Issue, 'epic_id' | 'parent_id'>) => epicIdOf(i, byId)
+  const epicFor = new Map<number, Issue>()
+  for (const i of issues) {
+    const e = epicOf(i)
+    const epic = e === null ? undefined : byId.get(e)
+    if (epic) epicFor.set(i.id, epic)
+  }
+  return { isEpic: isEpicFn, epics: epicsOf(issues, types), epicOf, epicFor }
+}

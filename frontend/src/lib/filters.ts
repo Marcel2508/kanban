@@ -20,9 +20,13 @@ export interface Filter {
   status?: string
   /** 'all' | 'blocked' | 'unestimated' */
   more?: 'all' | 'blocked' | 'unestimated'
+  /** 'all' | 'none' | '<epic issue id>': issues of an epic (subtasks by their parent's epic) */
+  epic?: string
+  /** board/backlog list epics themselves (hidden by default; they have no sprint) */
+  showEpics?: boolean
 }
 
-export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', label: 'all', type: 'all', status: 'open', more: 'all' }
+export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', label: 'all', type: 'all', status: 'open', more: 'all', epic: 'all', showEpics: false }
 
 const isId = (v: string | undefined): v is string => !!v && /^\d+$/.test(v)
 
@@ -44,12 +48,13 @@ export function sanitizeFilter(f: Filter, members: Member[], versions: Version[]
   if (isId(f.assignee) && !members.some((m) => String(m.user_id) === f.assignee)) out = { ...out, assignee: 'all' }
   if (isId(f.version) && !versions.some((v) => String(v.id) === f.version)) out = { ...out, version: 'all' }
   if (isId(f.status) && lanes.length > 0 && !lanes.some((l) => String(l.id) === f.status)) out = { ...out, status: 'open' }
+  if (!types.some((t) => t.is_epic) && ((f.epic ?? 'all') !== 'all' || f.showEpics)) out = { ...out, epic: 'all', showEpics: false }
   return out
 }
 
 export function isFiltered(f: Filter) {
   return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all' || (f.label ?? 'all') !== 'all' || (f.type ?? 'all') !== 'all' ||
-    (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all'
+    (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all' || (f.epic ?? 'all') !== 'all' || !!f.showEpics
 }
 
 /** Project context some filters need: done lanes (status) and blocked issues (more: blocked). */
@@ -57,6 +62,8 @@ export interface FilterContext {
   doneLanes?: Set<number>
   /** issue id → keys of the issues blocking it */
   blocked?: Map<number, string[]>
+  /** the epic an issue belongs to (default: its own epic_id; pass one that resolves subtasks via their parent) */
+  epicOf?: (i: Issue) => number | null
 }
 
 export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: FilterContext = {}): Issue[] {
@@ -66,6 +73,8 @@ export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: Filte
   const type = f.type ?? 'all'
   const status = f.status ?? 'open'
   const more = f.more ?? 'all'
+  const epic = f.epic ?? 'all'
+  const epicOf = ctx.epicOf ?? ((i: Issue) => i.epic_id)
   return issues.filter((i) => {
     if (q && !i.title.toLowerCase().includes(q) && !i.key.toLowerCase().includes(q)) return false
     if (f.assignee === 'me' && i.assignee_id !== meId) return false
@@ -82,6 +91,8 @@ export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: Filte
     if (isId(status) && i.lane_id !== Number(status)) return false
     if (more === 'blocked' && !ctx.blocked?.has(i.id)) return false
     if (more === 'unestimated' && i.estimate !== null) return false
+    if (epic === 'none' && epicOf(i) !== null) return false
+    if (isId(epic) && epicOf(i) !== Number(epic)) return false
     return true
   })
 }

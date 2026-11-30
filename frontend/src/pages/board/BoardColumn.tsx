@@ -22,6 +22,8 @@ interface Props {
   /** active sprint id for quick-added issues (null without sprints) */
   sprintId: number | null
   blocked: Map<number, string[]>
+  /** issue id → its epic (tags on the cards) */
+  epics: Map<number, Issue>
   /** true when a filter hides issues (changes the empty text) */
   filtered: boolean
   quickAdd: boolean
@@ -32,7 +34,7 @@ interface Props {
 }
 
 /** One lane of the board: header with counters/WIP/sum, quick add, droppable card list. */
-export function BoardColumn({ lane, lanes, col, projectKey, members, versions, labels, types, estimation, canEdit, sprintId, blocked, filtered, quickAdd, setQuickAdd, expanded, setExpanded, onOpen }: Props) {
+export function BoardColumn({ lane, lanes, col, projectKey, members, versions, labels, types, estimation, canEdit, sprintId, blocked, epics, filtered, quickAdd, setQuickAdd, expanded, setExpanded, onOpen }: Props) {
   const t = useT()
   const over = lane.wip_limit > 0 && col.total > lane.wip_limit
   const laneEst = estimation !== 'none' ? sumEstimates(col.shown) : 0
@@ -69,7 +71,7 @@ export function BoardColumn({ lane, lanes, col, projectKey, members, versions, l
                     aria-label={`${issue.key} ${issue.title}`}
                     onKeyDown={(e) => { if (e.key === 'Enter') onOpen(issue) }}
                   >
-                    <IssueCard issue={issue} members={members} versions={versions} labels={labels} types={types} estimation={estimation} onOpen={() => onOpen(issue)} dragging={s.isDragging} blockedBy={blocked.get(issue.id)} />
+                    <IssueCard issue={issue} members={members} versions={versions} labels={labels} types={types} estimation={estimation} onOpen={() => onOpen(issue)} dragging={s.isDragging} blockedBy={blocked.get(issue.id)} epic={epics.get(issue.id)} />
                   </div>
                 )}
               </Draggable>

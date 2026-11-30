@@ -16,6 +16,8 @@ import { Comments } from './Comments'
 import { DescriptionEditor } from './DescriptionEditor'
 import { PropertyList, QuickProperties } from './PanelProperties'
 import { Subtasks } from './Subtasks'
+import { EpicChildren } from './EpicChildren'
+import { isEpic } from '../../lib/epics'
 import { TitleEditor } from './TitleEditor'
 import { useIssueActions } from './useIssueActions'
 
@@ -106,7 +108,9 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
         <h3 className="panel-h">{t('issue.description')}</h3>
         <DescriptionEditor value={issue.description} canEdit={canEdit} issueKey={issue.key} members={data.members} onSave={(description) => actions.update({ description })} />
 
-        <Subtasks issue={issue} data={data} canEdit={canEdit} onChange={refresh} />
+        {isEpic(issue, data.issue_types)
+          ? <EpicChildren issue={issue} data={data} canEdit={canEdit} />
+          : <Subtasks issue={issue} data={data} canEdit={canEdit} onChange={refresh} />}
         <IssueLinks issue={issue} data={data} canEdit={canEdit} />
         <Attachments issue={issue} canEdit={canEdit} onChange={refresh} />
         <IssueRefs issue={issue} />

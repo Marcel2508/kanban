@@ -1,16 +1,19 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { IssueDetail, IssuePatch, Priority, ProjectData } from '../../api'
 import { useIssues, useMeData } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
+import { epicIndex, isEpic } from '../../lib/epics'
+import { formatEstimate, sumEstimates } from '../../lib/estimates'
 import { laneTone } from '../../lib/lanes'
 import { EstimatePicker, VersionPicker } from '../issue/IssueFields'
 import { LabelPicker } from '../issue/Labels'
-import { TypePicker } from '../issue/Types'
+import { TypeIcon, TypePicker } from '../issue/Types'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActiveSprint'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '../issue/options'
 import { Picker } from '../Picker'
-import { Avatar, IconChevronDown, IconTarget, PriorityIcon, StatusDot } from '../ui'
+import { confirmDialog } from '../Dialog'
+import { Avatar, IconCalendar, IconChevronDown, IconTarget, IconX, PriorityIcon, StatusDot } from '../ui'
 
 interface Props {
   issue: IssueDetail
@@ -30,7 +33,12 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
   return (
     <div className="panel-quick">
       {(data.issue_types.length > 0 || issue.type_id != null) && (
-        <TypePicker types={data.issue_types} disabled={!canEdit} value={issue.type_id} onChange={(v) => update({ type_id: v })} />
+        <TypePicker types={data.issue_types} disabled={!canEdit} value={issue.type_id} onChange={async (v) => {
+          // An epic that becomes another type lets go of its issues: ask first.
+          const leaving = isEpic(issue, data.issue_types) && !data.issue_types.some((x) => x.id === v && x.is_epic)
+          if (leaving && issue.child_count > 0 && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: t('issue.unEpicMessage', { n: issue.child_count }), confirmLabel: t('issue.unEpicConfirm') }))) return
+          update({ type_id: v })
+        }} />
       )}
       <Picker className="status-pill" ariaLabel={t('issue.status')} disabled={!canEdit} value={String(issue.lane_id)} options={statusOptions(data.lanes)} onChange={(v) => update({ lane_id: Number(v) })}>
         {lane && <StatusDot tone={laneTone(lane, data.lanes)} />}<span className="label">{lane?.name}</span><span className="caret"><IconChevronDown /></span>
@@ -48,18 +56,23 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
   )
 }
 
-/** Property list: estimate, version, sprint, parent, reporter, dates. */
+/** Property list: estimate, version, sprint, parent, epic, reporter, dates (epics: start/target instead of sprint and parent). */
 export function PropertyList({ issue, data, canEdit, update }: Props) {
   const t = useT()
   const lang = useLang()
   const allIssues = useIssues(issue.project_key)
   // Possible parents: other top-level issues, newest first.
   const parentCandidates = useMemo(
-    () => (allIssues.data ?? []).filter((i) => i.parent_id === null && i.id !== issue.id).sort((a, b) => b.number - a.number),
-    [allIssues.data, issue.id],
+    () => (allIssues.data ?? []).filter((i) => i.parent_id === null && i.id !== issue.id && !isEpic(i, data.issue_types)).sort((a, b) => b.number - a.number),
+    [allIssues.data, issue.id, data.issue_types],
   )
   const currentSprint = data.sprints.find((s) => s.id === issue.sprint_id)
   const reporter = memberName(data.members, issue.reporter_id)
+  const epicMode = isEpic(issue, data.issue_types)
+  const epicType = data.issue_types.find((x) => x.is_epic)
+  const epics = useMemo(() => epicIndex(allIssues.data ?? [], data.issue_types), [allIssues.data, data.issue_types])
+  const myEpic = epics.epicFor.get(issue.id)
+  const children = issue.children ?? []
 
   return (
     <div className="props">
@@ -68,13 +81,55 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
       </Prop>
       {data.project.estimation !== 'none' && (
         <Prop label={t('est.label')}>
-          <EstimatePicker className="full" mode={data.project.estimation} disabled={!canEdit} value={issue.estimate} onChange={(v) => update({ estimate: v })} />
+          {epicMode ? (
+            // An epic is estimated by its issues.
+            <span className="static">{t('issue.estimateSum', { sum: formatEstimate(sumEstimates(children), data.project.estimation) || '0', n: children.length })}</span>
+          ) : (
+            <EstimatePicker className="full" mode={data.project.estimation} disabled={!canEdit} value={issue.estimate} onChange={(v) => update({ estimate: v })} />
+          )}
         </Prop>
       )}
-      <Prop label={t('version.label')}>
+      <Prop label={epicMode ? t('issue.targetVersion') : t('version.label')}>
         <VersionPicker className="full" projectKey={issue.project_key} versions={data.versions} disabled={!canEdit} canCreate={canEdit} value={issue.version_id} onChange={(v) => update({ version_id: v })} />
       </Prop>
-      {data.project.use_sprints && (
+      {epicMode && (
+        <>
+          <Prop label={t('issue.start')}>
+            <DateField value={issue.start_date} max={issue.target_date} disabled={!canEdit} ariaLabel={t('issue.start')} onSave={(v) => update({ start_date: v })} />
+          </Prop>
+          <Prop label={t('issue.target')}>
+            <DateField value={issue.target_date} min={issue.start_date} disabled={!canEdit} ariaLabel={t('issue.target')} onSave={(v) => update({ target_date: v })} />
+          </Prop>
+        </>
+      )}
+      {!epicMode && epicType && (
+        <Prop label={t('issue.epic')}>
+          {issue.parent_id ? (
+            // Subtasks belong to their parent's epic.
+            <span className="static" title={issue.parent_key ? t('issue.epicViaParent', { key: issue.parent_key }) : undefined}>
+              {myEpic ? <><TypeIcon type={epicType} />{myEpic.title}</> : t('issue.noEpic')}
+            </span>
+          ) : (
+            <Picker
+              className="full"
+              ariaLabel={t('issue.epic')}
+              searchable
+              searchPlaceholder={t('issue.epicSearch')}
+              width={360}
+              disabled={!canEdit}
+              value={issue.epic_id ? String(issue.epic_id) : ''}
+              options={[
+                { value: '', label: t('issue.noEpic') },
+                ...epics.epics.map((e) => ({ value: String(e.id), label: e.title, hint: `${e.child_done}/${e.child_count} · ${e.key}`, keywords: e.key, icon: <TypeIcon type={epicType} /> })),
+              ]}
+              onChange={(v) => update({ epic_id: v ? Number(v) : null })}
+            >
+              {myEpic && <TypeIcon type={epicType} />}<span className="label">{myEpic?.title ?? t('issue.noEpic')}</span><span className="caret"><IconChevronDown /></span>
+            </Picker>
+          )}
+        </Prop>
+      )}
+      {!epicMode && data.project.use_sprints && (
         <Prop label={t('issue.sprint')}>
           {issue.parent_id ? (
             // Subtasks always follow their parent's sprint.
@@ -91,8 +146,8 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
           )}
         </Prop>
       )}
-      {issue.subtask_count === 0 && (
-        // Only one level of nesting: issues with subtasks cannot get a parent.
+      {issue.subtask_count === 0 && !epicMode && (
+        // Only one level of nesting: issues with subtasks cannot get a parent; epics never have one.
         <Prop label={t('issue.parent')}>
           <Picker
             className="full"
@@ -126,5 +181,46 @@ function Prop({ label, children, wide }: { label: string; children: ReactNode; w
       <div className="prop-label">{label}</div>
       <div className="prop-value">{children}</div>
     </div>
+  )
+}
+
+/**
+ * A date (YYYY-MM-DD) that saves when it is complete and the field is left or Enter is pressed
+ * (not on every keystroke, which a native date input reports as a valid date while typing the year).
+ */
+function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
+  value: string | null
+  min?: string | null
+  max?: string | null
+  disabled?: boolean
+  ariaLabel: string
+  onSave: (v: string | null) => void
+}) {
+  const t = useT()
+  const [draft, setDraft] = useState(value ?? '')
+  useEffect(() => setDraft(value ?? ''), [value])
+  const commit = (v: string) => {
+    const next = v || null
+    if (next !== value) onSave(next)
+  }
+  return (
+    <span className="date-field">
+      <IconCalendar />
+      <input
+        className="input input-sm"
+        type="date"
+        aria-label={ariaLabel}
+        disabled={disabled}
+        value={draft}
+        min={min ?? undefined}
+        max={max ?? undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget.value) }}
+      />
+      {value && !disabled && (
+        <button type="button" className="icon-btn" title={t('issue.clearDate')} aria-label={`${t('issue.clearDate')}: ${ariaLabel}`} onClick={() => onSave(null)}><IconX /></button>
+      )}
+    </span>
   )
 }
