@@ -80,7 +80,6 @@ export const roadmapI18n = {
     'roadmap.pdf.legendMilestone': 'Meilenstein (nur Zieldatum)',
     'roadmap.pdf.legendRelease': 'gestrichelt: Release',
     'roadmap.pdf.legendToday': 'rot: heute',
-    'err.date_order': 'Der Start darf nicht nach dem Zieldatum liegen.',
   },
   en: {
     'roadmap.nav': 'Roadmap',
@@ -162,6 +161,5 @@ export const roadmapI18n = {
     'roadmap.pdf.legendMilestone': 'Milestone (target date only)',
     'roadmap.pdf.legendRelease': 'dashed: release',
     'roadmap.pdf.legendToday': 'red: today',
-    'err.date_order': 'The start must not be after the target date.',
   },
 }

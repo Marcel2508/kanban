@@ -23,6 +23,8 @@ export interface CreateIssueDefaults {
   parent_id?: number
   /** creates an issue in this epic */
   epic_id?: number
+  /** preselected issue type (e.g. the epic type on the roadmap) */
+  type_id?: number
 }
 
 interface Draft {
@@ -62,7 +64,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
     sprint_id: defaults?.sprint_id == null ? '' : String(defaults.sprint_id),
     estimate: null,
     version_id: null,
-    type_id: (data.issue_types.find((x) => x.is_default) ?? data.issue_types[0])?.id ?? null,
+    type_id: defaults?.type_id ?? (data.issue_types.find((x) => x.is_default) ?? data.issue_types[0])?.id ?? null,
     epic_id: defaults?.epic_id ?? null,
     start_date: '',
     target_date: '',

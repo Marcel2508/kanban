@@ -13,7 +13,7 @@ import { epicType as findEpicType } from '../../lib/epics'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { useMobileLayout, useRoadmapActions, useZoom } from './hooks'
 import { applyRoadmapFilter, datesOf, defaultFilter, epicRows, sortScheduled, unscheduled, type RoadmapFilter } from './model'
-import { NewEpicModal } from './NewEpicModal'
+import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
 import { RoadmapList } from './RoadmapList'
 import { IconRoadmap } from './parts'
 import { PdfDialog, PrintView, type PrintOptions } from './Pdf'
@@ -188,7 +188,7 @@ function Roadmap() {
         />
       )}
       {printing && et && <PrintView opts={printing} rows={rows} versions={data.versions} epicType={et} today={today} onClose={() => setPrinting(null)} />}
-      {creating && et && <NewEpicModal projectKey={projectKey} epicType={et} onClose={() => setCreating(false)} onCreated={(i) => { setCreating(false); open(i.key) }} />}
+      {creating && et && data && <LazyCreateIssueModal data={data} defaults={{ type_id: et.id }} onClose={() => setCreating(false)} onCreated={(i) => open(i.key)} />}
     </div>
   )
 }
