@@ -26,9 +26,13 @@ License: [AGPL-3.0-or-later](LICENSE)
   shown on cards and backlog rows; configured under *Project settings*.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
-- **Search** (`⌘/Ctrl+K`), **filters** by text, person, type, priority, version, label, status (the backlog can also show done issues)
+- **Epics** (optional, one issue type per project): collect issues into a larger piece of work, with progress, target
+  version and start / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
+- **Roadmap**: the epics on a timeline (months, quarters, year) with release flags and a today line; plan by dragging
+  bars, edges and releases. On phones a list by month. **PDF export** as a customer version or with details.
+- **Search** (`⌘/Ctrl+K`), **filters** by text, person, type, priority, version, label, epic, status (the backlog can also show done issues)
   and blocked / not estimated, **keyboard shortcuts** (`C` new issue, `/` filter,
-  `G`→`B`/`L`/`S`, `?` overview). Shortcuts never fire while you are typing.
+  `G`→`B`/`L`/`S`/`R`, `?` overview). Shortcuts never fire while you are typing.
 
 **Collaboration**
 - **Notifications** in the app (bell, live) and by email, on assignment, status change, comment and mention.
@@ -42,7 +46,7 @@ License: [AGPL-3.0-or-later](LICENSE)
   MR opened → “Review”, merged → “Done” (lanes configurable). MRs and commits appear in the issue.
 - **SSO / OIDC** with any provider: Keycloak, Authelia, Authentik, GitLab, Google, Entra …
 - **API & MCP for AI agents**: personal API tokens, REST API and an MCP server at `/mcp`.
-  Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints, versions, labels and issue types.
+  Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints, versions, labels, issue types and epics.
 - **Import from Jira and OpenProject** (per project, repeatable) and **JSON export/import** for backups and migrations.
 - **Theming**: app name, accent color (contrast checked automatically) and logo.
 - **English and German UI** (per user); **light and dark mode**: follows the system or is switched in the sidebar
@@ -224,6 +228,7 @@ Architecture, conventions and pitfalls for contributors (and AI agents) are desc
 | GitLab integration | [docs/gitlab.md](docs/gitlab.md) |
 | Notifications | [docs/notifications.md](docs/notifications.md) |
 | Labels and issue types | [docs/labels-types.md](docs/labels-types.md) |
+| Epics, roadmap & PDF export | [docs/epics-roadmap.md](docs/epics-roadmap.md) |
 | Issue links | [docs/links.md](docs/links.md) |
 | Editor (images, checklists) | [docs/editor.md](docs/editor.md) |
 | Attachments & viewer | [docs/attachments.md](docs/attachments.md) |

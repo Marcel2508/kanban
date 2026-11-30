@@ -82,7 +82,7 @@ parent's epic), and only epics carry a start and target date. The import applies
 |---|---|
 | New project, or the target project has no epic type yet | the source's epic type becomes the epic type (with `--into`, an existing type of the same name is marked; the report says so). It never becomes the default type. |
 | The target project's epic type has the same name (case-insensitive) | the source's epic type is mapped to it |
-| The target project has an epic type with another name | the source's epic type is imported as a **normal type**; its issues are no epics and memberships become “relates to” links (warning). If you later make it the epic type, these links can be turned into membership (API: `adopt_links`). |
+| The target project has an epic type with another name | the source's epic type is imported as a **normal type**; its issues are no epics and memberships become “relates to” links (warning). If you later make it the epic type, these links can be turned into membership (Kanban offers it when you pick the epic type, see [epics-roadmap.md](epics-roadmap.md#turning-epics-on); API: `adopt_links`). |
 | Epic in a sprint | imported without sprint (warning) |
 | Subtask of an epic | becomes a top-level issue of the epic (warning) |
 | Epic below an epic, subtask with an epic of its own, “epic” that is not an epic | “relates to” link instead of membership (warning) |

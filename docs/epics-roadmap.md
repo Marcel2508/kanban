@@ -1,0 +1,150 @@
+# Epics and roadmap
+
+An **epic** collects issues into a larger piece of work, e.g. “Checkout relaunch” or “Customer portal”. It shows how
+far its issues are, has a start and a target date, and appears on the **roadmap**, a timeline of all epics of the
+project that can also be exported as a PDF. Epics are optional: a project without an epic type works as before.
+
+## Epics
+
+### Turning epics on
+
+Under **Project settings → Issue types**, a project owner ticks **Epic** next to the type that should be the epic type
+(for example a type “Epic” with the epic icon, added with “Add”).
+
+- A project has **at most one** epic type. Ticking another type moves the flag; **No epic type** turns epics off.
+- The **default type cannot be the epic type** (and the epic type cannot become the default), so new issues are never
+  epics by accident.
+- Kanban asks before it changes anything: issues of that type **become epics**, which means they leave their sprint and
+  no longer belong to another epic. If a different type was the epic type before, the issues in its epics lose their
+  epic.
+- A type whose issues are subtasks or have subtasks cannot become the epic type (an error says so). Turn those subtasks
+  into issues of their own first, or pick another type.
+- Turning epics off (or moving the flag) makes the old epics normal issues again: their issues lose the epic, and start
+  and target dates are removed.
+
+**Epics from an import.** Older imports modelled epics as “Relates to” links. When you pick the epic type and issues
+are linked to an issue of that type with “Relates to”, Kanban offers **Add linked issues to the epics?**. “Add them”
+makes each such issue (top level, not yet in an epic) a member of the linked epic; the links stay. With several such
+links, the oldest one wins. Current imports map epics directly, see [import.md](import.md#epics).
+
+### What an epic is
+
+An epic is an issue like any other (title, description, status, assignee, comments, attachments, history), with a few
+rules:
+
+- It **never runs in a sprint**, is **never a subtask**, has **no subtasks** and belongs to **no epic** itself.
+- Only **top-level issues** join an epic, and each issue belongs to at most one. **Subtasks belong to their parent's
+  epic** automatically; the panel shows it as “via WEB-12”.
+- **Start and target date** are only available on epics.
+- Turning an issue into an epic (changing its type) drops its sprint, parent and epic. An issue with subtasks cannot
+  become an epic.
+- Changing an epic to another type asks first: its issues lose the epic, and its dates are removed.
+- Deleting an epic keeps its issues; they just no longer belong to an epic. An issue that becomes a subtask leaves its
+  epic.
+
+### Adding issues to an epic
+
+From either side:
+
+- **From the issue:** the **Epic** field in the issue panel (search by title or key; each epic shows “done/total”), or
+  the Epic field in the “New issue” dialog. Choosing another epic moves the issue; “No epic” takes it out.
+- **From the epic:** under **Issues in this epic**, **Add issue** searches the project's issues (issues of another
+  epic are marked “in …” and move over), and **+ New issue in epic** creates a new issue right there (type a title,
+  press Enter). The × next to an issue removes it from the epic.
+
+Every change is recorded in the issue's history.
+
+### Progress, dates and target version
+
+The epic's panel shows its issues with status, priority and assignee, and a **progress bar**: “3 of 8 done · 2 in
+progress” (done means in a done lane). Instead of Sprint and Parent, an epic has:
+
+- **Target version**: the version (release) the epic is meant for.
+- **Start** and **Target date**: the period on the roadmap. The start cannot be after the target date.
+- **Estimate**: not set directly; it shows the sum of its issues' estimates.
+
+If an epic has no target date of its own but its target version has a release date, the roadmap uses that date.
+
+### Board, backlog and filters
+
+- Epics are **hidden on the board and in the backlog**, since they never run in a sprint; the roadmap is their place.
+  **More → Show epics** in the filter bar lists them anyway.
+- Cards and backlog rows show a small **tag with the epic's title**.
+- The **Epic** filter (next to the other filters, once the project has epics) shows the issues of one epic or
+  **Without epic**. Subtasks count under their parent's epic.
+
+## Roadmap
+
+Open it with **Roadmap** in the sidebar or the shortcut <kbd>G</kbd> then <kbd>R</kbd>. Without an epic type, the
+page explains how to set one up (owners get a button to the issue types).
+
+**What is shown.** One row per epic, with title and progress on the left and the timeline on the right:
+
+- A **bar** from start to target date; its darker part is the progress (share of done issues). Done epics are muted.
+- A **milestone ◆** for an epic that has only a target date.
+- **Releases**: every version with a release date is a flag in the row above the epics, with a dashed line through the
+  timeline (released versions are muted).
+- A red line marks **today**.
+
+An epic needs a **target date**, its own or the release date of its target version, to be placed on the timeline.
+Epics without one wait in the tray **No target date** below the timeline.
+
+Hovering a bar shows period, target date (and whether it comes from the version), progress and status; a click opens
+the epic in the side panel. Filters: **Status** (open + done, or open only) and **Version** (one version, or epics
+without version).
+
+**Zoom.** **Months**, **Quarters** or **Year**; the choice is remembered on the device. **Today** scrolls back to
+today.
+
+**Planning by drag & drop** (members and owners, with mouse or touch):
+
+| Drag | Changes |
+|---|---|
+| A bar | start and target date together |
+| The left or right edge of a bar | the start or the target date |
+| A milestone ◆ | the target date |
+| An epic from the tray onto the timeline | gives it a target date (where you drop it) |
+| A release flag | the version's release date |
+
+While dragging, the new dates are shown next to the bar; <kbd>Esc</kbd> cancels. A target date that came from the
+version becomes the epic's own once you drag it.
+
+**Releases from the roadmap.** Click an empty spot in the release row to create a **new release** on that date (name +
+release date); it is a normal version with a release date. **New epic** (or <kbd>C</kbd>) opens the “New issue” dialog with
+the epic type preselected.
+
+**On a phone** the roadmap is a list instead of a timeline: epic cards grouped by the month of their target date, with
+period, progress, status and version, and the epics without target date at the end. Tap a card to open the epic;
+dates are changed in the epic's panel.
+
+**Viewers** see the roadmap read only (marked “Read-only access”): no dragging, no new releases or epics. They can export the
+PDF.
+
+## Roadmap as PDF
+
+**Export PDF** at the top of the roadmap opens a dialog:
+
+| Option | Meaning |
+|---|---|
+| **Title** | Heading of the document (default: “*Project* – Roadmap”) |
+| **From / To** | The months to show (default: the period of the epics) |
+| **Progress** | Progress in the bars and as a percentage |
+| **Releases** | Release flags and lines |
+| **Red “today” line** | Marks today |
+| **Done epics** | Also include finished epics (off by default) |
+| **Details (list, issue keys, status)** | The internal version (off by default) |
+
+Without **Details** you get the **customer version**: only the timeline over the full width, with epic titles and
+progress, but no issue keys, assignees or status. **Details** adds a list of the epics with their keys and status next
+to the timeline. Only epics with a target date in the chosen period appear; long periods (more than 15 months) are
+shown in quarters.
+
+**Create PDF** shows a preview (A4 landscape, with app logo, “as of” date and a legend) and opens the browser's
+**print dialog**: choose **Save as PDF** as the printer (and landscape, if your browser doesn't pick it). **Print / Save
+as PDF** in the preview opens the dialog again; **Close** or <kbd>Esc</kbd> goes back to the roadmap.
+
+## API and MCP
+
+Epics are issues with `epic_id`, `start_date` and `target_date`; the epic type is `is_epic` on the issue type. AI agents
+set an issue's epic (`epic`, by key) and an epic's dates with `create_issue` / `update_issue`, and `get_project` lists
+the epics with dates and progress. Rules and error codes: [API.md](API.md#epics).

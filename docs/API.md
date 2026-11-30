@@ -143,7 +143,7 @@ One issue type per project can be the epic type (`is_epic`). Its issues — epic
 - Only epics have dates (`epic_dates`); the start date must not be after the target date (`date_order`).
 - A type whose issues are or have subtasks cannot become the epic type (409 `epic_type_conflict`); otherwise its issues leave their sprint and epic. Changing an issue's type to the epic type takes it out of its sprint, parent and epic (refused with `epic_parent` if it has subtasks); changing it away takes its issues out of it and drops its dates.
 
-Changes are recorded in the activity log as the fields `epic`, `start_date` and `target_date`.
+Changes are recorded in the activity log as the fields `epic`, `start_date` and `target_date`. How epics and the roadmap work in the UI: [epics-roadmap.md](epics-roadmap.md).
 
 ### Sprints and versions
 
