@@ -120,6 +120,16 @@ func (c *session) apiFile(id int64, max int64) (data []byte, total int64, filena
 	return nil, 0, "", fmt.Errorf("%s (%s)", e.Message, e.Error)
 }
 
+// issueID resolves an issue key to its id (the REST API checks access and, where the id is
+// used, that it belongs to the right project).
+func (c *session) issueID(key string) (int64, error) {
+	var is domain.IssueSummary
+	if err := c.api("GET", "/issues/"+url.PathEscape(strings.TrimSpace(key)), nil, &is); err != nil {
+		return 0, err
+	}
+	return is.ID, nil
+}
+
 // labelIDs resolves label names of project b; unknown names are created on the fly. Only names
 // count here (no ids): an unknown label "42" is created rather than taken for label id 42.
 func (c *session) labelIDs(b *projectBundle, names []string) ([]int64, error) {

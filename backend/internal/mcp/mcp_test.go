@@ -296,6 +296,37 @@ func TestCreateIssueBody(t *testing.T) {
 	}
 }
 
+func TestEpicArgs(t *testing.T) {
+	f := newFake(t)
+	srv := New(f)
+	if _, isErr, text := call(t, srv, "create_issue", map[string]any{"project_key": "WEB", "title": "New", "epic": "WEB-1", "start_date": "", "target_date": "2027-01-31"}); isErr {
+		t.Fatal(text)
+	}
+	b := f.mutations()[0].Body
+	if b["epic_id"] != 101.0 || b["target_date"] != "2027-01-31" {
+		t.Fatalf("create body: %v", b)
+	}
+	if _, ok := b["start_date"]; ok {
+		t.Fatal("empty start_date sent on create")
+	}
+	if _, isErr, text := call(t, srv, "update_issue", map[string]any{"issue_key": "WEB-2", "epic": "none", "start_date": nil, "target_date": "2027-02-28"}); isErr {
+		t.Fatal(text)
+	}
+	b = f.mutations()[1].Body
+	if v, ok := b["epic_id"]; !ok || v != nil {
+		t.Fatalf("epic not cleared: %v", b)
+	}
+	if v, ok := b["start_date"]; !ok || v != nil || b["target_date"] != "2027-02-28" {
+		t.Fatalf("dates: %v", b)
+	}
+	if _, isErr, text := call(t, srv, "update_issue", map[string]any{"issue_key": "WEB-2", "epic": "WEB-99"}); !isErr || !strings.Contains(text, "not found") {
+		t.Fatalf("unknown epic: %v %s", isErr, text)
+	}
+	if _, isErr, text := call(t, srv, "list_issues", map[string]any{"project_key": "WEB", "epic": "WEB-1"}); !isErr || !strings.Contains(text, "has no epics") {
+		t.Fatalf("epic filter without epics: %v %s", isErr, text)
+	}
+}
+
 func TestRankIssueNeighbours(t *testing.T) {
 	cases := []struct {
 		args map[string]any

@@ -437,6 +437,145 @@ func TestMCPIssueTools(t *testing.T) {
 	}
 }
 
+func TestMCPEpics(t *testing.T) {
+	f := newFixture(t)
+	m := f.mcpFor(f.member)
+
+	// The owner makes a type the epic type through MCP.
+	var ct struct{ Created map[string]any }
+	f.mcpFor(f.owner).ok("create_issue_type", map[string]any{"project_key": "WEB", "name": "Epic", "is_epic": true}, &ct)
+	if ct.Created["is_epic"] != true {
+		t.Fatalf("created type = %v", ct.Created)
+	}
+
+	type issueOut struct {
+		Key        string  `json:"key"`
+		Status     string  `json:"status"`
+		Done       bool    `json:"done"`
+		Epic       *string `json:"epic"`
+		IsEpic     bool    `json:"is_epic"`
+		StartDate  *string `json:"start_date"`
+		TargetDate *string `json:"target_date"`
+		Progress   string  `json:"progress"`
+	}
+	var cr struct{ Created issueOut }
+	m.ok("create_issue", map[string]any{"project_key": "WEB", "title": "Checkout", "type": "Epic", "start_date": "2027-01-01", "target_date": "2027-03-31"}, &cr)
+	if e := cr.Created; e.Key != "WEB-1" || !e.IsEpic || e.StartDate == nil || *e.StartDate != "2027-01-01" || e.TargetDate == nil || *e.TargetDate != "2027-03-31" || e.Progress != "0/0 issues done" {
+		t.Fatalf("epic = %+v", e)
+	}
+	var cart struct{ Created issueOut }
+	m.ok("create_issue", map[string]any{"project_key": "WEB", "title": "Cart", "epic": "web-1"}, &cart)
+	if c := cart.Created; c.Epic == nil || *c.Epic != "WEB-1" || c.IsEpic || c.Progress != "" || c.StartDate != nil {
+		t.Fatalf("issue in epic = %+v", c)
+	}
+	m.ok("create_issue", map[string]any{"project_key": "WEB", "title": "Payment", "epic": "WEB-1", "status": "Done"}, nil) // WEB-3
+	m.ok("create_issue", map[string]any{"project_key": "WEB", "title": "Loose"}, nil)                                      // WEB-4
+	m.ok("create_issue", map[string]any{"project_key": "WEB", "title": "Sub", "parent_key": "WEB-2"}, nil)                 // WEB-5
+
+	// The REST API's rules come through as errors.
+	m.fails("create_issue", map[string]any{"project_key": "WEB", "title": "x", "parent_key": "WEB-2", "epic": "WEB-1"}, "subtask_epic")
+	m.fails("update_issue", map[string]any{"issue_key": "WEB-5", "epic": "WEB-1"}, "subtask_epic")
+	m.fails("create_issue", map[string]any{"project_key": "WEB", "title": "x", "epic": "WEB-4"}, "invalid_epic")
+	m.fails("create_issue", map[string]any{"project_key": "WEB", "title": "x", "epic": "WEB-99"}, "not found")
+	m.fails("update_issue", map[string]any{"issue_key": "WEB-4", "start_date": "2027-01-01"}, "epic_dates")
+	m.fails("update_issue", map[string]any{"issue_key": "WEB-1", "start_date": "2027-05-01"}, "date_order")
+	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, nil)
+	m.fails("update_issue", map[string]any{"issue_key": "WEB-1", "sprint": "S1"}, "epic_sprint")
+
+	// Join and leave an epic; "none" removes it.
+	update := func(args map[string]any) issueOut {
+		t.Helper()
+		var up struct{ Updated issueOut }
+		m.ok("update_issue", args, &up)
+		return up.Updated
+	}
+	if u := update(map[string]any{"issue_key": "WEB-4", "epic": "WEB-1"}); u.Epic == nil || *u.Epic != "WEB-1" {
+		t.Fatalf("joined = %+v", u)
+	}
+	if u := update(map[string]any{"issue_key": "WEB-4", "epic": "none"}); u.Epic != nil || f.issue("WEB-4").EpicID != nil {
+		t.Fatalf("epic not removed: %+v", u)
+	}
+
+	// Dates: cleared with null or "none", then set again.
+	if u := update(map[string]any{"issue_key": "WEB-1", "start_date": nil, "target_date": "none"}); u.StartDate != nil || u.TargetDate != nil {
+		t.Fatalf("dates not cleared: %+v", u)
+	}
+	if u := update(map[string]any{"issue_key": "WEB-1", "start_date": "2027-02-01", "target_date": "2027-04-30"}); u.StartDate == nil || *u.StartDate != "2027-02-01" || u.TargetDate == nil || *u.TargetDate != "2027-04-30" {
+		t.Fatalf("dates = %+v", u)
+	}
+
+	// list_issues: filter by epic (subtasks count with their parent) or "none" (epics excluded).
+	list := func(args map[string]any) (keys []string, issues []issueOut) {
+		t.Helper()
+		args["project_key"] = "WEB"
+		var l struct{ Issues []issueOut }
+		m.ok("list_issues", args, &l)
+		for _, i := range l.Issues {
+			keys = append(keys, i.Key)
+		}
+		return keys, l.Issues
+	}
+	keys, issues := list(map[string]any{"epic": "web-1"})
+	if strings.Join(keys, ",") != "WEB-2,WEB-5" || issues[0].Epic == nil || *issues[0].Epic != "WEB-1" {
+		t.Fatalf("epic WEB-1 = %v %+v", keys, issues)
+	}
+	if keys, _ := list(map[string]any{"epic": "WEB-1", "include_done": true}); strings.Join(keys, ",") != "WEB-2,WEB-3,WEB-5" {
+		t.Fatalf("epic WEB-1 incl. done = %v", keys)
+	}
+	if keys, _ := list(map[string]any{"epic": "none"}); strings.Join(keys, ",") != "WEB-4" {
+		t.Fatalf("no epic = %v", keys)
+	}
+	m.fails("list_issues", map[string]any{"project_key": "WEB", "epic": "WEB-4"}, "epics: WEB-1")
+
+	// get_issue: an epic shows dates, progress and its issues; an issue shows its epic.
+	var ge struct {
+		Issue    issueOut `json:"issue"`
+		Children []struct {
+			Key, Title, Status string
+			Done               bool
+		} `json:"children"`
+	}
+	m.ok("get_issue", map[string]any{"issue_key": "WEB-1"}, &ge)
+	if !ge.Issue.IsEpic || ge.Issue.Progress != "1/2 issues done" || ge.Issue.TargetDate == nil || *ge.Issue.TargetDate != "2027-04-30" || len(ge.Children) != 2 ||
+		ge.Children[0].Key != "WEB-2" || ge.Children[0].Title != "Cart" || ge.Children[1].Status != "Done" || !ge.Children[1].Done {
+		t.Fatalf("get_issue epic = %+v", ge)
+	}
+	var gi struct {
+		Epic     map[string]string `json:"epic"`
+		Children []any             `json:"children"`
+	}
+	m.ok("get_issue", map[string]any{"issue_key": "WEB-2"}, &gi)
+	if gi.Epic["key"] != "WEB-1" || gi.Epic["title"] != "Checkout" || gi.Children != nil {
+		t.Fatalf("get_issue in epic = %+v", gi)
+	}
+
+	// get_project marks the epic type and lists the epics.
+	var proj struct {
+		Types []struct {
+			Name   string `json:"name"`
+			IsEpic bool   `json:"is_epic"`
+		} `json:"issue_types"`
+		Epics []map[string]any `json:"epics"`
+	}
+	m.ok("get_project", map[string]any{"project_key": "WEB"}, &proj)
+	epicTypes := 0
+	for _, ty := range proj.Types {
+		if ty.IsEpic {
+			epicTypes++
+			if ty.Name != "Epic" {
+				t.Fatalf("epic type = %s", ty.Name)
+			}
+		}
+	}
+	if epicTypes != 1 || len(proj.Epics) != 1 {
+		t.Fatalf("get_project types/epics = %+v / %v", proj.Types, proj.Epics)
+	}
+	if e := proj.Epics[0]; e["key"] != "WEB-1" || e["title"] != "Checkout" || e["status"] != "To Do" ||
+		e["start_date"] != "2027-02-01" || e["target_date"] != "2027-04-30" || e["progress"] != "1/2 issues done" {
+		t.Fatalf("epic in get_project = %v", e)
+	}
+}
+
 func TestMCPSprintTools(t *testing.T) {
 	f := newFixture(t)
 	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"use_sprints": true}, 200, nil)
