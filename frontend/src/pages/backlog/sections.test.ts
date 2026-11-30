@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issue, sprint } from '../../test/fixtures'
-import { BACKLOG, buildSections, sectionSprintId, sprintSectionId } from './sections'
+import { BACKLOG, buildSections, flatRows, resolveDrop, sectionSprintId, sprintSectionId, subtasksByParent, type Row } from './sections'
 
 describe('backlog sections', () => {
   const s1 = sprint({ id: 1, state: 'active' })
@@ -38,5 +38,44 @@ describe('backlog sections', () => {
     expect(m.get(BACKLOG)?.map((i) => i.id)).toEqual([3, 4, 7, 6, 5])
     // sprint sections are unchanged
     expect(m.get('sprint-1')?.map((i) => i.id)).toEqual([2, 1])
+  })
+})
+
+describe('backlog rows with subtasks', () => {
+  const a = issue({ id: 10, rank: 1 })
+  const b = issue({ id: 20, rank: 2 })
+  const a1 = issue({ id: 11, parent_id: 10, rank: 5 })
+  const a2 = issue({ id: 12, parent_id: 10, rank: 3 })
+  const b1 = issue({ id: 21, parent_id: 20 })
+  const subs = subtasksByParent([a, b, a1, a2, b1])
+  const ids = (rows: Row[]) => rows.map((r) => (r.sub ? `  ${r.issue.id}` : String(r.issue.id)))
+
+  it('lists ranked subtasks under expanded parents only', () => {
+    expect(ids(flatRows([a, b], subs, new Set([10])))).toEqual(['10', '  12', '  11', '20'])
+    expect(ids(flatRows([a, b], subs, new Set([10, 20]), 10))).toEqual(['10', '20', '  21'])
+  })
+
+  const rows = flatRows([a, b], subs, new Set([10, 20]))
+  const without = (id: number) => rows.filter((r) => r.issue.id !== id)
+
+  it('top-level issues land between top-level neighbours', () => {
+    // b dropped right below a (into a's subtask block) → after a
+    expect(resolveDrop(without(20), 1, b, true)).toEqual({ kind: 'top', prev: a, next: null })
+    expect(resolveDrop(without(10), 0, a, true)).toEqual({ kind: 'top', prev: null, next: b })
+  })
+  it('a subtask reorders inside its own block', () => {
+    const r = without(11) // 10, 12, 20, 21
+    expect(resolveDrop(r, 1, a1, true)).toEqual({ kind: 'reorder', prev: null, next: a2 })
+    expect(resolveDrop(r, 2, a1, true)).toEqual({ kind: 'reorder', prev: a2, next: null })
+  })
+  it('a subtask dropped elsewhere is detached', () => {
+    const r = without(11)
+    expect(resolveDrop(r, 0, a1, true)).toEqual({ kind: 'detach', prev: null, next: a })
+    // below b's subtasks → after b
+    expect(resolveDrop(r, 4, a1, true)).toEqual({ kind: 'detach', prev: b, next: null })
+    // into b's block → after b
+    expect(resolveDrop(r, 3, a1, true)).toEqual({ kind: 'detach', prev: b, next: null })
+    // another section, even right below its own parent's spot
+    expect(resolveDrop(r, 1, a1, false)).toEqual({ kind: 'detach', prev: a, next: b })
   })
 })

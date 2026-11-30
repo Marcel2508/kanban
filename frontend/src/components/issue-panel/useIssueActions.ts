@@ -4,6 +4,7 @@ import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
 import { confirmDialog } from '../Dialog'
+import { confirmDetach, detachSubtask } from '../issue/detachSubtask'
 import { toast } from '../ui'
 
 /** Mutations of the issue panel; each one refreshes the issue, its project lists and its parent. */
@@ -47,12 +48,15 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
     return res.value.key
   }
 
-  /** Turns a subtask into a top-level issue (it keeps its sprint). */
+  /** Turns a subtask into a top-level issue linked to its former parent (it keeps its sprint). */
   const detach = async () => {
-    const res = await run(() => updateIssue(issue.key, { parent_id: null }))
+    const parentKey = issue.parent_key
+    if (!parentKey || !(await confirmDetach(t, issue.key, parentKey))) return
+    const res = await run(() => detachSubtask(issue.key, parentKey))
     if (!res.ok) return
     toast(t('issue.detached', { key: issue.key }))
-    refresh(res.value)
+    qc.setQueryData(qk.issue(issue.key), res.value)
+    invalidate.issueChanged(issue.project_key, issue.key, parentKey)
   }
 
   const copyLink = async () => {

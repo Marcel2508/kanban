@@ -11,6 +11,7 @@ import { BlockedBadge } from '../../features/links/BlockedBadge'
 import { useT } from '../../i18n'
 import { formatEstimate, sumEstimates } from '../../lib/estimates'
 import { memberName } from '../../lib/format'
+import type { Row } from './sections'
 
 interface Props {
   id: string
@@ -18,7 +19,12 @@ interface Props {
   title: ReactNode
   count?: number
   actions?: ReactNode
+  /** top-level issues of the section (count and estimate sum) */
   issues: Issue[]
+  /** what the list shows: the issues plus the subtasks of expanded ones */
+  rows: Row[]
+  expanded: Set<number>
+  onExpand: (id: number) => void
   lanes: Lane[]
   members: Member[]
   versions: Version[]
@@ -57,33 +63,50 @@ export function BacklogSection(props: Props) {
         <Droppable droppableId={props.id} isDropDisabled={!props.canEdit}>
           {(dp, snap) => (
             <div ref={dp.innerRef} {...dp.droppableProps} className={`bl-list ${snap.isDraggingOver ? 'drop-over' : ''}`}>
-              {props.issues.map((issue, idx) => (
-                <Draggable key={issue.key} draggableId={issue.key} index={idx} isDragDisabled={!props.canEdit || !!props.pinned?.has(issue.id)}>
-                  {(p, s) => (
-                    <div
-                      ref={p.innerRef}
-                      {...p.draggableProps}
-                      {...p.dragHandleProps}
-                      style={p.draggableProps.style}
-                      className={`bl-row ${s.isDragging ? 'dragging' : ''} ${props.muteDone && props.lanes.find((l) => l.id === issue.lane_id)?.is_done ? 'is-done' : ''}`}
-                      onClick={() => props.onOpen(issue)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
-                    >
-                      <PriorityIcon p={issue.priority} />
-                      <TypeIcon type={typeOf(props.types, issue.type_id)} keepSpace={props.types.length > 0} />
-                      <span className="issue-key">{issue.key}</span>
-                      <span className="bl-title">{issue.title}</span>
-                      <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />
-                      <LabelChips labels={props.labels} ids={issue.label_ids} max={3} />
-                      <VersionChip version={props.versions.find((v) => v.id === issue.version_id)} />
-                      <EstimateChip value={issue.estimate} mode={props.estimation} />
-                      <span className="chip" style={{ background: 'none', padding: 0 }}><SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} /></span>
-                      <LanePill lane={props.lanes.find((l) => l.id === issue.lane_id)} lanes={props.lanes} />
-                      <Avatar id={issue.assignee_id} name={memberName(props.members, issue.assignee_id)} size={22} />
-                    </div>
-                  )}
-                </Draggable>
-              ))}
+              {props.rows.map(({ issue, sub }, idx) => {
+                const done = !!props.lanes.find((l) => l.id === issue.lane_id)?.is_done
+                const open = props.expanded.has(issue.id)
+                return (
+                  <Draggable key={issue.key} draggableId={issue.key} index={idx} isDragDisabled={!props.canEdit || !!props.pinned?.has(issue.id)}>
+                    {(p, s) => (
+                      <div
+                        ref={p.innerRef}
+                        {...p.draggableProps}
+                        {...p.dragHandleProps}
+                        style={p.draggableProps.style}
+                        className={`bl-row ${sub ? 'is-sub' : ''} ${s.isDragging ? 'dragging' : ''} ${(sub || props.muteDone) && done ? 'is-done' : ''}`}
+                        onClick={() => props.onOpen(issue)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
+                      >
+                        {sub ? <span className="bl-sub-line" aria-hidden /> : issue.subtask_count > 0 ? (
+                          <button
+                            type="button"
+                            className={`icon-btn bl-expand ${open ? '' : 'closed'}`}
+                            aria-expanded={open}
+                            aria-label={open ? t('backlog.hideSubtasks') : t('backlog.showSubtasks')}
+                            title={open ? t('backlog.hideSubtasks') : t('backlog.showSubtasks')}
+                            onClick={(e) => { e.stopPropagation(); props.onExpand(issue.id) }}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            <IconChevron />
+                          </button>
+                        ) : <span className="bl-expand-space" aria-hidden />}
+                        <PriorityIcon p={issue.priority} />
+                        <TypeIcon type={typeOf(props.types, issue.type_id)} keepSpace={props.types.length > 0} />
+                        <span className="issue-key">{issue.key}</span>
+                        <span className="bl-title">{issue.title}</span>
+                        <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />
+                        <LabelChips labels={props.labels} ids={issue.label_ids} max={3} />
+                        <VersionChip version={props.versions.find((v) => v.id === issue.version_id)} />
+                        <EstimateChip value={issue.estimate} mode={props.estimation} />
+                        {!sub && <span className="chip" style={{ background: 'none', padding: 0 }}><SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} /></span>}
+                        <LanePill lane={props.lanes.find((l) => l.id === issue.lane_id)} lanes={props.lanes} />
+                        <Avatar id={issue.assignee_id} name={memberName(props.members, issue.assignee_id)} size={22} />
+                      </div>
+                    )}
+                  </Draggable>
+                )
+              })}
               {dp.placeholder}
               {props.issues.length === 0 && !snap.isDraggingOver && <div className="bl-empty">{props.emptyText}</div>}
             </div>

@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
+import { DragDropContext, type BeforeCapture, type DropResult } from '@hello-pangea/dnd'
 import { createSprint, deleteSprint, type Estimation, type Issue, type Sprint } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
+import { confirmDetach, detachSubtask } from '../../components/issue/detachSubtask'
 import { FilterBar } from '../../components/issue/FilterBar'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
 import { QuickAdd } from '../../components/issue/QuickAdd'
@@ -10,16 +12,15 @@ import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShort
 import { useIssueFilter } from '../../components/issue/useIssueFilter'
 import { SprintMeta } from '../../components/sprint/SprintMeta'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../../components/sprint/joinActiveSprint'
-import { Empty, IconPlus, ListSkeleton, toast } from '../../components/ui'
+import { Empty, IconPlus, IconSub, ListSkeleton, toast } from '../../components/ui'
 import { useBlockedMap } from '../../features/links/hooks'
 import { useInvalidate, useIssues, useIssuesWithClosed, useMeData, useMoveIssue, useProject, useProjectEvents, useRun, type MoveArgs } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { sumEstimates } from '../../lib/estimates'
 import { applyFilter } from '../../lib/filters'
 import { doneLaneIds } from '../../lib/lanes'
-import { neighbours } from '../../lib/ranking'
 import { BacklogSection } from './BacklogSection'
-import { BACKLOG, buildSections, sectionSprintId, sprintSectionId } from './sections'
+import { BACKLOG, buildSections, flatRows, resolveDrop, sectionSprintId, sprintSectionId, subtasksByParent } from './sections'
 import { CompleteSprintModal, SprintModal } from './SprintModals'
 import { nextPanelState } from '../../components/layout/panelHistory'
 
@@ -54,6 +55,9 @@ function Backlog() {
   const [sprintModal, setSprintModal] = useState<{ sprint: Sprint; mode: 'edit' | 'start' } | null>(null)
   const [completing, setCompleting] = useState<Sprint | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [expanded, setExpanded] = useExpanded(projectKey)
+  // An expanded parent being dragged hides its subtasks, so it moves as one block.
+  const [dragParent, setDragParent] = useState<number | null>(null)
 
   useProjectEvents(projectKey, () => navigate('/'))
   const blocked = useBlockedMap(projectKey, current.data, data?.lanes)
@@ -68,6 +72,7 @@ function Backlog() {
   }, [data?.sprints, issues.data])
   // Subtasks are shown under their parent (count/progress), not as backlog rows.
   const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null), [issues.data])
+  const subs = useMemo(() => subtasksByParent(issues.data ?? []), [issues.data])
   const visible = useMemo(() => applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked }), [topLevel, filter, me.user.id, doneLanes, blocked])
   const sections = useMemo(() => buildSections(visible, openSprints, doneLanes, useSprints, includeDone), [visible, openSprints, doneLanes, useSprints, includeDone])
   // "x of y" counts what the sections show, with and without the other filters.
@@ -82,21 +87,54 @@ function Backlog() {
   const open = (i: Issue) => setParams({ issue: i.key }, { state: nextPanelState(location.state) })
   const backlogIssues = sections.get(BACKLOG) ?? []
 
+  const rowsOf = (sectionId: string) => flatRows(sections.get(sectionId) ?? [], subs, expanded, dragParent)
+  const parentsWithSubs = topLevel.filter((i) => subs.has(i.id))
+  const allExpanded = parentsWithSubs.length > 0 && parentsWithSubs.every((i) => expanded.has(i.id))
+  const expand = (id: number) => {
+    const n = new Set(expanded)
+    if (n.has(id)) n.delete(id)
+    else n.add(id)
+    setExpanded(n)
+  }
+
+  const onBeforeCapture = (b: BeforeCapture) => {
+    const parent = topLevel.find((i) => i.key === b.draggableId)
+    if (parent && expanded.has(parent.id) && subs.has(parent.id)) flushSync(() => setDragParent(parent.id))
+  }
+
   const onDragEnd = async (r: DropResult) => {
+    setDragParent(null)
     if (!r.destination || !canEdit) return
-    const issue = topLevel.find((i) => i.key === r.draggableId)
+    const issue = (issues.data ?? []).find((i) => i.key === r.draggableId)
     if (!issue || pinned.has(issue.id)) return
     if (r.source.droppableId === r.destination.droppableId && r.source.index === r.destination.index) return
     const destId = r.destination.droppableId
-    const list = (sections.get(destId) ?? []).filter((i) => i.id !== issue.id)
-    const { prev, next } = neighbours(list, r.destination.index)
-    const args: MoveArgs = { issue, prev, next }
-    if (useSprints) {
-      args.sprint_id = sectionSprintId(destId)
-      const joining = joinsActiveSprint(openSprints, issue.sprint_id, args.sprint_id)
+    const rows = rowsOf(destId).filter((x) => x.issue.id !== issue.id)
+    const drop = resolveDrop(rows, r.destination.index, issue, destId === r.source.droppableId)
+    const onError = (e: unknown) => toast(errorText(t, e), 'err')
+    if (drop.kind === 'reorder') {
+      move.mutate({ issue, prev: drop.prev, next: drop.next }, { onError })
+      return
+    }
+    const sprint = useSprints ? sectionSprintId(destId) : undefined
+    const joining = sprint === undefined ? null : joinsActiveSprint(openSprints, issue.sprint_id, sprint)
+    if (drop.kind === 'detach') {
+      // A subtask dragged out of its parent's block becomes an issue of its own there.
+      const parentKey = issue.parent_key ?? ''
+      if (!(await confirmDetach(t, issue.key, parentKey, joining))) return
+      const res = await run(() => detachSubtask(issue.key, parentKey, sprint))
+      if (!res.ok) return
+      toast(t('issue.detached', { key: issue.key }))
+      move.mutate({ issue: { ...issue, parent_id: null }, prev: drop.prev, next: drop.next }, { onError })
+      invalidate.issueChanged(projectKey, issue.key, parentKey)
+      return
+    }
+    const args: MoveArgs = { issue, prev: drop.prev, next: drop.next }
+    if (sprint !== undefined) {
+      args.sprint_id = sprint
       if (joining && !(await confirmJoinActiveSprint(t, joining))) return
     }
-    move.mutate(args, { onError: (e) => toast(errorText(t, e), 'err') })
+    move.mutate(args, { onError })
   }
 
   const addSprint = async () => {
@@ -117,7 +155,7 @@ function Backlog() {
     setCollapsed(n)
   }
 
-  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone, pinned }
+  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone, pinned, expanded, onExpand: expand }
 
   return (
     <div className="page page-backlog">
@@ -127,6 +165,11 @@ function Backlog() {
           <h1>{t('backlog.title')}</h1>
         </div>
         <div className="head-actions">
+          {parentsWithSubs.length > 0 && (
+            <button className="btn btn-ghost bl-subs-toggle" aria-pressed={allExpanded} title={allExpanded ? t('backlog.hideSubtasks') : t('backlog.showSubtasks')} onClick={() => setExpanded(allExpanded ? new Set() : new Set(parentsWithSubs.map((i) => i.id)))}>
+              <IconSub /> <span className="btn-label">{allExpanded ? t('backlog.hideSubtasks') : t('backlog.showSubtasks')}</span>
+            </button>
+          )}
           {!canEdit && <span className="badge">{t('app.readonly')}</span>}
           {canEdit && useSprints && <button className="btn" onClick={addSprint} title={t('backlog.createSprint')}><IconPlus /> <span className="btn-label">{t('backlog.createSprint')}</span></button>}
           {canEdit && <button className="btn btn-primary" onClick={() => setCreating(true)} title={`${t('issue.new')} (C)`}><IconPlus /> <span className="btn-label">{t('issue.new')}</span> <kbd>C</kbd></button>}
@@ -137,7 +180,7 @@ function Backlog() {
 
       <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} lanes={data.lanes} shown={shown} total={total} />
 
-      <DragDropContext onDragEnd={onDragEnd}>
+      <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
         <div className="backlog">
           {useSprints && openSprints.map((s) => {
             const id = sprintSectionId(s.id)
@@ -163,6 +206,7 @@ function Backlog() {
                   </>
                 )}
                 issues={sections.get(id) ?? []}
+                rows={rowsOf(id)}
                 emptyText={t('backlog.sprintEmpty')}
                 // A running sprint gets issues only on purpose (drag & drop, with a warning), not by quick typing.
                 quickAdd={canEdit && s.state !== 'active' ? <QuickAdd projectKey={projectKey} defaults={{ sprint_id: s.id }} /> : null}
@@ -177,6 +221,7 @@ function Backlog() {
             title={<span className="section-name">{t('backlog.title')}</span>}
             count={backlogIssues.length}
             issues={backlogIssues}
+            rows={rowsOf(BACKLOG)}
             showSum
             emptyText={t('backlog.empty')}
             quickAdd={canEdit ? <QuickAdd projectKey={projectKey} defaults={{ sprint_id: null }} /> : null}
@@ -206,4 +251,25 @@ function SprintTitle({ sprint, issues, doneLanes, estimation }: { sprint: Sprint
       )}
     </span>
   )
+}
+
+/** Parents whose subtasks are shown, remembered per project on this device. */
+function useExpanded(projectKey: string): [Set<number>, (s: Set<number>) => void] {
+  const storageKey = `kanban.backlog.expanded.${projectKey}`
+  const [expanded, setExpanded] = useState<Set<number>>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+      return new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'number') : [])
+    } catch {
+      return new Set()
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...expanded]))
+    } catch {
+      // storage full or blocked: the state just isn't remembered
+    }
+  }, [storageKey, expanded])
+  return [expanded, setExpanded]
 }

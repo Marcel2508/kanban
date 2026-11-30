@@ -20,7 +20,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Issues** in a side panel: **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
   **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio and text open in a built-in viewer),
   **comments with @mentions** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
-  can be turned into an issue of its own (both in the issue's “⋯” menu).
+  can be turned into an issue of its own (both in the issue's “⋯” menu). The backlog shows subtasks indented under their parent
+  (per issue or all at once); dragging a subtask out of its parent's block detaches it there, linked to its former parent.
 - **Labels and issue types** per project: coloured labels (also created right in the issue) and types with their own icon,
   shown on cards and backlog rows; configured under *Project settings*.
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.

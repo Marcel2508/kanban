@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { qk } from '../../api'
@@ -52,15 +52,22 @@ describe('IssuePanel more menu', () => {
   })
 
   it('turns a subtask into a separate issue', async () => {
-    const f = mockFetch({ 'PATCH /api/issues/WEB-1': issueDetail({ key: 'WEB-1' }) })
+    const f = mockFetch({ 'PATCH /api/issues/WEB-1': issueDetail({ key: 'WEB-1' }), 'POST /api/issues/WEB-1/links': {} })
     vi.stubGlobal('fetch', f.fn)
+    const confirm = vi.fn(() => true) // confirmDialog without a DialogHost
+    vi.stubGlobal('confirm', confirm)
     const user = userEvent.setup()
     open({ parent_id: 7, parent_key: 'WEB-7' })
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
     expect(screen.queryByRole('option', { name: 'Duplicate with subtasks' })).toBeNull()
     await user.click(screen.getByRole('option', { name: 'Turn into a separate issue' }))
+    // asks first, then detaches and links the former parent
+    expect(confirm).toHaveBeenCalledWith('Detach as a separate issue?')
+    await waitFor(() => expect(f.calls.some((c) => c.url === '/api/issues/WEB-1/links')).toBe(true))
     const call = f.calls.find((c) => c.method === 'PATCH')
     expect(JSON.parse(String(call?.init?.body))).toEqual({ parent_id: null })
+    const link = f.calls.find((c) => c.url === '/api/issues/WEB-1/links')
+    expect(JSON.parse(String(link?.init?.body))).toEqual({ target_key: 'WEB-7', type: 'relates' })
   })
 
   it('is hidden for viewers', async () => {
