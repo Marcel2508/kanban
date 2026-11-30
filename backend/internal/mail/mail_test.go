@@ -3,6 +3,7 @@ package mail
 import (
 	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net/mail"
 	"strings"
@@ -49,5 +50,36 @@ func TestMailBuild(t *testing.T) {
 		if len(line) > 998 {
 			t.Fatal("line exceeds SMTP limit")
 		}
+	}
+}
+
+func TestMailBuildMultipart(t *testing.T) {
+	m := New(func() Settings { return Settings{AppName: "Kanban", From: "k@example.com"} })
+	from, _ := mail.ParseAddress("k@example.com")
+	raw := m.Build(from, Message{To: "u@example.com", Subject: "s", Body: "Text äö", HTML: `<p style="color:#123456">HTML äö</p>`})
+	msg, err := mail.ReadMessage(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mt, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/alternative" || params["boundary"] == "" {
+		t.Fatalf("content-type %q (%v)", msg.Header.Get("Content-Type"), err)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	var got []string
+	for {
+		p, err := r.NextPart() // decodes quoted-printable
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(p)
+		got = append(got, p.Header.Get("Content-Type")+"|"+string(b))
+	}
+	want := []string{"text/plain; charset=utf-8|Text äö", `text/html; charset=utf-8|<p style="color:#123456">HTML äö</p>`}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("parts %q", got)
 	}
 }

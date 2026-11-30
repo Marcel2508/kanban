@@ -85,14 +85,14 @@ func TestNotificationRecipients(t *testing.T) {
 	if got := join(recipients(msgs)); got != "ollie" {
 		t.Fatalf("comment recipients = %s", got)
 	}
-	if !strings.Contains(msgs[0].Subject, "hat WEB-1 kommentiert") || !strings.Contains(msgs[0].Body, "> hello\n> world") ||
+	if !strings.Contains(msgs[0].Subject, "[WEB-1] Watched – Mia hat kommentiert") || !strings.Contains(msgs[0].Body, "> hello\n> world") ||
 		!strings.Contains(msgs[0].Body, "http://kanban.test/i/WEB-1") {
 		t.Fatalf("german comment mail = %+v", msgs[0])
 	}
 
 	// Mention: explicit recipients only, still respecting opt-out.
 	msgs = send(notify.Notification{Kind: "mention", ActorID: f.uid["mia"], Recipients: []int64{f.uid["vic"], f.uid["admin"]}, Detail: "@admin"})
-	if got := join(recipients(msgs)); got != "admin" || !strings.Contains(msgs[0].Subject, "Mia mentioned you in WEB-1") {
+	if got := join(recipients(msgs)); got != "admin" || !strings.Contains(msgs[0].Subject, "Mia mentioned you") {
 		t.Fatalf("mention = %s %+v", got, msgs)
 	}
 

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{.Subject}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f3f3f6;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{.Preheader}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f3f6;">
+<tr><td align="center" style="padding:28px 12px 36px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1d22;">
+
+<tr><td style="padding:0 6px 16px;font-size:14px;line-height:20px;font-weight:600;color:#4a4a55;">
+<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{.Accent}};margin-right:8px;"></span>{{.AppName}}
+</td></tr>
+
+{{if .Intro}}<tr><td style="padding:0 6px 14px;font-size:15px;line-height:22px;color:#3a3a44;">{{.Intro}}</td></tr>{{end}}
+
+{{range $is := .Issues}}
+<tr><td style="padding:0 0 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border:1px solid #e3e3ea;border-radius:12px;">
+<tr><td style="padding:20px 24px 2px;">
+<div style="font-size:12px;line-height:18px;color:#6b6b76;">{{if .Project}}{{.Project}} &middot; {{end}}<span style="font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;">{{.Key}}</span></div>
+<a href="{{.URL}}" style="display:block;margin-top:3px;font-size:18px;line-height:25px;font-weight:600;color:#1d1d22;text-decoration:none;">{{.Title}}</a>
+</td></tr>
+{{range .Events}}
+<tr><td style="padding:16px 24px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="38" valign="top" style="width:38px;"><div style="width:28px;height:28px;border-radius:14px;background:{{.AvatarBg}};color:#ffffff;font-size:11px;font-weight:700;line-height:28px;text-align:center;">{{.Initials}}</div></td>
+<td valign="top" style="font-size:14px;line-height:20px;color:#4a4a55;padding-top:4px;">
+{{.Before}}<strong style="color:#1d1d22;font-weight:600;">{{.Actor}}</strong>{{.After}}
+{{if .New}}<div style="margin-top:8px;">{{if .Old}}<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#f0f0f4;color:#55555f;font-size:13px;line-height:19px;">{{.Old}}</span><span style="color:#9a9aa4;padding:0 6px;">&rarr;</span>{{end}}<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:{{$.AccentSoft}};color:{{$.AccentText}};font-size:13px;line-height:19px;font-weight:600;">{{.New}}</span></div>{{end}}
+{{if .Quote}}<div style="margin-top:10px;padding:11px 14px;background:#f6f6f9;border-left:3px solid {{$.Accent}};border-radius:0 8px 8px 0;font-size:14px;line-height:21px;color:#26262e;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;">{{.Quote}}</div>{{if .More}}<div style="margin-top:6px;font-size:13px;line-height:19px;"><a href="{{$is.URL}}" style="color:{{$.AccentText}};text-decoration:none;">{{$.MoreLabel}} &rarr;</a></div>{{end}}{{end}}
+</td>
+</tr></table>
+</td></tr>
+{{end}}
+<tr><td style="padding:20px 24px 22px;">
+{{if $.Single}}<a href="{{.URL}}" style="display:inline-block;padding:10px 18px;border-radius:8px;background:{{$.Accent}};color:{{$.OnAccent}};font-size:14px;line-height:20px;font-weight:600;text-decoration:none;">{{$.OpenLabel}}</a>
+{{else}}<a href="{{.URL}}" style="font-size:14px;line-height:20px;font-weight:600;color:{{$.AccentText}};text-decoration:none;">{{$.OpenLabel}} &rarr;</a>{{end}}
+</td></tr>
+</table>
+</td></tr>
+{{end}}
+
+<tr><td style="padding:10px 6px 0;font-size:12px;line-height:18px;color:#85858f;">
+{{.Footer}}<br><a href="{{.ManageURL}}" style="color:#6b6b76;text-decoration:underline;">{{.Manage}}</a>
+</td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>

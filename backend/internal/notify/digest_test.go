@@ -54,11 +54,11 @@ func TestDigestBundlesMailsPerUser(t *testing.T) {
 		t.Fatalf("after the window: %d mails, %d queued", len(f.out.msgs), f.queued(t, f.mia))
 	}
 	m := f.out.msgs[0]
-	if m.To != "mia@example.com" || m.Subject != "[WEB-7] 2 updates – Login broken" {
+	if m.To != "mia@example.com" || m.Subject != "[WEB-7] Login broken – 2 updates" {
 		t.Fatalf("subject %q to %q", m.Subject, m.To)
 	}
-	for _, want := range []string{"There were 2 notifications", "WEB-7: Login broken", "- actor commented on WEB-7\n> first line\n> second",
-		"- actor changed the status of WEB-7: To do → Done", "Open issue: https://kanban.test/i/WEB-7"} {
+	for _, want := range []string{"There were 2 notifications", "WEB-7 · Login broken", "- actor commented\n  > first line\n  > second",
+		"- actor changed the status: To do → Done", "Open issue: https://kanban.test/i/WEB-7"} {
 		if !strings.Contains(m.Body, want) {
 			t.Errorf("body lacks %q:\n%s", want, m.Body)
 		}
@@ -90,10 +90,10 @@ func TestDigestSeveralIssuesAndSingleEvent(t *testing.T) {
 		byTo[m.To] = m.Subject + "\n" + m.Body
 	}
 	mia := byTo["mia@example.com"]
-	if !strings.HasPrefix(mia, "[Kanban] 2 notifications on 2 issues") || !strings.Contains(mia, "WEB-8: Dark mode") || !strings.Contains(mia, "> @mia look") {
+	if !strings.HasPrefix(mia, "[Kanban] 2 notifications on 2 issues") || !strings.Contains(mia, "WEB-8 · Dark mode") || !strings.Contains(mia, "> @mia look") {
 		t.Fatalf("mia digest:\n%s", mia)
 	}
-	if !strings.HasPrefix(byTo["actor@example.com"], "[WEB-8] mia commented on WEB-8 – Dark mode") {
+	if !strings.HasPrefix(byTo["actor@example.com"], "[WEB-8] Dark mode – mia commented") {
 		t.Fatalf("single event:\n%s", byTo["actor@example.com"])
 	}
 }
@@ -142,5 +142,52 @@ func TestDigestDropsDeletedIssues(t *testing.T) {
 	f.flush(t)
 	if len(f.out.msgs) != 0 || f.queued(t, f.mia) != 0 {
 		t.Fatalf("mail for a deleted issue: %+v", f.out.msgs)
+	}
+}
+
+func TestMailHTMLEscapesAndKeepsContent(t *testing.T) {
+	f := newFixture(t)
+	v := f.svc.newMailView("en", []mailItem{
+		{IssueKey: "WEB-7", IssueTitle: `<script>alert(1)</script>`, Project: "Web & Co", Actor: "Anna <b>", Kind: "comment", Detail: "see ![shot](/api/attachments/1)\n<img src=x onerror=alert(1)>"},
+		{IssueKey: "WEB-7", IssueTitle: "x", Actor: "GitLab", Kind: "status", Detail: "To do → Done"},
+	})
+	html, err := v.renderHTML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"<script>", "<img src=x", "Anna <b>", "ZgotmplZ"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("html contains %q", bad)
+		}
+	}
+	for _, want := range []string{"&lt;script&gt;", "Web &amp; Co", "🖼 shot", ">To do</span>", ">Done</span>", "https://kanban.test/i/WEB-7", "https://kanban.test/profile", "#5a57d8"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+}
+
+func TestQuoteTextShortensLongComments(t *testing.T) {
+	q, more := quoteText(strings.Repeat("word ", 400))
+	if !more || !strings.HasSuffix(q, " …") || len([]rune(q)) > maxQuote+2 {
+		t.Fatalf("more=%v len=%d", more, len([]rune(q)))
+	}
+	if q, more := quoteText("  short\n"); more || q != "short" {
+		t.Fatalf("%q %v", q, more)
+	}
+}
+
+func TestAccentColors(t *testing.T) {
+	if got := onColor("#ffe066"); got != "#16161d" {
+		t.Errorf("light accent: text %s", got)
+	}
+	if got := onColor("#5a57d8"); got != "#ffffff" {
+		t.Errorf("dark accent: text %s", got)
+	}
+	if c := darkenUntil("#ffe066", 4.5); contrast(c, "#ffffff") < 4.5 {
+		t.Errorf("link color %s too light", c)
+	}
+	if validHex("red;background:url(x)", "#000000") != "#000000" {
+		t.Error("invalid accent accepted")
 	}
 }

@@ -12,11 +12,13 @@ import (
 	"time"
 )
 
-// Message is a plain-text e-mail.
+// Message is an e-mail: a plain-text body and, optionally, an HTML version of it
+// (sent as multipart/alternative; clients show the HTML part, plain-text clients the body).
 type Message struct {
 	To      string
 	Subject string
 	Body    string
+	HTML    string
 }
 
 // render builds the RFC 5322 message: encoded subject, quoted-printable UTF-8 body, CRLF
@@ -39,15 +41,30 @@ func render(appName string, from *mail.Address, msg Message, now time.Time) []by
 	h("Date", now.Format(time.RFC1123Z))
 	h("Message-ID", fmt.Sprintf("<%s@%s>", randomHex(12), domain))
 	h("MIME-Version", "1.0")
-	h("Content-Type", "text/plain; charset=utf-8")
-	h("Content-Transfer-Encoding", "quoted-printable")
 	h("Auto-Submitted", "auto-generated")
+	if msg.HTML == "" {
+		writePart(&b, "text/plain", msg.Body)
+		return b.Bytes()
+	}
+	boundary := "=_" + randomHex(16) // "=_" never occurs in quoted-printable output
+	h("Content-Type", `multipart/alternative; boundary="`+boundary+`"`)
 	b.WriteString("\r\n")
-	qp := quotedprintable.NewWriter(&b)
-	body := strings.ReplaceAll(strings.ReplaceAll(msg.Body, "\r\n", "\n"), "\n", "\r\n")
-	qp.Write([]byte(body))
-	qp.Close()
+	for _, p := range []struct{ ctype, body string }{{"text/plain", msg.Body}, {"text/html", msg.HTML}} {
+		b.WriteString("--" + boundary + "\r\n")
+		writePart(&b, p.ctype, p.body)
+		b.WriteString("\r\n")
+	}
+	b.WriteString("--" + boundary + "--\r\n")
 	return b.Bytes()
+}
+
+// writePart writes the content headers, a blank line and the quoted-printable UTF-8 body
+// with CRLF line endings.
+func writePart(b *bytes.Buffer, ctype, body string) {
+	fmt.Fprintf(b, "Content-Type: %s; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", ctype)
+	qp := quotedprintable.NewWriter(b)
+	qp.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")))
+	qp.Close()
 }
 
 // headerSafe removes CR and LF (and other control characters except tab) from a header value.

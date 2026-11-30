@@ -60,6 +60,9 @@ func (svc *Service) AppName() string {
 	return svc.cfg.AppName
 }
 
+// Accent is the custom accent color ("#rrggbb"), "" for the built-in palette.
+func (svc *Service) Accent() string { return svc.Get(settingAccent) }
+
 // Theme returns the current branding.
 func (svc *Service) Theme() Theme {
 	t := Theme{

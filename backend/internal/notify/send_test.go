@@ -19,6 +19,7 @@ func (fakeSite) AppName() string              { return "Kanban" }
 func (fakeSite) AppURL() string               { return "https://kanban.test" }
 func (fakeSite) SMTP() mail.Settings          { return mail.Settings{Host: "smtp.test", From: "kanban@test"} }
 func (s *fakeSite) MailDigest() time.Duration { return s.digest }
+func (fakeSite) Accent() string               { return "" }
 
 type recOutbox struct {
 	mu   sync.Mutex

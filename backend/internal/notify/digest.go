@@ -19,9 +19,9 @@ import (
 
 // mailItem is one event in a notification e-mail.
 type mailItem struct {
-	IssueKey, IssueTitle string
-	ProjectID            int64
-	Actor, Kind, Detail  string
+	IssueKey, IssueTitle, Project string
+	ProjectID                     int64
+	Actor, Kind, Detail           string
 }
 
 // line is the one-sentence summary of an event ("Anna commented on WEB-7").
@@ -44,61 +44,39 @@ func (it mailItem) quoted() bool {
 	return (it.Kind == "comment" || it.Kind == "mention") && it.Detail != ""
 }
 
-func writeQuote(b *strings.Builder, text string) {
-	for _, l := range strings.Split(text, "\n") {
-		b.WriteString("> " + l + "\n")
-	}
-}
-
-// buildMail renders the e-mail for one or more events (items in order of occurrence).
-// A single event looks exactly like an immediate notification.
+// buildMail renders the e-mail (plain text + HTML) for one or more events, items in order of
+// occurrence. A single event looks exactly like an immediate notification.
 func (svc *Service) buildMail(u *domain.User, items []mailItem) mail.Message {
 	t := mailTemplates(u.Lang)
-	base := svc.Site.AppURL() + "/i/"
-	var body strings.Builder
-	if len(items) == 1 {
+	v := svc.newMailView(u.Lang, items)
+	var first string
+	switch {
+	case len(items) == 1:
 		it := items[0]
-		line := it.line(t)
-		body.WriteString(line + "\n\n")
-		body.WriteString(it.IssueKey + ": " + it.IssueTitle + "\n")
-		if it.quoted() {
-			body.WriteString("\n")
-			writeQuote(&body, it.Detail)
+		first = it.line(t)
+		e := v.Issues[0].Events[0]
+		short := e.line()
+		v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, short)
+		v.Preheader = short
+		if e.Quote != "" {
+			v.Preheader += ": " + textx.Truncate(strings.Join(strings.Fields(e.Quote), " "), 140)
 		}
-		body.WriteString("\n" + t["open"] + ": " + base + it.IssueKey + "\n\n-- \n" + t["footer"] + "\n")
-		return mail.Message{To: u.Email, Subject: fmt.Sprintf("[%s] %s – %s", it.IssueKey, line, it.IssueTitle), Body: body.String()}
+	case len(v.Issues) == 1:
+		is := v.Issues[0]
+		v.Subject = fmt.Sprintf("[%s] %s – %s", is.Key, is.Title, fmt.Sprintf(t["digestOne"], len(items)))
+		v.Preheader = v.Intro
+	default:
+		v.Subject = fmt.Sprintf("[%s] %s", svc.Site.AppName(), fmt.Sprintf(t["digestMany"], len(items), len(v.Issues)))
+		v.Preheader = v.Intro
 	}
-
-	// group by issue, issues in order of their first event
-	var order []string
-	byIssue := map[string][]mailItem{}
-	for _, it := range items {
-		if _, ok := byIssue[it.IssueKey]; !ok {
-			order = append(order, it.IssueKey)
-		}
-		byIssue[it.IssueKey] = append(byIssue[it.IssueKey], it)
-	}
-	var subject string
-	if len(order) == 1 {
-		first := byIssue[order[0]][0]
-		subject = fmt.Sprintf("[%s] %s – %s", first.IssueKey, fmt.Sprintf(t["digestOne"], len(items)), first.IssueTitle)
+	msg := mail.Message{To: u.Email, Subject: v.Subject, Body: v.renderText(first)}
+	html, err := v.renderHTML()
+	if err != nil {
+		log.Printf("render notification mail: %v", err) // plain text still goes out
 	} else {
-		subject = fmt.Sprintf("[%s] %s", svc.Site.AppName(), fmt.Sprintf(t["digestMany"], len(items), len(order)))
+		msg.HTML = html
 	}
-	body.WriteString(fmt.Sprintf(t["digestIntro"], len(items)) + "\n")
-	for _, key := range order {
-		group := byIssue[key]
-		body.WriteString("\n" + key + ": " + group[0].IssueTitle + "\n")
-		for _, it := range group {
-			body.WriteString("- " + it.line(t) + "\n")
-			if it.quoted() {
-				writeQuote(&body, it.Detail)
-			}
-		}
-		body.WriteString(t["open"] + ": " + base + key + "\n")
-	}
-	body.WriteString("\n-- \n" + t["footer"] + "\n")
-	return mail.Message{To: u.Email, Subject: subject, Body: body.String()}
+	return msg
 }
 
 // FlushDigests sends the bundled e-mails that are due: for every user whose oldest queued
@@ -131,7 +109,7 @@ func (svc *Service) FlushDigests() error {
 func (svc *Service) flushUser(uid int64) error {
 	var items []mailItem
 	err := svc.DB.Tx(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.key || '-' || i.number, i.title, i.project_id, q.actor_name, q.kind, q.detail
+		rows, err := tx.Query(`SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, q.actor_name, q.kind, q.detail
 			FROM mail_queue q JOIN issues i ON i.id = q.issue_id JOIN projects p ON p.id = i.project_id
 			WHERE q.user_id = ? ORDER BY q.created_at, q.id`, uid)
 		if err != nil {
@@ -140,7 +118,7 @@ func (svc *Service) flushUser(uid int64) error {
 		defer rows.Close()
 		for rows.Next() {
 			var it mailItem
-			if err := rows.Scan(&it.IssueKey, &it.IssueTitle, &it.ProjectID, &it.Actor, &it.Kind, &it.Detail); err != nil {
+			if err := rows.Scan(&it.IssueKey, &it.IssueTitle, &it.Project, &it.ProjectID, &it.Actor, &it.Kind, &it.Detail); err != nil {
 				return err
 			}
 			items = append(items, it)
