@@ -209,8 +209,8 @@ func (svc *Service) checkAssignee(pid int64, uid *int64) error {
 // checkParent validates a parent for issueID (0 for new issues) and returns the parent's sprint.
 func checkParent(q store.Querier, pid, issueID, parentID int64) (*int64, error) {
 	var ppid int64
-	var grand, sprint sql.NullInt64
-	err := q.QueryRow(`SELECT project_id, parent_id, sprint_id FROM issues WHERE id = ?`, parentID).Scan(&ppid, &grand, &sprint)
+	var grand, sprint, ptype sql.NullInt64
+	err := q.QueryRow(`SELECT project_id, parent_id, sprint_id, type_id FROM issues WHERE id = ?`, parentID).Scan(&ppid, &grand, &sprint, &ptype)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && ppid != pid) {
 		return nil, httpx.BadRequest("invalid parent")
 	}
@@ -222,6 +222,11 @@ func checkParent(q store.Querier, pid, issueID, parentID int64) (*int64, error) 
 	}
 	if grand.Valid {
 		return nil, httpx.NewError(400, "nested_subtask", "subtasks cannot have subtasks")
+	}
+	if epic, err := planning.IsEpicType(q, store.NullInt(ptype)); err != nil {
+		return nil, err
+	} else if epic {
+		return nil, errEpicParent // epics collect issues; they have no subtasks
 	}
 	if issueID != 0 {
 		var children int
@@ -311,15 +316,16 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return err
 	}
 	if isEpic {
-		// An epic is never a subtask, never in a sprint (a sprint default from the backlog is dropped)
-		// and belongs to no epic.
+		// An epic is never a subtask, never in a sprint and belongs to no epic.
 		if in.ParentID != nil {
 			return errEpicParent
 		}
 		if in.EpicID != nil {
 			return errEpicNested
 		}
-		in.SprintID = nil
+		if in.SprintID != nil {
+			return errEpicSprint
+		}
 	} else {
 		if in.StartDate != nil || in.TargetDate != nil {
 			return errEpicDates
@@ -936,7 +942,20 @@ func (svc *Service) Delete(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err != nil {
 		return err
 	}
-	if _, err := svc.DB.Exec(`DELETE FROM issues WHERE id = ?`, s.ID); err != nil {
+	tx, err := svc.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if s.ChildCount > 0 { // an epic: its issues stay, without epic (recorded on each of them)
+		if err := releaseChildren(tx, s.ID, u.ID, s.Key); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM issues WHERE id = ?`, s.ID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	svc.removeFiles(files)

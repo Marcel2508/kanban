@@ -14,7 +14,7 @@ Under **Project settings → Issue types**, a project owner ticks **Epic** next 
 - A project has **at most one** epic type. Ticking another type moves the flag; **No epic type** turns epics off.
 - The **default type cannot be the epic type** (and the epic type cannot become the default), so new issues are never
   epics by accident.
-- Kanban asks before it changes anything: issues of that type **become epics**, which means they leave their sprint and
+- Kanban asks before it changes anything: issues of that type **become epics**, which means they leave their open sprint (closed sprints stay as history) and
   no longer belong to another epic. If a different type was the epic type before, the issues in its epics lose their
   epic.
 - A type whose issues are subtasks or have subtasks cannot become the epic type (an error says so). Turn those subtasks
@@ -36,7 +36,7 @@ rules:
 - Only **top-level issues** join an epic, and each issue belongs to at most one. **Subtasks belong to their parent's
   epic** automatically; the panel shows it as “via WEB-12”.
 - **Start and target date** are only available on epics.
-- Turning an issue into an epic (changing its type) drops its sprint, parent and epic. An issue with subtasks cannot
+- Turning an issue into an epic (changing its type) drops its open sprint, parent and epic. An issue with subtasks cannot
   become an epic.
 - Changing an epic to another type asks first: its issues lose the epic, and its dates are removed.
 - Deleting an epic keeps its issues; they just no longer belong to an epic. An issue that becomes a subtask leaves its

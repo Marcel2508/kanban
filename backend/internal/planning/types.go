@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -111,10 +112,10 @@ func TypesFor(q store.Querier, pid int64) ([]*domain.IssueType, error) {
 	return out, rows.Err()
 }
 
-// DefaultTypeID returns the project's default type (nil when it has none).
+// DefaultTypeID returns the project's default type (nil when it has none); never the epic type.
 func DefaultTypeID(q store.Querier, pid int64) *int64 {
 	var id int64
-	if q.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? ORDER BY is_default DESC, position, id LIMIT 1`, pid).Scan(&id) != nil {
+	if q.QueryRow(`SELECT id FROM issue_types WHERE project_id = ? AND is_epic = 0 ORDER BY is_default DESC, position, id LIMIT 1`, pid).Scan(&id) != nil {
 		return nil
 	}
 	return &id
@@ -184,9 +185,23 @@ func EpicTypeID(q store.Querier, pid int64) *int64 {
 	return &id
 }
 
+// The bulk changes below are recorded on each issue they touch, like a change in the issue panel.
+const epicKeyOf = `(SELECT p.key || '-' || e.number FROM issues e JOIN projects p ON p.id = e.project_id WHERE e.id = %s)`
+
+func logBulk(q store.Querier, userID int64, field, oldExpr, newExpr, from string, args ...any) error {
+	// Placeholders in order: user, field, time, then those of oldExpr/newExpr and from (args).
+	_, err := q.Exec(`INSERT INTO activities (issue_id, user_id, action, field, created_at, old_value, new_value)
+		SELECT i.id, ?, 'updated', ?, ?, `+oldExpr+`, `+newExpr+` `+from, append([]any{userID, field, store.Now()}, args...)...)
+	return err
+}
+
 // releaseEpics is called when the issues of type typeID stop being epics: their issues leave
 // them and their roadmap dates go.
-func releaseEpics(q store.Querier, typeID int64) error {
+func releaseEpics(q store.Querier, typeID, userID int64) error {
+	if err := logBulk(q, userID, "epic", fmt.Sprintf(epicKeyOf, "i.epic_id"), "''",
+		`FROM issues i WHERE i.epic_id IN (SELECT id FROM issues WHERE type_id = ?)`, typeID); err != nil {
+		return err
+	}
 	if _, err := q.Exec(`UPDATE issues SET epic_id = NULL WHERE epic_id IN (SELECT id FROM issues WHERE type_id = ?)`, typeID); err != nil {
 		return err
 	}
@@ -196,9 +211,13 @@ func releaseEpics(q store.Querier, typeID int64) error {
 
 var errEpicTypeConflict = httpx.NewError(409, "epic_type_conflict", "issues of this type are subtasks or have subtasks; epics cannot be either")
 
-// becomeEpics is called when the issues of type typeID become epics: they leave their sprint and
-// epic. Subtasks (and issues with subtasks) cannot be epics, so their presence refuses the change.
-func becomeEpics(q store.Querier, typeID int64) error {
+// openSprint matches issues in a planned or active sprint (a closed sprint is history an epic may keep).
+const openSprint = `i.sprint_id IN (SELECT id FROM sprints WHERE state != 'closed')`
+
+// becomeEpics is called when the issues of type typeID become epics: they leave their open sprint
+// and their epic. Subtasks (and issues with subtasks) cannot be epics, so their presence refuses
+// the change.
+func becomeEpics(q store.Querier, typeID, userID int64) error {
 	var n int
 	if err := q.QueryRow(`SELECT COUNT(*) FROM issues i WHERE i.type_id = ? AND (i.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = i.id))`, typeID).Scan(&n); err != nil {
 		return err
@@ -206,7 +225,18 @@ func becomeEpics(q store.Querier, typeID int64) error {
 	if n > 0 {
 		return errEpicTypeConflict
 	}
-	_, err := q.Exec(`UPDATE issues SET sprint_id = NULL, epic_id = NULL WHERE type_id = ?`, typeID)
+	if err := logBulk(q, userID, "sprint", `(SELECT name FROM sprints WHERE id = i.sprint_id)`, "''",
+		`FROM issues i WHERE i.type_id = ? AND `+openSprint, typeID); err != nil {
+		return err
+	}
+	if err := logBulk(q, userID, "epic", fmt.Sprintf(epicKeyOf, "i.epic_id"), "''",
+		`FROM issues i WHERE i.type_id = ? AND i.epic_id IS NOT NULL`, typeID); err != nil {
+		return err
+	}
+	if _, err := q.Exec(`UPDATE issues AS i SET sprint_id = NULL WHERE i.type_id = ? AND `+openSprint, typeID); err != nil {
+		return err
+	}
+	_, err := q.Exec(`UPDATE issues SET epic_id = NULL WHERE type_id = ?`, typeID)
 	return err
 }
 
@@ -214,13 +244,18 @@ func becomeEpics(q store.Querier, typeID int64) error {
 const linkedEpic = `(SELECT e.id FROM issue_links l JOIN issues e ON e.id = CASE WHEN l.source_id = i.id THEN l.target_id ELSE l.source_id END
 	WHERE l.type = 'relates' AND (l.source_id = i.id OR l.target_id = i.id) AND e.type_id = ? AND e.project_id = i.project_id ORDER BY l.id LIMIT 1)`
 
+// adoptable matches the top-level non-epics without an epic of project ? that a linked epic would adopt.
+const adoptable = `i.project_id = ? AND i.epic_id IS NULL AND i.parent_id IS NULL AND (i.type_id IS NULL OR i.type_id != ?) AND ` + linkedEpic + ` IS NOT NULL`
+
 // AdoptEpicLinks turns "relates" links between the epics of type typeID and other top-level issues
 // without an epic into epic membership (imports used to model epics that way). The links stay.
 // It returns the number of issues that joined an epic.
-func AdoptEpicLinks(q store.Querier, pid, typeID int64) (int64, error) {
-	res, err := q.Exec(`UPDATE issues AS i SET epic_id = `+linkedEpic+`
-		WHERE i.project_id = ? AND i.epic_id IS NULL AND i.parent_id IS NULL AND (i.type_id IS NULL OR i.type_id != ?)
-		AND `+linkedEpic+` IS NOT NULL`, typeID, pid, typeID, typeID)
+func AdoptEpicLinks(q store.Querier, pid, typeID, userID int64) (int64, error) {
+	if err := logBulk(q, userID, "epic", "''", fmt.Sprintf(epicKeyOf, linkedEpic),
+		`FROM issues i WHERE `+adoptable, typeID, pid, typeID, typeID); err != nil {
+		return 0, err
+	}
+	res, err := q.Exec(`UPDATE issues AS i SET epic_id = `+linkedEpic+` WHERE `+adoptable, typeID, pid, typeID, typeID)
 	if err != nil {
 		return 0, err
 	}
@@ -229,9 +264,9 @@ func AdoptEpicLinks(q store.Querier, pid, typeID int64) (int64, error) {
 
 // setEpicType makes type id the project's epic type (or, with on=false, leaves the project without
 // one) and brings the issues in line.
-func setEpicType(q store.Querier, pid, id int64, on bool) error {
+func setEpicType(q store.Querier, pid, id int64, on bool, userID int64) error {
 	if prev := EpicTypeID(q, pid); prev != nil && (*prev != id || !on) {
-		if err := releaseEpics(q, *prev); err != nil {
+		if err := releaseEpics(q, *prev, userID); err != nil {
 			return err
 		}
 	}
@@ -239,7 +274,7 @@ func setEpicType(q store.Querier, pid, id int64, on bool) error {
 		return err
 	}
 	if on {
-		return becomeEpics(q, id)
+		return becomeEpics(q, id, userID)
 	}
 	return nil
 }
@@ -308,7 +343,7 @@ func (svc *Service) CreateType(w http.ResponseWriter, r *http.Request, u *domain
 		if in.IsDefault || n == 0 {
 			return errEpicDefault
 		}
-		if err := setEpicType(tx, p.ID, id, true); err != nil {
+		if err := setEpicType(tx, p.ID, id, true, u.ID); err != nil {
 			return err
 		}
 	} else if in.IsDefault || n == 0 {
@@ -421,13 +456,13 @@ func (svc *Service) UpdateType(w http.ResponseWriter, r *http.Request, u *domain
 	}
 	issuesChanged := false
 	if epic != nil && *epic != t.IsEpic {
-		if err := setEpicType(tx, t.ProjectID, t.ID, *epic); err != nil {
+		if err := setEpicType(tx, t.ProjectID, t.ID, *epic, u.ID); err != nil {
 			return err
 		}
 		t.IsEpic, issuesChanged = *epic, true
 	}
 	if adopt && t.IsEpic {
-		n, err := AdoptEpicLinks(tx, t.ProjectID, t.ID)
+		n, err := AdoptEpicLinks(tx, t.ProjectID, t.ID, u.ID)
 		if err != nil {
 			return err
 		}
@@ -463,7 +498,7 @@ func (svc *Service) DeleteType(w http.ResponseWriter, r *http.Request, u *domain
 	}
 	defer tx.Rollback()
 	if t.IsEpic { // its issues stop being epics
-		if err := releaseEpics(tx, t.ID); err != nil {
+		if err := releaseEpics(tx, t.ID, u.ID); err != nil {
 			return err
 		}
 	}
@@ -482,6 +517,9 @@ func (svc *Service) DeleteType(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	svc.Events.Publish(t.ProjectID, realtime.Event{Type: realtime.TypeProject, ActorID: u.ID})
+	if t.IsEpic {
+		svc.Events.Publish(t.ProjectID, realtime.Event{Type: realtime.TypeIssue, ActorID: u.ID})
+	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil
 }

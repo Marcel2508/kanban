@@ -632,7 +632,11 @@ func (w *importWriter) setupEpicType(tx *sql.Tx, t importer.IssueType) error {
 		w.rep.warn("issue type %q cannot become the epic type of project %s: %d of its issues are subtasks or have subtasks — imported as a normal type", name, w.projectKey, conflicts)
 		return nil
 	}
-	if _, err := tx.Exec(`UPDATE issues SET sprint_id = NULL, epic_id = NULL WHERE type_id = ?`, id); err != nil {
+	// Epics leave open sprints (a closed sprint is history they keep) and their epic.
+	if _, err := tx.Exec(`UPDATE issues SET sprint_id = NULL WHERE type_id = ? AND sprint_id IN (SELECT id FROM sprints WHERE state != 'closed')`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE issues SET epic_id = NULL WHERE type_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE issue_types SET is_epic = 1 WHERE id = ?`, id); err != nil {
@@ -1376,7 +1380,7 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	}
 	isEpic := w.epicType != 0 && effType == w.epicType
 	start, target := w.epicDates(is, isEpic)
-	if isEpic && sprint != nil {
+	if sid, ok := sprint.(int64); isEpic && ok && !w.sprintClosed(tx, sid) {
 		sprint = nil
 		w.rep.warn("%s: epics are not planned in sprints — imported without sprint", firstNonEmpty(is.Key, is.ExternalID))
 	}
@@ -1384,7 +1388,7 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	if w.existing[is.ExternalID] {
 		id := w.issues[is.ExternalID]
 		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, type_id = COALESCE(?, type_id),
-			start_date = ?, target_date = ?, updated_at = ? WHERE id = ?`,
+			start_date = COALESCE(?, start_date), target_date = COALESCE(?, target_date), updated_at = ? WHERE id = ?`,
 			title, desc, lane, assignee, prio, estimate, sprint, version, typeID, start, target, updated, id); err != nil {
 			return err
 		}
@@ -1525,8 +1529,17 @@ func (w *importWriter) becomesSubtask(tx *sql.Tx, is *importer.Issue) (bool, err
 	if pid == 0 {
 		pid = w.mappedIssue(tx, is.ParentID)
 	}
+	if pid == 0 { // the parent is neither imported nor known: the issue stays top-level
+		return false, nil
+	}
 	epic, err := w.isEpicIssue(tx, pid)
 	return !epic, err
+}
+
+// sprintClosed reports whether a local sprint is closed (history an epic may keep).
+func (w *importWriter) sprintClosed(tx *sql.Tx, id int64) bool {
+	var state string
+	return tx.QueryRow(`SELECT state FROM sprints WHERE id = ?`, id).Scan(&state) == nil && state == "closed"
 }
 
 // mappedIssue returns the local id of an issue an earlier run imported into the target project
@@ -1699,8 +1712,11 @@ func (w *importWriter) enforceEpicRules(tx *sql.Tx) error {
 		q    string
 		args []any
 	}{
-		{`UPDATE issues SET parent_id = NULL, sprint_id = NULL, epic_id = NULL
-			WHERE project_id = ? AND type_id = ? AND (parent_id IS NOT NULL OR sprint_id IS NOT NULL OR epic_id IS NOT NULL)`,
+		{`UPDATE issues SET parent_id = NULL, epic_id = NULL
+			WHERE project_id = ? AND type_id = ? AND (parent_id IS NOT NULL OR epic_id IS NOT NULL)`,
+			[]any{w.pid, w.epicType}},
+		{`UPDATE issues SET sprint_id = NULL
+			WHERE project_id = ? AND type_id = ? AND sprint_id IN (SELECT id FROM sprints WHERE state != 'closed')`,
 			[]any{w.pid, w.epicType}},
 		{`UPDATE issues SET epic_id = NULL WHERE project_id = ? AND epic_id IS NOT NULL
 			AND (parent_id IS NOT NULL OR epic_id NOT IN (SELECT id FROM issues WHERE project_id = ? AND type_id = ?))`,

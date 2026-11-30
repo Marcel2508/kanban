@@ -219,11 +219,11 @@ func TestEpicsStayOutOfSprintsAndHierarchies(t *testing.T) {
 	var sp domain.Sprint
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &sp)
 
-	// A sprint default (backlog quick add) is dropped for epics; a parent is refused.
-	epic := f.createIssue(f.member, map[string]any{"title": "E", "type_id": et.ID, "sprint_id": sp.ID})
-	if epic.SprintID != nil {
-		t.Fatal("new epic got a sprint")
+	// A new epic is refused a sprint and a parent.
+	if code, data := f.member.do("POST", "/api/projects/WEB/issues", map[string]any{"title": "E0", "type_id": et.ID, "sprint_id": sp.ID}); code != 400 || errCode(data) != "epic_sprint" {
+		t.Fatalf("new epic in a sprint: %d %s", code, data)
 	}
+	epic := f.createIssue(f.member, map[string]any{"title": "E", "type_id": et.ID})
 	plain := f.createIssue(f.member, map[string]any{"title": "plain"})
 	if code, data := f.member.do("POST", "/api/projects/WEB/issues", map[string]any{"title": "E2", "type_id": et.ID, "parent_id": plain.ID}); code != 400 || errCode(data) != "epic_parent" {
 		t.Fatalf("epic as subtask: %d %s", code, data)
@@ -368,5 +368,123 @@ func TestAdoptEpicLinks(t *testing.T) {
 	f.member.must("GET", "/api/projects/WEB/links", nil, 200, &links)
 	if len(links) != 4 {
 		t.Fatalf("links were removed: %d", len(links))
+	}
+}
+
+func TestEpicsHaveNoSubtasksAndNoSelfReference(t *testing.T) {
+	f := newFixture(t)
+	et := f.epicType()
+	types := f.projectTypes("WEB")
+	epic := f.createIssue(f.member, map[string]any{"title": "E", "type_id": et.ID})
+	plain := f.createIssue(f.member, map[string]any{"title": "plain"})
+
+	// An epic is never a parent.
+	if code, data := f.member.do("POST", "/api/projects/WEB/issues", map[string]any{"title": "s", "parent_id": epic.ID}); code != 400 || errCode(data) != "epic_parent" {
+		t.Fatalf("subtask of an epic on create: %d %s", code, data)
+	}
+	if code, data := f.member.do("PATCH", "/api/issues/"+plain.Key, map[string]any{"parent_id": epic.ID}); code != 400 || errCode(data) != "epic_parent" {
+		t.Fatalf("subtask of an epic on update: %d %s", code, data)
+	}
+
+	// Becoming a subtask while keeping the (unchanged) epic in the same request is refused.
+	member := f.createIssue(f.member, map[string]any{"title": "m", "epic_id": epic.ID})
+	if code, data := f.member.do("PATCH", "/api/issues/"+member.Key, map[string]any{"parent_id": plain.ID, "epic_id": epic.ID}); code != 400 || errCode(data) != "subtask_epic" {
+		t.Fatalf("subtask keeping its epic: %d %s", code, data)
+	}
+
+	// An epic that becomes a task cannot put itself into "its" epic.
+	if code, data := f.member.do("PATCH", "/api/issues/"+epic.Key, map[string]any{"type_id": types[0].ID, "epic_id": epic.ID}); code != 400 || errCode(data) != "invalid_epic" {
+		t.Fatalf("own epic: %d %s", code, data)
+	}
+}
+
+func TestDefaultTypeIsNeverTheEpicType(t *testing.T) {
+	f := newFixture(t)
+	types := f.projectTypes("WEB")
+	task := types[0]
+	// The epic type comes first in the list; deleting the default must not make it the default.
+	et := f.epicType()
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(et.ID), map[string]any{"position": -1}, 200, nil)
+	f.owner.must("DELETE", "/api/issue-types/"+itoa(task.ID), nil, 200, nil)
+	for _, ty := range f.projectTypes("WEB") {
+		if ty.IsDefault && ty.IsEpic {
+			t.Fatalf("epic type became the default: %+v", ty)
+		}
+	}
+	// With only the epic type left, new issues get no type rather than becoming epics.
+	for _, ty := range f.projectTypes("WEB") {
+		if !ty.IsEpic {
+			f.owner.must("DELETE", "/api/issue-types/"+itoa(ty.ID), nil, 200, nil)
+		}
+	}
+	if is := f.createIssue(f.member, map[string]any{"title": "x"}); is.TypeID != nil {
+		t.Fatalf("new issue got type %d", *is.TypeID)
+	}
+}
+
+func TestClosedSprintsStayWhenATypeBecomesTheEpicType(t *testing.T) {
+	f := newFixture(t)
+	story := f.projectTypes("WEB")[2]
+	var old, open domain.Sprint
+	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "Old"}, 201, &old)
+	done := f.createIssue(f.member, map[string]any{"title": "done", "type_id": story.ID, "sprint_id": old.ID, "lane_id": f.doneLane()})
+	f.member.must("POST", "/api/sprints/"+itoa(old.ID)+"/start", map[string]any{}, 200, nil)
+	f.member.must("POST", "/api/sprints/"+itoa(old.ID)+"/complete", map[string]any{}, 200, nil)
+	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "Open"}, 201, &open)
+	running := f.createIssue(f.member, map[string]any{"title": "running", "type_id": story.ID, "sprint_id": open.ID})
+
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": true}, 200, nil)
+	if d := f.issue(done.Key); d.SprintID == nil || *d.SprintID != old.ID {
+		t.Fatalf("closed sprint history lost: %v", d.SprintID)
+	}
+	d := f.issue(running.Key)
+	if d.SprintID != nil || !hasActivity(d, "sprint", "Open", "") {
+		t.Fatalf("epic stayed in an open sprint: %v", d.SprintID)
+	}
+}
+
+func TestBulkEpicChangesAreRecorded(t *testing.T) {
+	f := newFixture(t)
+	story := f.projectTypes("WEB")[2]
+	epic := f.createIssue(f.member, map[string]any{"title": "E", "type_id": story.ID})
+	a := f.createIssue(f.member, map[string]any{"title": "a"})
+	f.member.must("POST", "/api/issues/"+epic.Key+"/links", map[string]any{"target_key": a.Key, "type": "relates"}, 201, nil)
+
+	// Adopted from a link …
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": true, "adopt_links": true}, 200, nil)
+	if d := f.issue(a.Key); d.EpicID == nil || !hasActivity(d, "epic", "", epic.Key) {
+		t.Fatalf("adoption not recorded: %+v", d.Activities)
+	}
+	// … released when the type stops being the epic type …
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": false}, 200, nil)
+	if d := f.issue(a.Key); d.EpicID != nil || !hasActivity(d, "epic", epic.Key, "") {
+		t.Fatalf("release not recorded: %+v", d.Activities)
+	}
+	// … and when the epic itself is deleted.
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": true}, 200, nil)
+	b := f.createIssue(f.member, map[string]any{"title": "b", "epic_id": epic.ID})
+	f.member.must("DELETE", "/api/issues/"+epic.Key, nil, 200, nil)
+	if d := f.issue(b.Key); d.EpicID != nil || !hasActivity(d, "epic", epic.Key, "") {
+		t.Fatalf("delete not recorded: %+v", d.Activities)
+	}
+}
+
+func TestAdoptEpicLinksStaysInTheProject(t *testing.T) {
+	f := newFixture(t)
+	story := f.projectTypes("WEB")[2]
+	epic := f.createIssue(f.member, map[string]any{"title": "E", "type_id": story.ID})
+	// A link to another project's issue (possible through the store only; the API refuses
+	// cross-project links) must not pull that issue into the epic.
+	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
+	var ops domain.IssueSummary
+	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "foreign"}, 201, &ops)
+	if _, err := f.app.db.Exec(`INSERT INTO issue_links (source_id, target_id, type, created_by, created_at) VALUES (?, ?, 'relates', ?, '2026-01-01T00:00:00Z')`, epic.ID, ops.ID, f.uid["admin"]); err != nil {
+		t.Fatal(err)
+	}
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(story.ID), map[string]any{"is_epic": true, "adopt_links": true}, 200, nil)
+	var d domain.IssueDetail
+	f.admin.must("GET", "/api/issues/"+ops.Key, nil, 200, &d)
+	if d.EpicID != nil {
+		t.Fatal("an issue of another project joined the epic")
 	}
 }

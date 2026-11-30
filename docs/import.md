@@ -83,7 +83,7 @@ parent's epic), and only epics carry a start and target date. The import applies
 | New project, or the target project has no epic type yet | the source's epic type becomes the epic type (with `--into`, an existing type of the same name is marked; the report says so). It never becomes the default type. |
 | The target project's epic type has the same name (case-insensitive) | the source's epic type is mapped to it |
 | The target project has an epic type with another name | the source's epic type is imported as a **normal type**; its issues are no epics and memberships become “relates to” links (warning). If you later make it the epic type, these links can be turned into membership (Kanban offers it when you pick the epic type, see [epics-roadmap.md](epics-roadmap.md#turning-epics-on); API: `adopt_links`). |
-| Epic in a sprint | imported without sprint (warning) |
+| Epic in an open sprint | imported without sprint (warning); a closed sprint is kept as history |
 | Subtask of an epic | becomes a top-level issue of the epic (warning) |
 | Epic below an epic, subtask with an epic of its own, “epic” that is not an epic | “relates to” link instead of membership (warning) |
 | Epic not part of the import | the issue is imported without epic (warning), unless an earlier run imported the epic into the same project |
@@ -117,7 +117,7 @@ An import can be **repeated any number of times**. Kanban remembers which source
 
 | Object | Behavior on the second run |
 |---|---|
-| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, type, labels, parent, epic membership, start / target date |
+| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, type, labels, parent, epic membership, start / target date (a date the source no longer provides keeps its local value) |
 | Comments, attachments, links | only **new** ones are added; nothing is duplicated |
 | Project | a project created by an earlier run is reused automatically |
 

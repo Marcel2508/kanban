@@ -102,16 +102,18 @@ func TestImportEpics(t *testing.T) {
 		}
 	}
 
-	// Re-run: membership and dates are updated like other fields, nothing is duplicated.
+	// Re-run: membership and dates are updated like other fields, nothing is duplicated. A date the
+	// source no longer provides keeps what was planned here (e.g. on the roadmap).
 	b := epicBundle()
 	b.Issues[0].TargetDate = "2027-06-30"
+	b.Issues[0].StartDate = ""
 	b.Issues[2].EpicID = "" // the member leaves its epic
 	b.Issues[6].EpicID = "e2"
 	rep = mustImport(t, f.app, b, writer.Options{})
 	if c, m := rep.Counts["epics"], rep.Counts["memberships"]; c.Created != 0 || c.Updated != 2 || m.Created != 0 || m.Updated != 2 || rep.Counts["links"].Created != 0 {
 		t.Fatalf("re-run counts: epics %+v memberships %+v links %+v", c, m, rep.Counts["links"])
 	}
-	if d := f.issueKey("EP-1"); d.TargetDate == nil || *d.TargetDate != "2027-06-30" || len(d.Children) != 1 {
+	if d := f.issueKey("EP-1"); d.TargetDate == nil || *d.TargetDate != "2027-06-30" || d.StartDate == nil || *d.StartDate != "2027-01-01" || len(d.Children) != 1 {
 		t.Fatalf("epic one after re-run: %+v / %d children", d.IssueSummary, len(d.Children))
 	}
 	if f.issueKey("EP-3").EpicID != nil {

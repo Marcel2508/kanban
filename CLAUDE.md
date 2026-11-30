@@ -110,8 +110,8 @@ test/        fixtures + render helper (providers, fetch mock) for component test
   Developer-facing messages are English.
 - **Live updates:** publish via `realtime.Publisher` with the `realtime.Type*` constants; notifications go
   through the notify service (in-app row + e-mail to watchers/recipients).
-- **Epics:** at most one epic type per project, never the default type. Epics are never in a sprint, never a
-  parent/subtask, never in an epic; only top-level non-epics have `epic_id` (subtasks follow their parent's epic);
+- **Epics:** at most one epic type per project, never the default type. Epics are never in an open sprint (a closed one
+  is history they keep), never a parent/subtask, never in an epic; only top-level non-epics have `epic_id` (subtasks follow their parent's epic);
   `start_date`/`target_date` only on epics. Type changes must keep this (`internal/issues/epics.go`, `planning/types.go`).
 - **Activity log:** record field changes on issues; the panel renders them via i18n `act.*` / `field.*`.
 - **Inputs:** clean names/titles with `textx`, cap lengths, accept only http/https URLs, never render raw HTML

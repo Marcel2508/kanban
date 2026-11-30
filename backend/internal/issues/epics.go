@@ -160,18 +160,23 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 		if err != nil {
 			return err
 		}
-		if eqPtr(eid, s.EpicID) {
-			return nil
-		}
 		parent := s.ParentID
 		if pv, ok := raw["parent_id"]; ok {
 			if parent, err = httpx.NullableInt(pv); err != nil {
 				return err
 			}
 		}
+		// Checked before "unchanged": an issue of an epic that becomes a subtask in the same request
+		// cannot keep the epic.
+		if eid != nil && parent != nil {
+			return errSubtaskEpic
+		}
+		if eqPtr(eid, s.EpicID) {
+			return nil
+		}
 		if eid != nil {
-			if parent != nil {
-				return errSubtaskEpic
+			if *eid == s.ID {
+				return errInvalidEpic
 			}
 			if err := checkEpic(tx, s.ProjectID, *eid); err != nil {
 				return err
@@ -204,7 +209,7 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 				return err
 			}
 		}
-		if s.SprintID != nil {
+		if s.SprintID != nil && !sprintClosed(tx, *s.SprintID) { // a closed sprint is history and stays
 			set("sprint_id", nil)
 			if err := AddActivity(tx, s.ID, userID, "updated", "sprint", sprintName(tx, s.SprintID), ""); err != nil {
 				return err
@@ -248,4 +253,8 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 		}
 	}
 	return nil
+}
+
+func sprintClosed(q store.Querier, id int64) bool {
+	return store.ScalarString(q, `SELECT state FROM sprints WHERE id = ?`, &id) == "closed"
 }

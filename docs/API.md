@@ -139,9 +139,9 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 One issue type per project can be the epic type (`is_epic`). Its issues — epics — group other issues for the roadmap. Issues (lists and details) carry `epic_id` and `epic_key`, `start_date` and `target_date` (`YYYY-MM-DD`, epics only) and, for epics, `child_count` / `child_done` (their issues, done ones by done lane). Rules, with their error codes (400 unless noted):
 
 - Only top-level issues that are not epics have an `epic_id`; subtasks belong to their parent's epic (`subtask_epic`). The epic must be an epic of the same project (`invalid_epic`).
-- Epics are never in a sprint (`epic_sprint`), never subtasks or parents (`epic_parent`) and never in an epic (`epic_nested`).
+- Epics are never in an open sprint (`epic_sprint`, also when creating one with `sprint_id`; a closed sprint stays as history), never subtasks or parents (`epic_parent`) and never in an epic (`epic_nested`).
 - Only epics have dates (`epic_dates`); the start date must not be after the target date (`date_order`).
-- A type whose issues are or have subtasks cannot become the epic type (409 `epic_type_conflict`); otherwise its issues leave their sprint and epic. Changing an issue's type to the epic type takes it out of its sprint, parent and epic (refused with `epic_parent` if it has subtasks); changing it away takes its issues out of it and drops its dates.
+- A type whose issues are or have subtasks cannot become the epic type (409 `epic_type_conflict`); otherwise its issues leave their open sprint and epic. These bulk changes are recorded in each issue's history. Changing an issue's type to the epic type takes it out of its sprint, parent and epic (refused with `epic_parent` if it has subtasks); changing it away takes its issues out of it and drops its dates.
 
 Changes are recorded in the activity log as the fields `epic`, `start_date` and `target_date`. How epics and the roadmap work in the UI: [epics-roadmap.md](epics-roadmap.md).
 
