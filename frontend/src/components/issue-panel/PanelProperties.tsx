@@ -38,7 +38,7 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
           const toEpic = data.issue_types.some((x) => x.id === v && x.is_epic)
           // An epic that becomes another type lets go of its issues and dates: ask first.
           if (wasEpic && !toEpic && (issue.child_count > 0 || issue.start_date || issue.target_date)
-            && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: t('issue.unEpicMessage', { n: issue.child_count }), confirmLabel: t('issue.unEpicConfirm') }))) return
+            && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: issue.child_count > 0 ? t('issue.unEpicMessage', { n: issue.child_count }) : t('issue.unEpicDatesMessage'), confirmLabel: t('issue.unEpicConfirm') }))) return
           // Becoming an epic takes the issue out of its sprint, parent and epic: ask first.
           const openSprint = data.sprints.some((s) => s.id === issue.sprint_id && s.state !== 'closed')
           if (!wasEpic && toEpic && (openSprint || issue.parent_id !== null || issue.epic_id !== null)

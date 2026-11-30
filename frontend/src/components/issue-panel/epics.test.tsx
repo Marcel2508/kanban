@@ -11,6 +11,7 @@ import { EpicChildren } from './EpicChildren'
 import { PropertyList, QuickProperties } from './PanelProperties'
 import { useIssueActions } from './useIssueActions'
 import CreateIssueModal from '../issue/CreateIssueModal'
+import { DialogHost } from '../Dialog'
 import { makeT } from '../../i18n'
 
 const type = (p: Partial<IssueType>): IssueType => ({ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: false, is_epic: false, ...p })
@@ -145,6 +146,18 @@ describe('epic panel', () => {
     await user.click(screen.getByRole('option', { name: 'Epic' }))
     expect(confirm).toHaveBeenLastCalledWith('Turn into an epic?')
     expect(update).not.toHaveBeenCalled()
+  })
+
+  it('says what an epic without issues loses when its type changes', async () => {
+    const user = userEvent.setup()
+    const update = vi.fn()
+    const dated = issueDetail({ id: 11, key: 'WEB-11', type_id: 7, target_date: '2027-03-31' })
+    renderWithProviders(<><QuickProperties issue={dated} data={data} canEdit update={update} /><DialogHost /></>)
+    await user.click(screen.getByRole('button', { name: 'Type' }))
+    await user.click(screen.getByRole('option', { name: 'Task' }))
+    expect(screen.getByText('Its start and target dates are removed.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Change type' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ type_id: 1 }))
   })
 
   it('does not offer the epic type to issues with subtasks', async () => {

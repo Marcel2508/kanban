@@ -251,6 +251,7 @@ export const en: Record<keyof typeof de, string> = {
   'issue.noParent': 'None',
   'issue.unEpicTitle': 'No longer an epic?',
   'issue.unEpicMessage': 'The {n} issues of this epic lose their epic; start and target dates are removed.',
+  'issue.unEpicDatesMessage': 'Its start and target dates are removed.',
   'issue.unEpicConfirm': 'Change type',
   'issue.toEpicTitle': 'Turn into an epic?',
   'issue.toEpicMessage': 'An epic never runs in a sprint, is no subtask and belongs to no other epic – the issue leaves its sprint, parent and epic.',
