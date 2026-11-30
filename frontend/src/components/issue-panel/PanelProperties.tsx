@@ -13,7 +13,7 @@ import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActive
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '../issue/options'
 import { Picker } from '../Picker'
 import { confirmDialog } from '../Dialog'
-import { Avatar, IconCalendar, IconChevronDown, IconTarget, IconX, PriorityIcon, StatusDot } from '../ui'
+import { Avatar, IconChevronDown, IconTarget, IconX, PriorityIcon, StatusDot } from '../ui'
 
 interface Props {
   issue: IssueDetail
@@ -205,7 +205,6 @@ function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   }
   return (
     <span className="date-field">
-      <IconCalendar />
       <input
         className="input input-sm"
         type="date"
