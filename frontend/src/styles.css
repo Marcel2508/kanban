@@ -178,7 +178,15 @@ kbd {
 .side-nav a:hover, .side-nav button:hover { background: var(--bg-hover); text-decoration: none; color: var(--text); }
 .side-nav a.active { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 600; }
 .side-nav a.active svg { color: var(--accent-line); }
-.side-nav .nav-kbd { margin-left: auto; display: none; gap: 3px; }
+.side-nav a { white-space: nowrap; overflow: hidden; }
+.side-nav a svg { flex-shrink: 0; }
+/* Shortcut hint floats over the row end on hover, so the icon and label never move. */
+.side-nav .nav-kbd {
+  position: absolute; right: 0; top: 0; bottom: 0; align-items: center; display: none; gap: 3px;
+  padding: 0 8px 0 18px; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: linear-gradient(to right, transparent, var(--bg-hover) 14px);
+}
+.side-nav a.active .nav-kbd { background: linear-gradient(to right, transparent, var(--bg-elev) 14px); }
 .side-nav a:hover .nav-kbd { display: inline-flex; }
 .side-nav kbd { height: 18px; min-width: 18px; font-size: 10px; color: var(--muted); }
 .side-spacer { flex: 1; }

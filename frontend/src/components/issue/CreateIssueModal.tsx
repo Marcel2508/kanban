@@ -11,6 +11,7 @@ import { Picker } from '../Picker'
 import { Avatar, ErrorNote, IconTarget, Modal, PriorityIcon, StatusDot, toast } from '../ui'
 import { EstimatePicker, VersionPicker } from './IssueFields'
 import { TypePicker } from './Types'
+import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActiveSprint'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
 
 export interface CreateIssueDefaults {
@@ -66,6 +67,9 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
 
   const send = async () => {
     if (!f.title.trim() || busy) return
+    // Opened from the board the running sprint is the expected target; chosen by hand it changes the sprint's scope.
+    const joining = defaults?.parent_id ? null : joinsActiveSprint(sprints, defaults?.sprint_id ?? null, f.sprint_id ? Number(f.sprint_id) : null)
+    if (joining && !(await confirmJoinActiveSprint(t, joining))) return
     let created: Issue | undefined
     const ok = await submit(async () => {
       created = await createIssue(project.key, {

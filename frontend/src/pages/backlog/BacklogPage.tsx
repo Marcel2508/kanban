@@ -9,6 +9,7 @@ import { QuickAdd } from '../../components/issue/QuickAdd'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
 import { useIssueFilter } from '../../components/issue/useIssueFilter'
 import { SprintMeta } from '../../components/sprint/SprintMeta'
+import { confirmJoinActiveSprint, joinsActiveSprint } from '../../components/sprint/joinActiveSprint'
 import { Empty, IconPlus, ListSkeleton, toast } from '../../components/ui'
 import { useBlockedMap } from '../../features/links/hooks'
 import { useInvalidate, useIssues, useMeData, useMoveIssue, useProject, useProjectEvents, useRun, type MoveArgs } from '../../hooks'
@@ -73,7 +74,7 @@ function Backlog() {
   const open = (i: Issue) => setParams({ issue: i.key }, { state: nextPanelState(location.state) })
   const backlogIssues = sections.get(BACKLOG) ?? []
 
-  const onDragEnd = (r: DropResult) => {
+  const onDragEnd = async (r: DropResult) => {
     if (!r.destination || !canEdit) return
     const issue = topLevel.find((i) => i.key === r.draggableId)
     if (!issue) return
@@ -82,7 +83,11 @@ function Backlog() {
     const list = (sections.get(destId) ?? []).filter((i) => i.id !== issue.id)
     const { prev, next } = neighbours(list, r.destination.index)
     const args: MoveArgs = { issue, prev, next }
-    if (useSprints) args.sprint_id = sectionSprintId(destId)
+    if (useSprints) {
+      args.sprint_id = sectionSprintId(destId)
+      const joining = joinsActiveSprint(openSprints, issue.sprint_id, args.sprint_id)
+      if (joining && !(await confirmJoinActiveSprint(t, joining))) return
+    }
     move.mutate(args, { onError: (e) => toast(errorText(t, e), 'err') })
   }
 
@@ -151,7 +156,8 @@ function Backlog() {
                 )}
                 issues={sections.get(id) ?? []}
                 emptyText={t('backlog.sprintEmpty')}
-                quickAdd={canEdit ? <QuickAdd projectKey={projectKey} defaults={{ sprint_id: s.id }} /> : null}
+                // A running sprint gets issues only on purpose (drag & drop, with a warning), not by quick typing.
+                quickAdd={canEdit && s.state !== 'active' ? <QuickAdd projectKey={projectKey} defaults={{ sprint_id: s.id }} /> : null}
               />
             )
           })}

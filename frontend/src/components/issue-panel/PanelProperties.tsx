@@ -7,6 +7,7 @@ import { laneTone } from '../../lib/lanes'
 import { EstimatePicker, VersionPicker } from '../issue/IssueFields'
 import { LabelPicker } from '../issue/Labels'
 import { TypePicker } from '../issue/Types'
+import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActiveSprint'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '../issue/options'
 import { Picker } from '../Picker'
 import { Avatar, IconChevronDown, IconTarget, PriorityIcon, StatusDot } from '../ui'
@@ -79,7 +80,12 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
             // Subtasks always follow their parent's sprint.
             <span className="static"><IconTarget />{currentSprint?.name ?? t('issue.noSprint')}</span>
           ) : (
-            <Picker className="full" ariaLabel={t('issue.sprint')} disabled={!canEdit} value={issue.sprint_id ? String(issue.sprint_id) : ''} options={sprintOptions(data.sprints, t, issue.sprint_id)} onChange={(v) => update({ sprint_id: v ? Number(v) : null })}>
+            <Picker className="full" ariaLabel={t('issue.sprint')} disabled={!canEdit} value={issue.sprint_id ? String(issue.sprint_id) : ''} options={sprintOptions(data.sprints, t, issue.sprint_id)} onChange={async (v) => {
+              const to = v ? Number(v) : null
+              const joining = joinsActiveSprint(data.sprints, issue.sprint_id, to)
+              if (joining && !(await confirmJoinActiveSprint(t, joining))) return
+              update({ sprint_id: to })
+            }}>
               <IconTarget /><span className="label">{currentSprint?.name ?? t('issue.noSprint')}</span><span className="caret"><IconChevronDown /></span>
             </Picker>
           )}

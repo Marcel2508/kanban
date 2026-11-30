@@ -339,6 +339,9 @@ export const en: Record<keyof typeof de, string> = {
   'backlog.completeInfo': '{done} done, {open} open.',
   'backlog.moveOpenTo': 'Move open issues to',
   'backlog.otherActive': 'A sprint is already running.',
+  'backlog.joinActiveTitle': 'Add to the running sprint?',
+  'backlog.joinActiveMessage': '“{s}” has already started. Adding this issue changes the sprint’s scope.',
+  'backlog.joinActiveConfirm': 'Add anyway',
   'backlog.noSprintsHint': 'Without sprints the board shows all issues. The backlog is the prioritised list of all open issues.',
   'backlog.subtasks': '{d}/{n} subtasks',
 

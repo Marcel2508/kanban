@@ -349,6 +349,9 @@ export const de = {
   'backlog.completeInfo': '{done} erledigt, {open} offen.',
   'backlog.moveOpenTo': 'Offene Tickets verschieben nach',
   'backlog.otherActive': 'Es läuft bereits ein Sprint.',
+  'backlog.joinActiveTitle': 'In den laufenden Sprint aufnehmen?',
+  'backlog.joinActiveMessage': '„{s}“ läuft bereits. Das Ticket erweitert den Umfang des Sprints nachträglich.',
+  'backlog.joinActiveConfirm': 'Trotzdem aufnehmen',
   'backlog.noSprintsHint': 'Ohne Sprints: Das Board zeigt alle Tickets. Das Backlog ist die priorisierte Liste aller offenen Tickets.',
   'backlog.subtasks': '{d}/{n} Subtickets',
 
