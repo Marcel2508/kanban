@@ -1,0 +1,463 @@
+// The desktop roadmap: epic list on the left, timeline on the right (months, release flags,
+// gridlines, today line, one bar or milestone per epic) and the "no target date" tray below.
+// Editors drag bars, edges, milestones, release flags and tray chips (pointer events, mouse and touch).
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { IssueType, Member, Version } from '../../api'
+import { TypeIcon } from '../../components/issue/Types'
+import { useWindowEvent } from '../../hooks'
+import { useLang, useT } from '../../i18n'
+import { memberName } from '../../lib/format'
+import type { useRoadmapActions } from './hooks'
+import { datesOf, releases, type EpicRow, type ScheduledRow } from './model'
+import { EpicStatus, MiniProgress } from './parts'
+import {
+  addDays, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fullDate, gridLines, isMajorLine, labelFits, midFraction, period, placement,
+  shortDate, snapRange, ticks, timelineWidth, type DragMode, type EpicDates, type Zoom,
+} from './scale'
+
+/** Row and header heights (px); the left column and the timeline must agree. */
+const ROW_H = 54
+const MONTHS_H = 32
+const REL_H = 34
+const HEAD_H = MONTHS_H + REL_H
+
+type Drag =
+  | { kind: 'epic'; key: string; mode: DragMode; x0: number; delta: number; moved: boolean }
+  | { kind: 'release'; id: number; orig: string; x0: number; delta: number; moved: boolean }
+  | { kind: 'chip'; key: string; title: string; x0: number; y0: number; x: number; y: number; date: string | null; moved: boolean }
+
+interface Props {
+  /** epics on the timeline (filtered, sorted) */
+  rows: ScheduledRow[]
+  /** epics without a target date */
+  tray: EpicRow[]
+  versions: Version[]
+  members: Member[]
+  epicType: IssueType
+  zoom: Zoom
+  today: string
+  /** incremented by the "Today" button: scroll to today */
+  todayTick: number
+  canEdit: boolean
+  /** shown instead of rows when there are none */
+  emptyText: ReactNode
+  onOpen: (key: string) => void
+  actions: ReturnType<typeof useRoadmapActions>
+}
+
+export function Timeline({ rows, tray, versions, members, epicType, zoom, today, todayTick, canEdit, emptyText, onOpen, actions }: Props) {
+  const t = useT()
+  const lang = useLang()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const timeRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const containerW = useWidth(scrollRef)
+  const range = useMemo(() => snapRange(defaultRange(rows.map(datesOf), today), zoom), [rows, today, zoom])
+  const width = timelineWidth(range, zoom, containerW)
+  const px = (f: number) => f * width
+  const rels = useMemo(() => releases(versions), [versions])
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const dragRef = useRef<Drag | null>(null)
+  const suppressClick = useRef(false)
+  const [hover, setHover] = useState<string | null>(null)
+  const [pop, setPop] = useState<string | null>(null)
+  // The visible part of the timeline (px), so tooltips and popovers open inside it.
+  const [view, setView] = useState({ l: 0, r: 0 })
+  const updateView = () => {
+    const el = scrollRef.current
+    if (el) setView({ l: el.scrollLeft, r: el.scrollLeft + el.clientWidth })
+  }
+  const vis = view.r > view.l ? view : { l: 0, r: width }
+
+  // Scroll today into view (on load, zoom change and the "Today" button).
+  const measured = containerW > 0
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el || !measured) return
+    // Today sits a month after the start of the default range; scroll only when it would be out of view.
+    const x = midFraction(today, range) * width
+    el.scrollLeft = todayTick === 0 && x >= 0 && x < el.clientWidth * 0.8 ? 0 : Math.max(0, x - el.clientWidth / 4)
+    updateView()
+    // Only on these triggers, not on every data change (that would undo the user's scrolling).
+  }, [zoom, todayTick, measured])
+  useEffect(updateView, [containerW])
+
+  /** The day under the pointer when it is over the timeline (tray chips), else null. */
+  const dropDate = (x: number, y: number): string | null => {
+    const s = scrollRef.current?.getBoundingClientRect()
+    const g = gridRef.current?.getBoundingClientRect()
+    const tm = timeRef.current?.getBoundingClientRect()
+    if (!s || !g || !tm || x < s.left || x > s.right || y < g.top || y > g.bottom) return null
+    return dateAt((x - tm.left) / width, range)
+  }
+
+  const commit = (d: Drag) => {
+    if (d.kind === 'epic') {
+      const row = rows.find((r) => r.epic.key === d.key)
+      if (!row) return
+      const before = datesOf(row)
+      const body = dragPatch(before, applyDrag(d.mode, before, d.delta))
+      if (body) void actions.patchEpic(d.key, body)
+    } else if (d.kind === 'release') {
+      if (d.delta !== 0) void actions.moveRelease(d.id, addDays(d.orig, d.delta))
+    } else if (d.date) {
+      const epic = tray.find((r) => r.epic.key === d.key)?.epic
+      // A start after the new target would be rejected: the epic becomes a milestone then.
+      const clearStart = !!epic?.start_date && epic.start_date > d.date
+      void actions.patchEpic(d.key, clearStart ? { target_date: d.date, start_date: null } : { target_date: d.date })
+    }
+  }
+
+  const dragging = drag !== null
+  useEffect(() => {
+    if (!dragging) return
+    const set = (d: Drag | null) => { dragRef.current = d; setDrag(d) }
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current
+      if (!d) return
+      const dx = e.clientX - d.x0
+      if (d.kind === 'chip') set({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(dx, e.clientY - d.y0) > 4, date: dropDate(e.clientX, e.clientY) })
+      else set({ ...d, moved: d.moved || Math.abs(dx) > 3, delta: dayDelta(dx, width, range) })
+    }
+    const up = () => {
+      const d = dragRef.current
+      set(null)
+      if (!d?.moved) return
+      // the click that follows this pointerup must not open the epic
+      suppressClick.current = true
+      window.setTimeout(() => { suppressClick.current = false }, 0)
+      commit(d)
+    }
+    const cancel = () => set(null)
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); cancel() } }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', esc, true)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', esc, true)
+    }
+    // commit/dropDate read this render's data; the listeners are renewed when it changes.
+  }, [dragging, width, range, rows, tray, actions])
+
+  const startDrag = (e: React.PointerEvent, d: Drag) => {
+    if (!canEdit || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    setHover(null)
+    setPop(null)
+    dragRef.current = d
+    setDrag(d)
+  }
+  const click = (key: string) => {
+    if (!suppressClick.current) onOpen(key)
+  }
+
+  const shown = (r: ScheduledRow): EpicDates => (drag?.kind === 'epic' && drag.key === r.epic.key ? applyDrag(drag.mode, datesOf(r), drag.delta) : datesOf(r))
+  const releaseDate = (v: Version & { release_date: string }) => (drag?.kind === 'release' && drag.id === v.id ? addDays(drag.orig, drag.delta) : v.release_date)
+
+  const openRelease = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!canEdit || suppressClick.current || e.target !== e.currentTarget) return
+    const tm = timeRef.current?.getBoundingClientRect()
+    if (!tm) return
+    setPop(dateAt((e.clientX - tm.left) / width, range))
+  }
+
+  const tickList = ticks(range, zoom, lang)
+  const lines = gridLines(range, zoom)
+  const todayAt = midFraction(today, range)
+  const showToday = todayAt >= 0 && todayAt <= 1
+  const draggedEpic = drag?.kind === 'epic' && drag.moved ? rows.find((r) => r.epic.key === drag.key) : undefined
+  const hovered = !drag && hover ? rows.findIndex((r) => r.epic.key === hover) : -1
+  const ghostDate = pop ?? (drag?.kind === 'chip' ? drag.date : null)
+  const bodyH = Math.max(rows.length, 1) * ROW_H
+
+  return (
+    <>
+      <div className={`rm lc-${epicType.color} ${drag?.moved ? 'is-dragging' : ''}`} ref={gridRef}>
+        <div className="rm-side">
+          <div className="rm-side-head" style={{ height: HEAD_H }}>{t('roadmap.epics')} <span>· {rows.length}</span></div>
+          {rows.map((r) => (
+            <button key={r.epic.id} type="button" className={`rm-srow ${r.done ? 'done' : ''}`} style={{ height: ROW_H }} onClick={() => onOpen(r.epic.key)}>
+              <span className="l1"><TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span><span className="t">{r.epic.title}</span></span>
+              <span className="l2"><EpicStatus row={r} /><MiniProgress row={r} /></span>
+            </button>
+          ))}
+          {rows.length === 0 && <div className="rm-side-empty" style={{ height: ROW_H }} />}
+        </div>
+
+        <div className="rm-scroll" ref={scrollRef} onScroll={updateView}>
+          <div className="rm-time" ref={timeRef} style={{ width }}>
+            <div className="rm-head">
+              <div className="rm-months" style={{ height: MONTHS_H }}>
+                {tickList.map((x) => (
+                  <div key={x.iso} className="rm-mlabel" style={{ left: px(x.left), width: px(x.width) }}>
+                    {x.label}{x.year && <span> {x.year}</span>}
+                  </div>
+                ))}
+              </div>
+              <div className={`rm-rel ${canEdit ? 'editable' : ''}`} style={{ height: REL_H }} onClick={openRelease}>
+                {rels.map((v) => {
+                  const d = releaseDate(v)
+                  const at = midFraction(d, range)
+                  if (at < 0 || at > 1) return null
+                  return (
+                    <span
+                      key={v.id}
+                      className={`rm-flag ${v.released ? 'released' : ''} ${canEdit ? 'draggable' : ''} ${drag?.kind === 'release' && drag.id === v.id ? 'dragging' : ''}`}
+                      style={{ left: px(at) }}
+                      title={`${v.name} · ${fullDate(d, lang)}`}
+                      onPointerDown={(e) => startDrag(e, { kind: 'release', id: v.id, orig: v.release_date, x0: e.clientX, delta: 0, moved: false })}
+                    >
+                      ◆ {v.name} <small>{shortDate(d, lang)}</small>
+                    </span>
+                  )
+                })}
+                {canEdit && <span className="rm-rel-hint">{t('roadmap.releaseHint')}</span>}
+              </div>
+            </div>
+
+            <div className="rm-lines" style={{ top: HEAD_H }} aria-hidden>
+              {lines.map((f) => <div key={f} className={`rm-vline ${isMajorLine(dateAt(f + 0.0001, range), zoom) ? 'major' : ''}`} style={{ left: px(f) }} />)}
+              {rels.map((v) => {
+                const at = midFraction(releaseDate(v), range)
+                return at >= 0 && at <= 1 ? <div key={v.id} className={`rm-relline ${v.released ? 'released' : ''}`} style={{ left: px(at) }} /> : null
+              })}
+            </div>
+            {showToday && (
+              <div className="rm-today" style={{ left: px(todayAt) }} title={fullDate(today, lang)}>
+                <span>{t('roadmap.today')}</span>
+              </div>
+            )}
+            {ghostDate && <div className="rm-ghostline" style={{ left: px(midFraction(ghostDate, range)), top: MONTHS_H }} aria-hidden />}
+
+            <div className="rm-body" style={{ height: bodyH }}>
+              {rows.length === 0 && <div className="rm-empty-row" style={{ height: ROW_H }}>{emptyText}</div>}
+              {rows.map((r) => {
+                const d = shown(r)
+                const p = placement(d.start, d.target, range)
+                const { done, total } = r.progress
+                const count = `${done}/${total}`
+                const handlers = {
+                  onClick: () => click(r.epic.key),
+                  onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setHover(r.epic.key) },
+                  onPointerLeave: () => setHover(null),
+                  onFocus: () => setHover(r.epic.key),
+                  onBlur: () => setHover(null),
+                }
+                const aria = `${r.epic.title}, ${period(d, lang)}`
+                if (!p) return <div key={r.epic.id} className="rm-row" style={{ height: ROW_H }} />
+                if (p.kind === 'milestone') {
+                  return (
+                    <div key={r.epic.id} className={`rm-row ${r.done ? 'done' : ''}`} style={{ height: ROW_H }}>
+                      <button
+                        type="button"
+                        className={`rm-dia ${canEdit ? 'draggable' : ''}`}
+                        style={{ left: px(p.at) }}
+                        aria-label={aria}
+                        data-epic={r.epic.key}
+                        {...handlers}
+                        onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'milestone', x0: e.clientX, delta: 0, moved: false })}
+                      />
+                      <span className="rm-dlabel" style={{ left: px(p.at) + 14 }}>
+                        {r.epic.title}<span>{shortDate(d.target, lang)} · {count}</span>
+                      </span>
+                    </div>
+                  )
+                }
+                const left = px(p.left)
+                const w = Math.max(6, px(p.right) - left)
+                const label = `${r.done ? '✓ ' : ''}${r.epic.title} ${count}`
+                const inside = labelFits(label, w)
+                return (
+                  <div key={r.epic.id} className={`rm-row ${r.done ? 'done' : ''}`} style={{ height: ROW_H }}>
+                    <button
+                      type="button"
+                      className={`rm-bar ${r.done ? 'done' : ''} ${p.clipStart ? 'clip-l' : ''} ${p.clipEnd ? 'clip-r' : ''} ${canEdit ? 'draggable' : ''}`}
+                      style={{ left, width: w }}
+                      aria-label={aria}
+                      data-epic={r.epic.key}
+                      {...handlers}
+                      onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'move', x0: e.clientX, delta: 0, moved: false })}
+                    >
+                      <span className="fill" style={{ width: `${r.progress.ratio * 100}%` }} />
+                      <span className="lbl">
+                        {inside ? <>{r.done && '✓ '}{r.epic.title}<span>{count}</span></> : r.done && w >= 24 ? '✓' : null}
+                      </span>
+                      {canEdit && !p.clipStart && (
+                        <span className="rm-handle start" title={t('roadmap.dragStart')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'start', x0: e.clientX, delta: 0, moved: false })} />
+                      )}
+                      {canEdit && !p.clipEnd && (
+                        <span className="rm-handle end" title={t('roadmap.dragEnd')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'end', x0: e.clientX, delta: 0, moved: false })} />
+                      )}
+                    </button>
+                    <span className="rm-end" style={{ left: left + w + 8 }}>
+                      {inside ? shortDate(d.target, lang) : <><b>{r.epic.title}</b> {count} · {shortDate(d.target, lang)}</>}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+
+            {draggedEpic && <DragLabel row={draggedEpic} dates={shown(draggedEpic)} index={rows.indexOf(draggedEpic)} range={range} width={width} />}
+            {hovered >= 0 && (
+              <Tooltip row={rows[hovered]!} index={hovered} count={rows.length} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} />
+            )}
+            {pop && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} onClose={() => setPop(null)} onCreate={actions.addRelease} />}
+          </div>
+        </div>
+      </div>
+
+      {tray.length > 0 && (
+        <div className={`rm-tray lc-${epicType.color}`}>
+          <h4>{t('roadmap.noTarget')} · {tray.length}</h4>
+          {tray.map((r) => (
+            <button
+              key={r.epic.id}
+              type="button"
+              className={`rm-chip ${canEdit ? 'draggable' : ''} ${drag?.kind === 'chip' && drag.key === r.epic.key && drag.moved ? 'dragging' : ''}`}
+              onClick={() => click(r.epic.key)}
+              onPointerDown={(e) => startDrag(e, { kind: 'chip', key: r.epic.key, title: r.epic.title, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, date: null, moved: false })}
+            >
+              <TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span>{r.epic.title}
+            </button>
+          ))}
+          <span className="muted">{canEdit ? t('roadmap.trayHint') : t('roadmap.trayHintRead')}</span>
+        </div>
+      )}
+      {drag?.kind === 'chip' && drag.moved && (
+        <div className="rm-chip-ghost" style={{ left: drag.x + 12, top: drag.y + 12 }} aria-hidden>
+          {drag.title}{drag.date && <span>{fullDate(drag.date, lang)}</span>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Where the tooltip of a row is anchored (px). */
+function tipX(r: ScheduledRow, range: ReturnType<typeof snapRange>, width: number): number {
+  const p = placement(datesOf(r).start, r.target, range)
+  if (!p) return 0
+  return (p.kind === 'bar' ? p.left : p.at) * width
+}
+
+/** Dates next to the bar while it is dragged. */
+function DragLabel({ row, dates, index, range, width }: { row: ScheduledRow; dates: EpicDates; index: number; range: ReturnType<typeof snapRange>; width: number }) {
+  const lang = useLang()
+  const p = placement(dates.start, dates.target, range)
+  const x = p ? (p.kind === 'bar' ? p.left : p.at) * width : 0
+  return (
+    <div className="rm-draglabel" style={{ left: Math.max(4, Math.min(x, width - 220)), top: HEAD_H + index * ROW_H - 4 }} role="status" aria-label={row.epic.title}>
+      {period(dates, lang)}
+    </div>
+  )
+}
+
+function Tooltip({ row, index, count, members, canEdit, epicType, x, view }: {
+  row: ScheduledRow
+  index: number
+  count: number
+  members: Member[]
+  canEdit: boolean
+  epicType: IssueType
+  x: number
+  view: { l: number; r: number }
+}) {
+  const t = useT()
+  const lang = useLang()
+  const { done, total } = row.progress
+  const v = row.version
+  const below = index < count - 2 || count < 4
+  const top = HEAD_H + index * ROW_H + (below ? ROW_H - 6 : 6)
+  const assignee = memberName(members, row.epic.assignee_id)
+  const dates = datesOf(row)
+  return (
+    <div className={`rm-tip ${below ? '' : 'above'}`} style={{ left: Math.max(view.l + 4, Math.min(x, view.r - 324)), top }} role="tooltip">
+      <h5><TypeIcon type={epicType} />{row.epic.title}</h5>
+      <dl>
+        <dt>{dates.start ? t('roadmap.tip.period') : t('roadmap.tip.target')}</dt>
+        <dd>{period(dates, lang)}{row.targetFromVersion && v && <span className="muted"> ({t('roadmap.tip.fromVersion', { v: v.name })})</span>}</dd>
+        {v && <><dt>{t('roadmap.tip.version')}</dt><dd>{v.name}{v.release_date && ` (${fullDate(v.release_date, lang)})`}</dd></>}
+        <dt>{t('roadmap.tip.progress')}</dt>
+        <dd>{total > 0 ? t('roadmap.tip.progressValue', { d: done, n: total }) : t('roadmap.tip.noIssues')}</dd>
+        <dt>{t('roadmap.tip.status')}</dt>
+        <dd>{[row.lane?.name, assignee].filter(Boolean).join(' · ')}</dd>
+      </dl>
+      <div className="foot">{canEdit ? t('roadmap.tip.hint') : t('roadmap.tip.hintRead')}</div>
+    </div>
+  )
+}
+
+/** "New release" popover at a date of the release row. */
+function ReleasePopover({ date, x, view, onClose, onCreate }: {
+  date: string
+  x: number
+  view: { l: number; r: number }
+  onClose: () => void
+  onCreate: (name: string, date: string) => Promise<boolean>
+}) {
+  const t = useT()
+  const ref = useRef<HTMLFormElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  // no autoFocus: it would scroll the timeline
+  useEffect(() => nameRef.current?.focus({ preventScroll: true }), [])
+  const [name, setName] = useState('')
+  const [day, setDay] = useState(date)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setDay(date), [date])
+  useWindowEvent('pointerdown', (e) => {
+    if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+  })
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim() || !day || busy) return
+    setBusy(true)
+    const ok = await onCreate(name.trim(), day)
+    setBusy(false)
+    if (ok) onClose()
+  }
+  const left = x + 280 > view.r ? Math.max(view.l + 4, x - 274) : x + 14
+  return (
+    <form
+      ref={ref}
+      className="rm-pop"
+      style={{ left, top: MONTHS_H + REL_H - 4 }}
+      onSubmit={submit}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}
+      aria-label={t('roadmap.newRelease')}
+    >
+      <h5>{t('roadmap.newRelease')}</h5>
+      <label className="field">
+        <span className="field-label">{t('roadmap.releaseName')}</span>
+        <input ref={nameRef} className="input input-sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="1.2" />
+      </label>
+      <label className="field">
+        <span className="field-label">{t('roadmap.releaseDate')}</span>
+        <input className="input input-sm" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+      </label>
+      <div className="row-end">
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>{t('app.cancel')}</button>
+        <button className="btn btn-sm btn-primary" disabled={!name.trim() || !day || busy}>{t('app.create')}</button>
+      </div>
+    </form>
+  )
+}
+
+/** Client width of an element, kept up to date. */
+function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [w, setW] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setW(el.clientWidth)
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return w
+}

@@ -9,9 +9,10 @@ import { Picker } from '../Picker'
 import { Avatar, IconBoard, IconChevronDown, IconGear, IconKeyboard, IconList, IconLogout, IconSearch, IconShield, IconUser } from '../ui'
 import { LangSwitch } from './LangSwitch'
 import { ColorModeSwitch } from '../../features/theme/ColorModeSwitch'
+import { IconRoadmap } from '../../features/roadmap/parts'
 import { SourceLink } from './SourceLink'
 
-const SECTIONS = ['board', 'backlog', 'settings']
+const SECTIONS = ['board', 'backlog', 'roadmap', 'settings']
 
 interface Props {
   me: Me
@@ -66,6 +67,7 @@ export function Sidebar({ me, current, section, open, onSearch, onHelp, onLogout
           <nav className="side-nav">
             <NavLink to={`/p/${current.key}/board`}><IconBoard />{t('nav.board')}<span className="nav-kbd"><kbd>G</kbd><kbd>B</kbd></span></NavLink>
             <NavLink to={`/p/${current.key}/backlog`}><IconList />{t('nav.backlog')}<span className="nav-kbd"><kbd>G</kbd><kbd>L</kbd></span></NavLink>
+            <NavLink to={`/p/${current.key}/roadmap`}><IconRoadmap />{t('roadmap.nav')}<span className="nav-kbd"><kbd>G</kbd><kbd>R</kbd></span></NavLink>
             <NavLink to={`/p/${current.key}/settings`}><IconGear />{t('nav.settings')}<span className="nav-kbd"><kbd>G</kbd><kbd>S</kbd></span></NavLink>
           </nav>
         </>
