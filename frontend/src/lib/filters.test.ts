@@ -111,6 +111,8 @@ describe('epic filter', () => {
   it('keeps issues of one epic (subtasks via the context) or those without', () => {
     expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: '10' }, 1, { epicOf }).map((i) => i.id)).toEqual([1, 2])
     expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: 'none' }, 1, { epicOf }).map((i) => i.id)).toEqual([3])
+    // the epic itself is listed with its issues (board and backlog show it only with "Show epics")
+    expect(applyFilter([issue({ id: 10 }), issue({ id: 11 }), inEpic], { ...emptyFilter, epic: '10' }, 1, { epicOf }).map((i) => i.id)).toEqual([10, 1])
     // without a context the issue's own epic counts
     expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: '10' }, 1).map((i) => i.id)).toEqual([1])
   })

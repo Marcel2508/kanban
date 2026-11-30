@@ -20,7 +20,7 @@ export interface Filter {
   status?: string
   /** 'all' | 'blocked' | 'unestimated' */
   more?: 'all' | 'blocked' | 'unestimated'
-  /** 'all' | 'none' | '<epic issue id>': issues of an epic (subtasks by their parent's epic) */
+  /** 'all' | 'none' | '<epic issue id>': issues of an epic (subtasks by their parent's epic) and the epic itself */
   epic?: string
   /** board/backlog list epics themselves (hidden by default; they have no sprint) */
   showEpics?: boolean
@@ -97,7 +97,7 @@ export function applyFilter(issues: Issue[], f: Filter, meId: number, ctx: Filte
     if (more === 'blocked' && !ctx.blocked?.has(i.id)) return false
     if (more === 'unestimated' && i.estimate !== null) return false
     if (epic === 'none' && epicOf(i) !== null) return false
-    if (isId(epic) && epicOf(i) !== Number(epic)) return false
+    if (isId(epic) && epicOf(i) !== Number(epic) && i.id !== Number(epic)) return false // the epic itself counts too (with "Show epics")
     return true
   })
 }

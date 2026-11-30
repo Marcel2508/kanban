@@ -53,7 +53,8 @@ describe('backlog with epics', () => {
     expect(rowTitles(container)).not.toContain('Card form')
     fireEvent.click(screen.getByRole('button', { name: 'Epic' }))
     fireEvent.click(screen.getByRole('option', { name: /Checkout relaunch/ }))
-    expect(rowTitles(container)).toEqual(['Payment page'])
+    // with "Show epics" the chosen epic is listed with its issues
+    expect(rowTitles(container)).toEqual(['Payment page', 'Checkout relaunch'])
   })
 
   it('finds subtasks by their parent’s epic together with another filter', async () => {
