@@ -203,6 +203,17 @@ describe('epic panel', () => {
     expect(container.querySelector('.epic-via')?.textContent).toBe('Checkoutvia WEB-5')
   })
 
+  it('a subtask that loses its parent keeps the parent’s epic', async () => {
+    const client = testQueryClient()
+    client.setQueryData(qk.issues('WEB'), [epic, issue({ id: 5, key: 'WEB-5', epic_id: 10 }), issue({ id: 6, key: 'WEB-6', parent_id: 5, parent_key: 'WEB-5' })])
+    const update = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(<PropertyList issue={issueDetail({ id: 6, key: 'WEB-6', parent_id: 5, parent_key: 'WEB-5' })} data={data} canEdit update={update} />, { client })
+    await user.click(screen.getByRole('button', { name: 'Parent' }))
+    await user.click(screen.getByRole('option', { name: 'None' }))
+    expect(update).toHaveBeenCalledWith({ parent_id: null, epic_id: 10 })
+  })
+
   it('shows the epic of issues in a closed sprint', async () => {
     const closed = projectData({ issue_types: [TASK, EPIC], lanes: LANES, sprints: [sprint({ id: 4, state: 'closed' })] })
     const client = testQueryClient()
@@ -245,6 +256,22 @@ describe('epic cache refresh', () => {
     expect(stale(client, 'WEB-10')).toBe(true)
     expect(stale(client, 'WEB-11')).toBe(true)
     expect(stale(client, 'WEB-12')).toBe(false)
+  })
+
+  it('“Turn into a separate issue” keeps the parent’s epic', async () => {
+    fetchMock = mockFetch({ 'PATCH /api/issues/WEB-6': issueDetail({ key: 'WEB-6', epic_id: 10, epic_key: 'WEB-10' }), 'POST /api/issues/WEB-6/links': {} })
+    vi.stubGlobal('fetch', fetchMock.fn)
+    const client = seeded('WEB-10')
+    client.setQueryData(qk.issues('WEB'), [issue({ id: 5, key: 'WEB-5', epic_id: 10 })])
+    let detach: () => Promise<void> = async () => {}
+    function Detach() {
+      detach = useIssueActions(issueDetail({ id: 6, key: 'WEB-6', parent_id: 5, parent_key: 'WEB-5' }), () => {}).detach
+      return null
+    }
+    renderWithProviders(<Detach />, { client })
+    await act(() => detach())
+    expect(body('PATCH', '/api/issues/WEB-6')).toEqual({ parent_id: null, epic_id: 10 })
+    expect(stale(client, 'WEB-10')).toBe(true)
   })
 
   it('refreshes the issues of an epic that changes its type', async () => {

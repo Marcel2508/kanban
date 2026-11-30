@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { cloneIssue, deleteIssue, qk, updateIssue, watchIssue, type IssueDetail, type IssuePatch } from '../../api'
+import { cloneIssue, deleteIssue, qk, updateIssue, watchIssue, type Issue, type IssueDetail, type IssuePatch } from '../../api'
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
@@ -61,11 +61,16 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
   const detach = async () => {
     const parentKey = issue.parent_key
     if (!parentKey || !(await confirmDetach(t, issue.key, parentKey))) return
-    const res = await run(() => detachSubtask(issue.key, parentKey))
+    // the parent's epic, from whichever list has the parent (closed sprints are only in the second)
+    const parent = [qk.issues(issue.project_key), qk.issuesWithClosed(issue.project_key)]
+      .map((k) => qc.getQueryData<Issue[]>(k)?.find((i) => i.id === issue.parent_id))
+      .find(Boolean)
+    const res = await run(() => detachSubtask(issue.key, parentKey, undefined, parent?.epic_id))
     if (!res.ok) return
     toast(t('issue.detached', { key: issue.key }))
     qc.setQueryData(qk.issue(issue.key), res.value)
     invalidate.issueChanged(issue.project_key, issue.key, parentKey)
+    if (res.value.epic_key) invalidate.issue(res.value.epic_key)
   }
 
   const copyLink = async () => {

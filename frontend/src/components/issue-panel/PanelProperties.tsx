@@ -174,7 +174,8 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
             disabled={!canEdit}
             value={issue.parent_id ? String(issue.parent_id) : ''}
             options={[{ value: '', label: t('issue.noParent') }, ...parentCandidates.map((p) => ({ value: String(p.id), label: p.title, hint: p.key, keywords: p.key }))]}
-            onChange={(v) => update({ parent_id: v ? Number(v) : null })}
+            // a subtask that becomes an issue of its own keeps its parent's epic
+            onChange={(v) => update(v ? { parent_id: Number(v) } : { parent_id: null, ...(issue.parent_id && myEpicId ? { epic_id: myEpicId } : {}) })}
           >
             <span className="label">{issue.parent_key ?? t('issue.noParent')}</span><span className="caret"><IconChevronDown /></span>
           </Picker>

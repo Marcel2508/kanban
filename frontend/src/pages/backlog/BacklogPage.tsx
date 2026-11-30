@@ -148,9 +148,10 @@ function Backlog() {
       // A subtask dragged out of its parent's block becomes an issue of its own there. It shows at
       // the drop position right away (only here) and goes back if the dialog is cancelled.
       const parentKey = issue.parent_key ?? ''
-      setDetaching({ id: issue.id, parentId: issue.parent_id!, rank: localRank(issues.data ?? [], issue, drop.prev, drop.next), sprint })
+      const epic = epics.epicOf(issue)
+      setDetaching({ id: issue.id, parentId: issue.parent_id!, rank: localRank(issues.data ?? [], issue, drop.prev, drop.next), sprint, epic })
       if (!(await confirmDetach(t, issue.key, parentKey, joining))) return setDetaching(null)
-      const res = await run(() => detachSubtask(issue.key, parentKey, sprint))
+      const res = await run(() => detachSubtask(issue.key, parentKey, sprint, epic))
       if (res.ok) {
         toast(t('issue.detached', { key: issue.key }))
         try {
@@ -159,6 +160,8 @@ function Backlog() {
           onError(e)
         }
         invalidate.issueChanged(projectKey, issue.key, parentKey)
+        const epicKey = epics.epicFor.get(issue.id)?.key
+        if (epicKey) invalidate.issue(epicKey) // a new direct member
         await qc.refetchQueries({ queryKey: issuesKey, exact: true })
       }
       setDetaching(null)
@@ -315,6 +318,8 @@ interface Detaching {
   rank: number
   /** new sprint, undefined: unchanged */
   sprint: number | null | undefined
+  /** the parent's epic, which the issue keeps */
+  epic: number | null
 }
 
 /** The issue list as if the subtask were already detached (and its parent had one subtask less). */
@@ -323,7 +328,7 @@ function withDetached(list: Issue[], d: Detaching, doneLanes: Set<number>): Issu
   const stillSub = sub?.parent_id === d.parentId
   const done = !!sub && doneLanes.has(sub.lane_id)
   return list.map((i) => {
-    if (i.id === d.id) return { ...i, parent_id: null, parent_key: null, rank: d.rank, sprint_id: d.sprint === undefined ? i.sprint_id : d.sprint }
+    if (i.id === d.id) return { ...i, parent_id: null, parent_key: null, rank: d.rank, sprint_id: d.sprint === undefined ? i.sprint_id : d.sprint, epic_id: d.epic ?? i.epic_id }
     if (stillSub && i.id === d.parentId) return { ...i, subtask_count: i.subtask_count - 1, subtask_done: i.subtask_done - (done ? 1 : 0) }
     return i
   })
