@@ -96,7 +96,7 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		return nil, err
 	}
 	for _, t := range types {
-		b.IssueTypes = append(b.IssueTypes, importer.IssueType{Name: t.Name, Icon: t.Icon, Color: t.Color, IsDefault: t.IsDefault})
+		b.IssueTypes = append(b.IssueTypes, importer.IssueType{Name: t.Name, Icon: t.Icon, Color: t.Color, IsDefault: t.IsDefault, IsEpic: t.IsEpic})
 	}
 
 	users := map[int64]bool{}
@@ -109,7 +109,7 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 	}
 	issueIdx := map[int64]int{}
 	rows, err = svc.DB.Query(`SELECT id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, created_at, updated_at, estimate, version_id,
-		COALESCE((SELECT t.name FROM issue_types t WHERE t.id = issues.type_id), '')
+		COALESCE((SELECT t.name FROM issue_types t WHERE t.id = issues.type_id), ''), epic_id, COALESCE(start_date, ''), COALESCE(target_date, '')
 		FROM issues WHERE project_id = ? ORDER BY rank, id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -117,9 +117,10 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 	for rows.Next() {
 		var is importer.Issue
 		var iid, lane int64
-		var sprint, parent, assignee, reporter, version sql.NullInt64
+		var sprint, parent, assignee, reporter, version, epic sql.NullInt64
 		var est sql.NullFloat64
-		if err := rows.Scan(&iid, &is.Number, &is.Title, &is.Description, &lane, &sprint, &parent, &is.Priority, &assignee, &reporter, &is.CreatedAt, &is.UpdatedAt, &est, &version, &is.Type); err != nil {
+		if err := rows.Scan(&iid, &is.Number, &is.Title, &is.Description, &lane, &sprint, &parent, &is.Priority, &assignee, &reporter, &is.CreatedAt, &is.UpdatedAt, &est, &version, &is.Type,
+			&epic, &is.StartDate, &is.TargetDate); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -131,6 +132,9 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		}
 		if parent.Valid {
 			is.ParentID = id(parent.Int64)
+		}
+		if epic.Valid {
+			is.EpicID = id(epic.Int64)
 		}
 		if version.Valid {
 			is.VersionID = id(version.Int64)

@@ -57,12 +57,13 @@ Common options such as `--dry-run`, `--into`, `--create-users` and `--no-attachm
 | Project (name, description) | Project; key derived from the identifier |
 | Statuses (order, “closed”) | Lanes in workflow order: the default / “new”-like status first, closed statuses last (they become done lanes), OpenProject’s status order in between. Only statuses actually in use |
 | Work package: subject, description | Issue with title and Markdown description. The number is preserved (`#1234` → `WR-1234`) as long as it is free in the target project |
-| Type (Task, Bug, Epic, Phase, Milestone …) | Issue type of the same name (created if missing, icon and colour guessed from the name) |
+| Type (Task, Bug, Epic, Phase, Milestone …) | Issue type of the same name (created if missing, icon and colour guessed from the name). The type named **Epic** (any case) becomes the project's **epic type** |
+| Start / finish date of an epic | Start and target date of the epic (roadmap); dates of other work packages are not imported |
 | Category | Label of the same name (created if missing) |
 | Priority | Immediate/Urgent → Critical, High → High, Normal → Medium, Low → Low; unknown priorities by their position |
 | Assignee (otherwise accountable) | Assignee |
 | Author | Reporter |
-| Parent work package | Subtask, one level. Deeper levels are linked to their parent as “relates to” |
+| Parent work package | A child of an epic becomes a **member of the epic** (a top-level issue). Other children become subtasks, one level below the epic level: Epic → Feature → Task becomes epic, member and subtask. Deeper levels, and epics with a parent, are linked to their parent as “relates to” (with a warning) |
 | Story points / estimated work | Estimate in story points, or in hours if the project doesn't use story points |
 | Version | Version or sprint, see below |
 | Comments | Comments with author and time. Pure field changes in the activity log are not imported |
@@ -88,6 +89,10 @@ Sprint state: closed or already finished versions → closed; running → **acti
 started one; the others become planned); future → planned.
 
 ## Notes
+
+- Epics follow Kanban's rules (one epic type per project, epics are never in a sprint, see
+  [Epics](import.md#epics)). Work packages whose parent is not part of the import (e.g. excluded by `--since`) are
+  imported without parent and without epic, with a warning.
 
 - With many work packages the import takes a while: comments, attachments and relations are requested per work package
   (at most 4 requests in parallel). When rate-limited (HTTP 429/503), the import waits automatically and retries.

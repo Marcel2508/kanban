@@ -44,6 +44,8 @@ type apiWorkPackage struct {
 	Description   halText  `json:"description"`
 	StoryPoints   *float64 `json:"storyPoints"`
 	EstimatedTime *string  `json:"estimatedTime"`
+	StartDate     string   `json:"startDate"` // YYYY-MM-DD or null
+	DueDate       string   `json:"dueDate"`   // YYYY-MM-DD or null
 	CreatedAt     string   `json:"createdAt"`
 	UpdatedAt     string   `json:"updatedAt"`
 	Links         struct {

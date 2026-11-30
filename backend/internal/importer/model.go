@@ -13,6 +13,10 @@
 //     stored the writer rewrites it to `/api/attachments/<id>` (images: `?inline=1`).
 //   - Issue references like `ABC-12` in texts are rewritten automatically when keys or numbers change.
 //   - Texts are Markdown; adapters must not emit raw HTML (the UI does not render it anyway).
+//   - Epics: list the source's epic type in IssueTypes with IsEpic and point top-level issues to
+//     their epic with Issue.EpicID (not with a "relates" link, and not with ParentID). Where the
+//     source structure does not fit (epic of an epic, subtask with its own epic), emit a "relates"
+//     link and a warning instead. The writer re-checks all epic rules against the target project.
 //   - CLI flag names reserved by the common import flags — do not register them in a source:
 //     data-dir, into, key, create-users, as, dry-run, no-attachments, status-map, user-map, yes, json.
 package importer
@@ -113,6 +117,9 @@ type IssueType struct {
 	Icon      string `json:"icon,omitempty"`
 	Color     string `json:"color,omitempty"`
 	IsDefault bool   `json:"is_default,omitempty"` // default type for new issues (new projects only)
+	// IsEpic marks the epic type (at most one per project; never the default): its issues collect
+	// other issues (Issue.EpicID), are never in a sprint, never subtasks and carry the roadmap dates.
+	IsEpic bool `json:"is_epic,omitempty"`
 }
 
 type Issue struct {
@@ -126,14 +133,18 @@ type Issue struct {
 	Type        string   `json:"type"`        // source issue type (Bug, Story, Task, Epic, …); mapped to a project type by name
 	AssigneeID  string   `json:"assignee_id"` // User.ExternalID or ""
 	ReporterID  string   `json:"reporter_id"`
-	ParentID    string   `json:"parent_id"`  // Issue.ExternalID — subtask parent (one level only)
-	SprintID    string   `json:"sprint_id"`  // Sprint.ExternalID or ""
-	VersionID   string   `json:"version_id"` // Version.ExternalID or "" (first fix version)
-	Estimate    *float64 `json:"estimate"`   // in the project's estimation unit
-	Labels      []string `json:"labels"`     // label names; missing project labels are created
-	Rank        int      `json:"rank"`       // relative order, ascending (backlog/board order)
-	CreatedAt   string   `json:"created_at"` // RFC3339
-	UpdatedAt   string   `json:"updated_at"` // RFC3339
+	ParentID    string   `json:"parent_id"`         // Issue.ExternalID — subtask parent (one level only)
+	EpicID      string   `json:"epic_id,omitempty"` // Issue.ExternalID of the epic (top-level issues only; subtasks follow their parent)
+	SprintID    string   `json:"sprint_id"`         // Sprint.ExternalID or ""
+	VersionID   string   `json:"version_id"`        // Version.ExternalID or "" (first fix version)
+	Estimate    *float64 `json:"estimate"`          // in the project's estimation unit
+	Labels      []string `json:"labels"`            // label names; missing project labels are created
+	Rank        int      `json:"rank"`              // relative order, ascending (backlog/board order)
+	CreatedAt   string   `json:"created_at"`        // RFC3339
+	UpdatedAt   string   `json:"updated_at"`        // RFC3339
+	// Roadmap dates (YYYY-MM-DD, start <= target), only kept for issues of the epic type.
+	StartDate  string `json:"start_date,omitempty"`
+	TargetDate string `json:"target_date,omitempty"`
 
 	Comments    []Comment    `json:"comments"`
 	Attachments []Attachment `json:"attachments"`

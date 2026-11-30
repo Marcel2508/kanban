@@ -219,7 +219,7 @@ func (s *Source) jql() string {
 
 func (s *Source) fieldList() string {
 	f := []string{"summary", "description", "status", "priority", "issuetype", "assignee", "reporter", "parent",
-		"created", "updated", "labels", "components", "fixVersions", "timeoriginalestimate", "issuelinks", "attachment", "comment"}
+		"created", "updated", "duedate", "labels", "components", "fixVersions", "timeoriginalestimate", "issuelinks", "attachment", "comment"}
 	return strings.Join(append(f, s.f.list()...), ",")
 }
 

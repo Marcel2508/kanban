@@ -102,6 +102,9 @@ func validate(b *importer.Bundle) error {
 		if is.ParentID != "" && !ids[is.ParentID] {
 			b.Warnings = append(b.Warnings, fmt.Sprintf("issue %s references unknown parent %s", is.ExternalID, is.ParentID))
 		}
+		if is.EpicID != "" && !ids[is.EpicID] {
+			b.Warnings = append(b.Warnings, fmt.Sprintf("issue %s references unknown epic %s", is.ExternalID, is.EpicID))
+		}
 	}
 	for _, l := range b.Links {
 		if !ids[l.SourceID] || !ids[l.TargetID] {

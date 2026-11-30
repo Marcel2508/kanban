@@ -117,33 +117,60 @@ func computeSprintStates(versions map[int64]apiVersion, order []int64, asSprint 
 	return states
 }
 
-// flattenHierarchy keeps one level of parent/child. Children of children become "relates" links.
-func flattenHierarchy(parentOf map[int64]int64, imported map[int64]*apiWorkPackage) (parent map[int64]int64, links []importer.Link, deep, missing int) {
-	parent = map[int64]int64{}
+// isEpicType reports whether an OpenProject type (by name) is the epic type.
+func isEpicType(name string) bool { return strings.EqualFold(strings.TrimSpace(name), "epic") }
+
+// hierarchy is OpenProject's work package tree mapped onto epics and one level of subtasks.
+type hierarchy struct {
+	parent      map[int64]int64 // subtask → parent
+	epic        map[int64]int64 // member → epic
+	links       []importer.Link // relations that do not fit, as "relates" links
+	deep        int             // nested deeper than one subtask level
+	missing     int             // parent not part of the import
+	nestedEpics int             // epics with a parent (epics are never subtasks)
+}
+
+// flattenHierarchy maps the parent tree: a child of an epic belongs to that epic (and stays a
+// top-level issue), other children become subtasks if their parent is top-level. Children of
+// subtasks and epics with a parent become "relates" links.
+func flattenHierarchy(parentOf map[int64]int64, imported map[int64]*apiWorkPackage, isEpic func(id int64) bool) hierarchy {
+	h := hierarchy{parent: map[int64]int64{}, epic: map[int64]int64{}}
 	ids := make([]int64, 0, len(parentOf))
 	for id := range parentOf {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	link := func(id, p int64) {
+		h.links = append(h.links, importer.Link{Type: "relates", SourceID: idStr(id), TargetID: idStr(p)})
+	}
 	for _, id := range ids {
 		if _, ok := imported[id]; !ok {
 			continue
 		}
 		p := parentOf[id]
 		if _, ok := imported[p]; !ok {
-			missing++
+			h.missing++
 			continue
 		}
-		if gp, hasGrand := parentOf[p]; hasGrand {
-			if _, gpImported := imported[gp]; gpImported {
-				deep++
-				links = append(links, importer.Link{Type: "relates", SourceID: idStr(id), TargetID: idStr(p)})
-				continue
+		switch {
+		case isEpic(id):
+			h.nestedEpics++
+			link(id, p)
+		case isEpic(p):
+			h.epic[id] = p
+		default:
+			// the parent is a subtask itself if it has an imported parent that is no epic
+			if gp, hasGrand := parentOf[p]; hasGrand && !isEpic(gp) {
+				if _, gpImported := imported[gp]; gpImported {
+					h.deep++
+					link(id, p)
+					continue
+				}
 			}
+			h.parent[id] = p
 		}
-		parent[id] = p
 	}
-	return parent, links, deep, missing
+	return h
 }
 
 // mapRelations converts OpenProject relations to Kanban link types. Returns links and the number skipped

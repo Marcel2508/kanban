@@ -115,6 +115,10 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	f.admin.must("POST", "/api/projects/WEB/labels", map[string]any{"name": "Unused", "color": "pink"}, 201, nil)
 	f.admin.must("PATCH", "/api/issues/"+parent.Key, map[string]any{"label_ids": []int64{lb.ID}}, 200, nil)
 	f.admin.must("POST", "/api/projects/WEB/issue-types", map[string]any{"name": "Initiative", "icon": "epic", "color": "teal", "is_default": true}, 201, nil)
+	et := f.epicType()
+	epic := f.createIssue(f.admin, map[string]any{"title": "Roadmap epic", "type_id": et.ID})
+	f.admin.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"start_date": "2027-01-01", "target_date": "2027-03-31"}, 200, nil)
+	f.admin.must("PATCH", "/api/issues/"+parent.Key, map[string]any{"epic_id": epic.ID}, 200, nil)
 	other := f.createIssue(f.member, map[string]any{"title": "Other", "lane_id": f.lanes[3].ID})
 	f.member.must("POST", "/api/issues/"+parent.Key+"/comments", map[string]any{"body": "Kommentar @admin"}, 201, nil)
 	f.admin.must("POST", "/api/issues/"+other.Key+"/links", map[string]any{"target_key": parent.Key, "type": "blocks"}, 201, nil)
@@ -182,7 +186,7 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	}
 	for i, x := range pd1.Types {
 		y := pd2.Types[i]
-		if x.Name != y.Name || x.Icon != y.Icon || x.Color != y.Color || x.IsDefault != y.IsDefault {
+		if x.Name != y.Name || x.Icon != y.Icon || x.Color != y.Color || x.IsDefault != y.IsDefault || x.IsEpic != y.IsEpic {
 			t.Fatalf("types differ: %+v vs %+v", pd1.Types, pd2.Types)
 		}
 	}
@@ -194,6 +198,13 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 	}
 	if d.AssigneeID == nil {
 		t.Fatal("assignee lost (user should be created by e-mail)")
+	}
+	// epic type, membership and roadmap dates survive the round trip
+	var e domain.IssueDetail
+	a2.must("GET", "/api/issues/"+epic.Key, nil, 200, &e)
+	if d.EpicID == nil || *d.EpicID != e.ID || e.StartDate == nil || *e.StartDate != "2027-01-01" || e.TargetDate == nil || *e.TargetDate != "2027-03-31" ||
+		len(e.Children) != 1 || e.Children[0].Key != parent.Key || rep.Counts["epics"].Created != 1 || rep.Counts["memberships"].Created != 1 {
+		t.Fatalf("epic after round trip: member %v, epic %+v, counts %+v / %+v", d.EpicID, e.IssueSummary, rep.Counts["epics"], rep.Counts["memberships"])
 	}
 	resp := a2.raw("GET", "/api/attachments/"+itoa(d.Attachments[0].ID), nil, "")
 	var buf bytes.Buffer

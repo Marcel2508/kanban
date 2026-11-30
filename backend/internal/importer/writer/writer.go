@@ -117,6 +117,8 @@ var importKinds = []struct{ key, label string }{
 	{"sprints", "Sprints"},
 	{"versions", "Versions"},
 	{"issues", "Issues"},
+	{"epics", "  of them epics"}, // epics are counted under "issues" too
+	{"memberships", "Epic members"},
 	{"comments", "Comments"},
 	{"attachments", "Attachments"},
 	{"links", "Links"},
@@ -165,11 +167,14 @@ type importWriter struct {
 	versions  map[string]int64
 	labels    map[string]int64 // lower-case label name → label id (created on first use)
 	types     map[string]int64 // lower-case issue type name → type id (created on first use)
+	epicType  int64            // the project's epic type (0: none)
 
 	byExt      map[string]*importer.Issue
 	issues     map[string]int64 // ImportIssue.ExternalID → local issue id
 	numbers    map[string]int64 // ImportIssue.ExternalID → local number
 	existing   map[string]bool  // issue was already imported before (update path)
+	epics      map[int64]bool   // local issue id → is an epic (issues of this import)
+	parentEpic map[string]int64 // ImportIssue.ExternalID → epic it joins because its source parent is an epic
 	keyChanges map[string]string
 	keyRe      *regexp.Regexp
 
@@ -205,7 +210,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{}, mentions: map[string]string{},
 		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{}, types: map[string]int64{},
 		byExt: map[string]*importer.Issue{}, issues: map[string]int64{}, numbers: map[string]int64{},
-		existing: map[string]bool{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
+		existing: map[string]bool{}, epics: map[int64]bool{}, parentEpic: map[string]int64{}, keyChanges: map[string]string{}, touchedIssues: map[int64]bool{},
 		attachments: map[string]localAttachment{},
 	}
 	for i := range b.Issues {
@@ -241,6 +246,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 		{"project, lanes, users, sprints, versions", func() error { return w.batch(w.setup) }},
 		{"issues", w.writeIssues},
 		{"subtasks", func() error { return w.batch(w.writeParents) }},
+		{"epics", func() error { return w.batch(w.writeEpics) }},
 		{"comments", w.writeComments},
 		{"links", func() error { return w.batch(w.writeLinks) }},
 		{"attachments", func() error { return w.writeAttachments(maxBytes) }},
@@ -504,8 +510,18 @@ func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
 			return err
 		}
 	}
-	hasTypes := len(w.b.IssueTypes) > 0
+	var epicDefs []importer.IssueType
 	for _, t := range w.b.IssueTypes {
+		if t.IsEpic { // after the others, so that another type is (or becomes) the default
+			epicDefs = append(epicDefs, t)
+		}
+	}
+	// hasTypes: type information besides the epic type (the epic type cannot be the default)
+	hasTypes := len(w.b.IssueTypes) > len(epicDefs)
+	for _, t := range w.b.IssueTypes {
+		if t.IsEpic {
+			continue
+		}
 		name, err := planning.CleanTypeName(t.Name)
 		if err != nil {
 			w.rep.warn("issue type %q skipped: %v", t.Name, err)
@@ -524,10 +540,106 @@ func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
 		}
 	}
 	for i := range w.b.Issues {
-		hasTypes = hasTypes || strings.TrimSpace(w.b.Issues[i].Type) != ""
+		if typ := strings.TrimSpace(w.b.Issues[i].Type); typ != "" && !isEpicDef(epicDefs, typ) {
+			hasTypes = true
+		}
 	}
 	if w.newProject && !hasTypes {
-		return planning.InsertDefaultTypes(tx, w.pid, w.actor.Lang)
+		if err := planning.InsertDefaultTypes(tx, w.pid, w.actor.Lang); err != nil {
+			return err
+		}
+	}
+	if len(epicDefs) > 0 {
+		// The project's first type becomes its default, and the default can never be the epic
+		// type: create the other types the issues use first (in the order the issues are written).
+		order := make([]*importer.Issue, 0, len(w.b.Issues))
+		for i := range w.b.Issues {
+			order = append(order, &w.b.Issues[i])
+		}
+		sort.SliceStable(order, func(i, j int) bool { return order[i].Rank < order[j].Rank })
+		for _, is := range order {
+			name, err := planning.CleanTypeName(is.Type)
+			if err != nil || isEpicDef(epicDefs, name) {
+				continue // invalid names are reported per issue later
+			}
+			if _, err := w.ensureType(tx, name, "", ""); err != nil {
+				return err
+			}
+		}
+		for _, t := range epicDefs {
+			if err := w.setupEpicType(tx, t); err != nil {
+				return err
+			}
+		}
+	}
+	if id := planning.EpicTypeID(tx, w.pid); id != nil {
+		w.epicType = *id
+	}
+	return nil
+}
+
+func isEpicDef(defs []importer.IssueType, name string) bool {
+	for _, t := range defs {
+		if n, err := planning.CleanTypeName(t.Name); err == nil && strings.EqualFold(n, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// setupEpicType makes the bundle's epic type the project's epic type. A project has at most one:
+// if it already has one, the bundle's type maps to it when the names are equal and is imported as
+// a normal type otherwise (its issues are then no epics; memberships fall back to links).
+func (w *importWriter) setupEpicType(tx *sql.Tx, t importer.IssueType) error {
+	name, err := planning.CleanTypeName(t.Name)
+	if err != nil {
+		w.rep.warn("issue type %q skipped: %v", t.Name, err)
+		return nil
+	}
+	if cur := planning.EpicTypeID(tx, w.pid); cur != nil {
+		var curName string
+		if err := tx.QueryRow(`SELECT name FROM issue_types WHERE id = ?`, *cur).Scan(&curName); err != nil {
+			return err
+		}
+		if strings.EqualFold(curName, name) {
+			w.types[strings.ToLower(name)] = *cur
+			return nil
+		}
+		if _, err := w.ensureType(tx, name, t.Icon, t.Color); err != nil {
+			return err
+		}
+		w.rep.warn("project %s already has the epic type %q — the source's epic type %q was imported as a normal type; its issues are no epics and their members are linked (\"relates\") instead", w.projectKey, curName, name)
+		return nil
+	}
+	id, err := w.ensureType(tx, name, t.Icon, t.Color)
+	if err != nil {
+		return err
+	}
+	var isDefault bool
+	if err := tx.QueryRow(`SELECT is_default FROM issue_types WHERE id = ?`, id).Scan(&isDefault); err != nil {
+		return err
+	}
+	if isDefault {
+		w.rep.warn("issue type %q is the default type of project %s and cannot be its epic type — imported as a normal type", name, w.projectKey)
+		return nil
+	}
+	// Same rule as in the project settings: issues that are subtasks or have subtasks cannot be epics.
+	var conflicts int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM issues i WHERE i.type_id = ? AND (i.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = i.id))`, id).Scan(&conflicts); err != nil {
+		return err
+	}
+	if conflicts > 0 {
+		w.rep.warn("issue type %q cannot become the epic type of project %s: %d of its issues are subtasks or have subtasks — imported as a normal type", name, w.projectKey, conflicts)
+		return nil
+	}
+	if _, err := tx.Exec(`UPDATE issues SET sprint_id = NULL, epic_id = NULL WHERE type_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE issue_types SET is_epic = 1 WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if !w.newProject {
+		w.rep.warn("issue type %q is now the epic type of project %s", name, w.projectKey)
 	}
 	return nil
 }
@@ -1253,24 +1365,49 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	created := importTime(is.CreatedAt, now)
 	updated := importTime(is.UpdatedAt, created)
 
+	// Epics: never in a sprint; only they carry the roadmap dates.
+	effType, _ := typeID.(int64)
+	if effType == 0 && w.existing[is.ExternalID] { // no type in the source: the issue keeps its own
+		var t sql.NullInt64
+		if err := tx.QueryRow(`SELECT type_id FROM issues WHERE id = ?`, w.issues[is.ExternalID]).Scan(&t); err != nil {
+			return err
+		}
+		effType = t.Int64
+	}
+	isEpic := w.epicType != 0 && effType == w.epicType
+	start, target := w.epicDates(is, isEpic)
+	if isEpic && sprint != nil {
+		sprint = nil
+		w.rep.warn("%s: epics are not planned in sprints — imported without sprint", firstNonEmpty(is.Key, is.ExternalID))
+	}
+
 	if w.existing[is.ExternalID] {
 		id := w.issues[is.ExternalID]
-		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, type_id = COALESCE(?, type_id), updated_at = ? WHERE id = ?`,
-			title, desc, lane, assignee, prio, estimate, sprint, version, typeID, updated, id); err != nil {
+		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, type_id = COALESCE(?, type_id),
+			start_date = ?, target_date = ?, updated_at = ? WHERE id = ?`,
+			title, desc, lane, assignee, prio, estimate, sprint, version, typeID, start, target, updated, id); err != nil {
 			return err
 		}
 		w.rep.count("issues").Updated++
+		if isEpic {
+			w.epics[id] = true
+			w.rep.count("epics").Updated++
+		}
 		w.touchedIssues[id] = true
 		return w.writeLabels(tx, id, is)
 	}
-	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version, typeID)
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, start_date, target_date)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version, typeID, start, target)
 	if err != nil {
 		return err
 	}
 	id, _ := res.LastInsertId()
 	w.issues[is.ExternalID] = id
+	if isEpic {
+		w.epics[id] = true
+		w.rep.count("epics").Created++
+	}
 	w.touchedIssues[id] = true
 	if err := w.setMap(tx, "issue", is.ExternalID, id); err != nil {
 		return err
@@ -1288,6 +1425,36 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	}
 	w.rep.count("issues").Created++
 	return w.writeLabels(tx, id, is)
+}
+
+// epicDates returns the roadmap dates to store (nil = NULL). Only epics carry them; a start after
+// the target is dropped.
+func (w *importWriter) epicDates(is *importer.Issue, isEpic bool) (start, target any) {
+	ref := firstNonEmpty(is.Key, is.ExternalID)
+	if !isEpic {
+		if strings.TrimSpace(is.StartDate+is.TargetDate) != "" {
+			w.rep.warn("%s: start/target date ignored — only epics carry them", ref)
+		}
+		return nil, nil
+	}
+	day := func(s, what string) any {
+		if strings.TrimSpace(s) == "" {
+			return nil
+		}
+		d := validDay(s)
+		if d == nil {
+			w.rep.warn("%s: invalid %s date %q ignored", ref, what, s)
+		}
+		return d
+	}
+	start, target = day(is.StartDate, "start"), day(is.TargetDate, "target")
+	if s, ok := start.(string); ok {
+		if t, ok := target.(string); ok && s > t {
+			w.rep.warn("%s: start date %s is after the target date %s — start date ignored", ref, s, t)
+			start = nil
+		}
+	}
+	return start, target
 }
 
 // issueType maps the source issue type by name to a project type, creating it if missing
@@ -1332,7 +1499,52 @@ func (w *importWriter) writeLabels(tx *sql.Tx, issueID int64, is *importer.Issue
 	return nil
 }
 
-// writeParents sets subtask parents (one level). Deeper hierarchies become "relates" links.
+// isEpicIssue reports whether the local issue id is an epic of the target project.
+func (w *importWriter) isEpicIssue(tx *sql.Tx, id int64) (bool, error) {
+	if w.epicType == 0 || id == 0 {
+		return false, nil
+	}
+	if epic, ok := w.epics[id]; ok {
+		return epic, nil
+	}
+	var tid sql.NullInt64
+	err := tx.QueryRow(`SELECT type_id FROM issues WHERE id = ? AND project_id = ?`, id, w.pid).Scan(&tid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && tid.Int64 == w.epicType, err
+}
+
+// becomesSubtask reports whether a bundle issue ends up as a subtask: it has a parent that is
+// neither an epic (then it joins the epic instead) nor itself (it is no epic either).
+func (w *importWriter) becomesSubtask(tx *sql.Tx, is *importer.Issue) (bool, error) {
+	if is.ParentID == "" || is.ParentID == is.ExternalID || w.epics[w.issues[is.ExternalID]] {
+		return false, nil
+	}
+	pid := w.issues[is.ParentID]
+	if pid == 0 {
+		pid = w.mappedIssue(tx, is.ParentID)
+	}
+	epic, err := w.isEpicIssue(tx, pid)
+	return !epic, err
+}
+
+// mappedIssue returns the local id of an issue an earlier run imported into the target project
+// (0 if there is none; the import map is per source, so an id may belong to another project).
+func (w *importWriter) mappedIssue(tx *sql.Tx, ext string) int64 {
+	id, ok := w.mapped("issue", ext)
+	if !ok {
+		return 0
+	}
+	var n int
+	if tx.QueryRow(`SELECT COUNT(*) FROM issues WHERE id = ? AND project_id = ?`, id, w.pid).Scan(&n); n != 1 {
+		return 0
+	}
+	return id
+}
+
+// writeParents sets subtask parents (one level). Deeper hierarchies become "relates" links;
+// epics are never subtasks, and a subtask of an epic joins the epic instead.
 func (w *importWriter) writeParents(tx *sql.Tx) error {
 	for i := range w.b.Issues {
 		is := &w.b.Issues[i]
@@ -1340,21 +1552,44 @@ func (w *importWriter) writeParents(tx *sql.Tx) error {
 		if id == 0 {
 			continue
 		}
+		ref := firstNonEmpty(is.Key, is.ExternalID)
 		var parent any
 		if is.ParentID != "" && is.ParentID != is.ExternalID {
 			pid := w.issues[is.ParentID]
 			p := w.byExt[is.ParentID]
+			if pid == 0 {
+				if pid = w.mappedIssue(tx, is.ParentID); pid == 0 {
+					w.rep.warn("%s: parent issue %s is not part of the import", ref, is.ParentID)
+				}
+			}
+			parentIsEpic, err := w.isEpicIssue(tx, pid)
+			if err != nil {
+				return err
+			}
+			parentIsSubtask := false
+			if p != nil && pid != 0 && !parentIsEpic {
+				if parentIsSubtask, err = w.becomesSubtask(tx, p); err != nil {
+					return err
+				}
+			}
 			switch {
 			case pid == 0:
-				if mid, ok := w.mapped("issue", is.ParentID); ok {
-					pid = mid
-				} else {
-					w.rep.warn("%s: parent issue %s is not part of the import", firstNonEmpty(is.Key, is.ExternalID), is.ParentID)
+			case w.epics[id]:
+				// epics are never subtasks → keep the relation as a link
+				w.b.Links = append(w.b.Links, importer.Link{Type: "relates", SourceID: is.ParentID, TargetID: is.ExternalID})
+				w.rep.warn("%s: epics cannot be subtasks — imported as a \"relates\" link to its parent %s", ref, is.ParentID)
+				pid = 0
+			case parentIsEpic:
+				// epics have no subtasks: the subtask becomes a top-level issue of the epic
+				if is.EpicID == "" {
+					w.parentEpic[is.ExternalID] = pid
 				}
-			case p != nil && p.ParentID != "" && p.ParentID != p.ExternalID:
+				w.rep.warn("%s: sub-task of an epic — imported as an issue of the epic", ref)
+				pid = 0
+			case parentIsSubtask:
 				// parent is itself a subtask → keep the relation as a link
 				w.b.Links = append(w.b.Links, importer.Link{Type: "relates", SourceID: is.ParentID, TargetID: is.ExternalID})
-				w.rep.warn("%s: multi-level hierarchy — imported as a \"relates\" link to %s", firstNonEmpty(is.Key, is.ExternalID), firstNonEmpty(p.Key, p.ExternalID))
+				w.rep.warn("%s: multi-level hierarchy — imported as a \"relates\" link to %s", ref, firstNonEmpty(p.Key, p.ExternalID))
 				pid = 0
 			}
 			if pid != 0 && pid != id {
@@ -1369,8 +1604,112 @@ func (w *importWriter) writeParents(tx *sql.Tx) error {
 			}
 			continue
 		}
-		// a subtask follows its parent's sprint (same rule as the UI)
-		if _, err := tx.Exec(`UPDATE issues SET parent_id = ?, sprint_id = (SELECT sprint_id FROM issues WHERE id = ?) WHERE id = ?`, parent, parent, id); err != nil {
+		// a subtask follows its parent's sprint and epic (same rule as the UI)
+		if _, err := tx.Exec(`UPDATE issues SET parent_id = ?, sprint_id = (SELECT sprint_id FROM issues WHERE id = ?), epic_id = NULL WHERE id = ?`, parent, parent, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeEpics sets epic membership once all issues exist. Memberships that the rules do not allow
+// (epic of an epic, subtask with an epic of its own, target is no epic) become "relates" links.
+// Finally it brings the project's issues in line with the epic rules (an earlier run or a type
+// that just became the epic type may have left issues that break them).
+func (w *importWriter) writeEpics(tx *sql.Tx) error {
+	cnt := func() *Count { return w.rep.count("memberships") } // the report row only when there are epics
+	fallback := func(is *importer.Issue, reason string) {
+		w.b.Links = append(w.b.Links, importer.Link{Type: "relates", SourceID: is.EpicID, TargetID: is.ExternalID})
+		w.rep.warn("%s: %s — imported as a \"relates\" link to %s", firstNonEmpty(is.Key, is.ExternalID), reason, is.EpicID)
+		cnt().Skipped++
+	}
+	for i := range w.b.Issues {
+		is := &w.b.Issues[i]
+		id := w.issues[is.ExternalID]
+		if id == 0 {
+			continue
+		}
+		var epic int64
+		switch {
+		case is.EpicID == "":
+			epic = w.parentEpic[is.ExternalID]
+		case is.EpicID == is.ExternalID:
+			w.rep.warn("%s: an issue cannot be its own epic", firstNonEmpty(is.Key, is.ExternalID))
+			cnt().Skipped++
+		case w.epics[id]:
+			fallback(is, "epics cannot belong to an epic")
+		default:
+			if epic = w.issues[is.EpicID]; epic == 0 {
+				epic = w.mappedIssue(tx, is.EpicID)
+			}
+			var parent sql.NullInt64
+			if err := tx.QueryRow(`SELECT parent_id FROM issues WHERE id = ?`, id).Scan(&parent); err != nil {
+				return err
+			}
+			isEpic, err := w.isEpicIssue(tx, epic)
+			if err != nil {
+				return err
+			}
+			switch {
+			case epic == 0:
+				w.rep.warn("%s: epic %s is not part of the import — imported without epic", firstNonEmpty(is.Key, is.ExternalID), is.EpicID)
+				cnt().Skipped++
+			case parent.Valid:
+				epic = 0
+				fallback(is, "subtasks belong to their parent's epic")
+			case !isEpic:
+				epic = 0
+				fallback(is, fmt.Sprintf("%s is not an epic in project %s", is.EpicID, w.projectKey))
+			}
+		}
+		if epic == 0 {
+			if w.existing[is.ExternalID] {
+				if _, err := tx.Exec(`UPDATE issues SET epic_id = NULL WHERE id = ? AND epic_id IS NOT NULL`, id); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if _, err := tx.Exec(`UPDATE issues SET epic_id = ? WHERE id = ?`, epic, id); err != nil {
+			return err
+		}
+		if w.existing[is.ExternalID] {
+			cnt().Updated++
+		} else {
+			cnt().Created++
+		}
+	}
+	return w.enforceEpicRules(tx)
+}
+
+// enforceEpicRules makes the project's issues follow the epic rules: subtasks of epics join the
+// epic instead, epics have no parent, sprint or epic, only top-level issues belong to an epic (of
+// this project), and only epics carry roadmap dates.
+func (w *importWriter) enforceEpicRules(tx *sql.Tx) error {
+	res, err := tx.Exec(`UPDATE issues SET epic_id = parent_id, parent_id = NULL
+		WHERE project_id = ? AND parent_id IN (SELECT id FROM issues WHERE project_id = ? AND type_id = ?) AND (type_id IS NULL OR type_id != ?)`,
+		w.pid, w.pid, w.epicType, w.epicType)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		w.rep.warn("%d sub-tasks of epics became issues of the epic (epics have no subtasks)", n)
+	}
+	for _, st := range []struct {
+		q    string
+		args []any
+	}{
+		{`UPDATE issues SET parent_id = NULL, sprint_id = NULL, epic_id = NULL
+			WHERE project_id = ? AND type_id = ? AND (parent_id IS NOT NULL OR sprint_id IS NOT NULL OR epic_id IS NOT NULL)`,
+			[]any{w.pid, w.epicType}},
+		{`UPDATE issues SET epic_id = NULL WHERE project_id = ? AND epic_id IS NOT NULL
+			AND (parent_id IS NOT NULL OR epic_id NOT IN (SELECT id FROM issues WHERE project_id = ? AND type_id = ?))`,
+			[]any{w.pid, w.pid, w.epicType}},
+		{`UPDATE issues SET start_date = NULL, target_date = NULL WHERE project_id = ? AND (type_id IS NULL OR type_id != ?)
+			AND (start_date IS NOT NULL OR target_date IS NOT NULL)`,
+			[]any{w.pid, w.epicType}},
+	} {
+		if _, err := tx.Exec(st.q, st.args...); err != nil {
 			return err
 		}
 	}

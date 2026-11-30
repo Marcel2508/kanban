@@ -155,7 +155,8 @@
     },
     "issuetype": {
      "name": "Epic",
-     "subtask": false
+     "subtask": false,
+     "hierarchyLevel": 1
     },
     "assignee": null,
     "reporter": {
@@ -166,7 +167,8 @@
      "accountType": "atlassian"
     },
     "created": "2026-11-01T09:00:00.000+0100",
-    "updated": "2026-11-01T09:00:00.000+0100"
+    "updated": "2026-11-01T09:00:00.000+0100",
+    "duedate": "2026-12-31"
    }
   },
   {
@@ -208,6 +210,7 @@
     "reporter": null,
     "created": "2026-11-08T09:00:00.000+0100",
     "updated": "2026-11-08T09:00:00.000+0100",
+    "duedate": "2026-12-01",
     "customfield_10014": "ABC-6",
     "customfield_10019": "0|i0000f:"
    }
