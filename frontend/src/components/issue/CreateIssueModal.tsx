@@ -98,7 +98,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
         assignee_id: f.assignee_id ? Number(f.assignee_id) : null,
         sprint_id: f.sprint_id && !epicMode ? Number(f.sprint_id) : null,
         parent_id: defaults?.parent_id ?? null,
-        estimate: f.estimate,
+        estimate: epicMode ? null : f.estimate, // an epic is estimated by its issues
         version_id: f.version_id,
         type_id: f.type_id,
         ...(epicMode
@@ -150,7 +150,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
           <Picker className="pill" ariaLabel={t('issue.assignee')} searchable value={f.assignee_id} options={assigneeOptions(members, t, null, me.user.id)} onChange={(v) => setF({ ...f, assignee_id: v })}>
             <Avatar id={assignee?.user_id} name={assignee?.name} size={18} /><span className="label">{assignee?.name ?? t('issue.unassigned')}</span>
           </Picker>
-          <EstimatePicker caret={false} mode={project.estimation} value={f.estimate} onChange={(v) => setF({ ...f, estimate: v })} />
+          {!epicMode && <EstimatePicker caret={false} mode={project.estimation} value={f.estimate} onChange={(v) => setF({ ...f, estimate: v })} />}
           <VersionPicker caret={false} projectKey={project.key} versions={data.versions} value={f.version_id} canCreate onChange={(v) => setF({ ...f, version_id: v })} />
           {epicMode && (
             <>

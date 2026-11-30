@@ -134,11 +134,14 @@ describe('epic panel', () => {
     await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Search')
     fireEvent.change(screen.getByLabelText('Target date'), { target: { value: '2027-03-31' } })
     await user.click(screen.getByRole('button', { name: /Create issue/ }))
-    await waitFor(() => expect(body('POST', '/api/projects/WEB/issues')).toMatchObject({ title: 'Search', type_id: 7, sprint_id: null, start_date: null, target_date: '2027-03-31' }))
+    // an epic is estimated by its issues
+    expect(screen.queryByRole('button', { name: 'Estimate' })).toBeNull()
+    await waitFor(() => expect(body('POST', '/api/projects/WEB/issues')).toMatchObject({ title: 'Search', type_id: 7, sprint_id: null, estimate: null, start_date: null, target_date: '2027-03-31' }))
     expect(body('POST', '/api/projects/WEB/issues')).not.toHaveProperty('epic_id')
     unmount()
     fetchMock.calls.length = 0
     renderWithProviders(<CreateIssueModal data={sprintData} defaults={{ epic_id: 10 }} onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Estimate' })).toBeTruthy()
     await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Refunds')
     await user.click(screen.getByRole('button', { name: /Create issue/ }))
     await waitFor(() => expect(body('POST', '/api/projects/WEB/issues')).toMatchObject({ title: 'Refunds', epic_id: 10 }))
