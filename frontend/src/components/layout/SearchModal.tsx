@@ -32,6 +32,13 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
     onClose()
     navigate(issueHere(location.pathname, location.search, i.key) ?? `/i/${i.key}`)
   }
+  const listId = 'search-hits'
+  const optionId = (i: SearchHit) => `search-hit-${i.id}`
+  const active = items[sel]
+  // Keep the keyboard selection in view (the list scrolls; jsdom has no scrollIntoView).
+  useEffect(() => {
+    if (active) document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' })
+  }, [active])
   return (
     <Modal title={t('app.search')} onClose={onClose} width={780}>
       <div className="filter-search search-field">
@@ -39,6 +46,12 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
         <input
           ref={inputRef}
           className="input input-lg"
+          role="combobox"
+          aria-label={t('app.search')}
+          aria-expanded={items.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={active ? optionId(active) : undefined}
           autoCapitalize="none" autoCorrect="off" spellCheck={false}
           enterKeyHint="search"
           value={q}
@@ -47,46 +60,63 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, items.length - 1)) }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)) }
-            const hit = items[sel]
-            if (e.key === 'Enter' && hit) go(hit)
+            if (e.key === 'Enter' && active) go(active)
+            // A search query is cheap to retype: Escape closes the dialog right away (elsewhere it only leaves the field).
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); onClose() }
           }}
         />
       </div>
-      <div className="search-results">
+      <div className="search-results" id={listId} role="listbox" aria-label={t('app.search')}>
         {debounced.length >= 2 && res.isSuccess && items.length === 0 && <div className="muted pad">{t('app.noResults')}</div>}
         {items.map((i, idx) => (
-          <button key={i.id} className={`search-item ${idx === sel ? 'sel' : ''} ${i.status_tone === 'done' ? 'done' : ''}`} onMouseEnter={() => setSel(idx)} onClick={() => go(i)}>
-            <span className="search-icons">
+          <button
+            key={i.id}
+            id={optionId(i)}
+            type="button"
+            role="option"
+            aria-selected={idx === sel}
+            aria-label={label(i)}
+            tabIndex={-1}
+            className={`search-item ${idx === sel ? 'sel' : ''} ${i.status_tone === 'done' ? 'done' : ''}`}
+            // mousemove, not mouseenter: rows scrolled under a resting pointer must not steal the keyboard selection
+            onMouseMove={() => idx !== sel && setSel(idx)}
+            onClick={() => go(i)}
+          >
+            <span className="search-icons" aria-hidden>
               <TypeIcon icon={i.type_icon ?? undefined} color={i.type_color ?? undefined} title={i.type_name ?? undefined} keepSpace />
               <PriorityIcon p={i.priority} />
             </span>
-            <span className="search-main">
-              <span className="search-line">
-                <span className="issue-key">{i.key}</span>
-                <span className="search-title"><Marked text={i.title} q={debounced} /></span>
-              </span>
-              <SearchMeta hit={i} q={debounced} project={manyProjects} />
-            </span>
-            <span className="search-side">
+            <span className="search-title"><Marked text={i.title} q={debounced} /></span>
+            <span className="search-side" aria-hidden>
               <span className="search-status" title={i.status}><StatusDot tone={i.status_tone} /><span>{i.status}</span></span>
-              {i.assignee_name ? <Avatar id={i.assignee_id} name={i.assignee_name} size={20} /> : <span className="search-noassignee" aria-hidden />}
+              {i.assignee_name ? <Avatar id={i.assignee_id} name={i.assignee_name} size={22} /> : <span className="search-noassignee" />}
             </span>
+            <SearchMeta hit={i} q={debounced} project={manyProjects} />
+            {i.snippet && <span className="search-snippet"><Marked text={i.snippet} q={debounced} /></span>}
           </button>
         ))}
       </div>
     </Modal>
   )
+
+  /** What a screen reader announces for a hit (type, status, priority and assignee are icons on screen). */
+  function label(i: SearchHit) {
+    return [
+      `${i.key} ${i.title}`, i.status, i.type_name, t(`prio.${i.priority}`), i.assignee_name ?? t('issue.unassigned'),
+      i.epic_title ? `⚡ ${i.epic_title}` : i.parent_key ? `↳ ${i.parent_key}` : null, manyProjects ? i.project_name : null, i.snippet,
+    ].filter(Boolean).join(', ')
+  }
 }
 
-/** Second line of a hit (only when there is something to say): epic or parent, the project (hits from
- * several projects) and, when only the description matched, the text around the match. The type is the icon. */
+/** Second line of a hit: the key, the epic or parent, and the project (only when the hits come from several
+ * projects). The type is the icon; the description match, if any, gets its own line below. */
 function SearchMeta({ hit, q, project }: { hit: SearchHit; q: string; project: boolean }) {
-  const parts = [hit.epic_title ? `⚡ ${hit.epic_title}` : hit.parent_key ? `↳ ${hit.parent_key}` : null, project ? hit.project_name : null].filter(Boolean)
-  if (parts.length === 0 && !hit.snippet) return null
+  const context = hit.epic_title ? `⚡ ${hit.epic_title}` : hit.parent_key ? `↳ ${hit.parent_key}` : null
   return (
     <span className="search-meta">
-      {parts.join(' · ')}
-      {hit.snippet && <span className="search-snippet">{parts.length > 0 && ' — '}<Marked text={hit.snippet} q={q} /></span>}
+      <span className="issue-key"><Marked text={hit.key} q={q} /></span>
+      {context && <span className="search-ctx">{context}</span>}
+      {project && <span className="search-project">{hit.project_name}</span>}
     </span>
   )
 }
