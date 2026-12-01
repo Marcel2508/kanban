@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { IssueType, Member, Version } from '../../api'
+import { DatePicker } from '../../components/DatePicker'
 import { TypeIcon } from '../../components/issue/Types'
 import { useWindowEvent } from '../../hooks'
 import { useLang, useT } from '../../i18n'
@@ -509,7 +510,8 @@ function ReleasePopover({ date, x, view, origin, onClose, onCreate }: {
   const [busy, setBusy] = useState(false)
   useEffect(() => setDay(date), [date])
   useWindowEvent('pointerdown', (e) => {
-    if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    // the release date's calendar opens outside the popover (portal)
+    if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as Element).closest?.('.datepicker')) onClose()
   })
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -534,10 +536,10 @@ function ReleasePopover({ date, x, view, origin, onClose, onCreate }: {
         <span className="field-label">{t('roadmap.releaseName')}</span>
         <input ref={nameRef} className="input input-sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="1.2" />
       </label>
-      <label className="field">
+      <div className="field">
         <span className="field-label">{t('roadmap.releaseDate')}</span>
-        <input className="input input-sm" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
-      </label>
+        <DatePicker className="as-input as-input-sm" clearable={false} ariaLabel={t('roadmap.releaseDate')} value={day} onChange={setDay} />
+      </div>
       <div className="row-end">
         <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>{t('app.cancel')}</button>
         <button className="btn btn-sm btn-primary" disabled={!name.trim() || !day || busy}>{t('app.create')}</button>

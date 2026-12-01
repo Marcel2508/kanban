@@ -4,9 +4,10 @@ import { confirmDialog } from '../../components/Dialog'
 import { sortVersions } from '../../components/issue/IssueFields'
 import { IconTag, IconTrash } from '../../components/ui'
 import { useInvalidate, useIssuesWithClosed, useRun } from '../../hooks'
-import { formatDate, useLang, useT } from '../../i18n'
+import { useT } from '../../i18n'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { NameInput } from './fields'
+import { DatePicker } from '../../components/DatePicker'
 
 /** Versions (release targets): rename, release date, released flag, issue count, delete (owners). */
 export function VersionsTab({ data }: { data: ProjectData }) {
@@ -60,7 +61,7 @@ export function VersionsTab({ data }: { data: ProjectData }) {
       {canEdit && (
         <form className="inline-form" onSubmit={add}>
           <input className="input input-sm" placeholder={t('version.name')} value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="input input-sm" type="date" style={{ maxWidth: 170 }} aria-label={t('version.releaseDate')} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DatePicker className="as-input as-input-sm" placeholder={t('version.releaseDate')} ariaLabel={t('version.releaseDate')} value={date} onChange={setDate} />
           <button className="btn btn-sm" disabled={!name.trim()}>{t('version.add')}</button>
         </form>
       )}
@@ -78,15 +79,14 @@ function VersionRow({ v, count, canEdit, canDelete, onSave, onDelete }: {
   onDelete: () => void
 }) {
   const t = useT()
-  const lang = useLang()
   return (
     <div className={`version-row ${v.released ? 'released' : ''}`}>
       <span className="row-gap v-name" style={{ gap: 8, minWidth: 0 }}>
         <span className="muted"><IconTag /></span>
         <NameInput value={v.name} disabled={!canEdit} ariaLabel={t('version.name')} onSave={(name) => onSave({ name })} />
       </span>
-      <input className="input input-sm v-date" type="date" disabled={!canEdit} value={v.release_date ?? ''} title={formatDate(v.release_date, lang)} aria-label={t('version.releaseDate')}
-        onChange={(e) => onSave({ release_date: e.target.value || null })} />
+      <span className="v-date"><DatePicker className="as-input as-input-sm" disabled={!canEdit} placeholder={t('version.releaseDate')} ariaLabel={t('version.releaseDate')} value={v.release_date ?? ''}
+        onChange={(d) => onSave({ release_date: d || null })} /></span>
       <label className="check v-rel"><input type="checkbox" disabled={!canEdit} checked={v.released} onChange={(e) => onSave({ released: e.target.checked })} /> {t('version.released')}</label>
       <span className="muted small v-count">{count === undefined ? '' : count === 1 ? t('version.oneIssue') : t('version.issues', { n: count })}</span>
       {canDelete ? <button className="icon-btn danger v-del" title={t('app.delete')} aria-label={t('app.delete')} onClick={onDelete}><IconTrash /></button> : <span className="v-del" />}

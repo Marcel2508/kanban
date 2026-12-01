@@ -6,6 +6,7 @@ import { useInvalidate, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { localDatePlus } from '../../lib/dates'
 import { doneLaneIds } from '../../lib/lanes'
+import { DatePicker } from '../../components/DatePicker'
 
 /** Default sprint length when starting a sprint without dates. */
 const DEFAULT_SPRINT_DAYS = 14
@@ -38,8 +39,8 @@ export function SprintModal({ sprint, mode, projectKey, onClose }: { sprint: Spr
         <Field label={t('backlog.sprintName')}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
         <Field label={t('backlog.sprintGoal')}><textarea className="input" rows={2} value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })} /></Field>
         <div className="grid2">
-          <Field label={t('backlog.startDate')}><input className="input" type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
-          <Field label={t('backlog.endDate')}><input className="input" type="date" value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></Field>
+          <Field label={t('backlog.startDate')}><DatePicker ariaLabel={t('backlog.startDate')} value={f.start_date} max={f.end_date || undefined} onChange={(v) => setF({ ...f, start_date: v })} /></Field>
+          <Field label={t('backlog.endDate')}><DatePicker ariaLabel={t('backlog.endDate')} value={f.end_date} min={f.start_date || undefined} onChange={(v) => setF({ ...f, end_date: v })} /></Field>
         </div>
         <ErrorNote error={error} />
         <div className="row-end">

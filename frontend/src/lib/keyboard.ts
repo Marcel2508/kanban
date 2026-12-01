@@ -40,4 +40,4 @@ export function escapeLeavesField(e: KeyboardEvent): boolean {
 }
 
 /** True while a modal dialog or popup menu is open (they handle keys themselves). */
-export const overlayOpen = () => !!document.querySelector('.modal-backdrop, .menu, .viewer, .rm-print')
+export const overlayOpen = () => !!document.querySelector('.modal-backdrop, .menu, .datepicker, .viewer, .rm-print')

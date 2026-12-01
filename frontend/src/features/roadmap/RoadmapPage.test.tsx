@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes, useLocation } from 'react-router'
 import type { Issue, ProjectData } from '../../api'
@@ -220,11 +220,16 @@ describe('roadmap page', () => {
     fireEvent.click(container.querySelector('.rm-rel')!, { clientX: 0 })
     const form = screen.getByRole('form', { name: 'New release' })
     // jsdom has no layout: the click lands on the first day of the range
-    expect((form.querySelector('input[type=date]') as HTMLInputElement).value).toBe('2026-10-01')
+    expect(within(form).getByRole('button', { name: /^Release date/ }).textContent).toBe('01/10/2026')
+    // picking another day in the calendar keeps the popover open
+    fireEvent.click(within(form).getByRole('button', { name: /^Release date/ }))
+    fireEvent.pointerDown(screen.getByRole('gridcell', { name: 'Friday, 2 October 2026' }))
+    fireEvent.click(screen.getByRole('gridcell', { name: 'Friday, 2 October 2026' }))
+    expect(screen.getByRole('form', { name: 'New release' })).toBeTruthy()
     fireEvent.change(screen.getByPlaceholderText('1.2'), { target: { value: '1.2' } })
     fireEvent.submit(form)
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-    expect(JSON.parse(String(calls.find((c) => c.method === 'POST')!.init?.body))).toEqual({ name: '1.2', release_date: '2026-10-01' })
+    expect(JSON.parse(String(calls.find((c) => c.method === 'POST')!.init?.body))).toEqual({ name: '1.2', release_date: '2026-10-02' })
   })
 
   it('dragging a release flag changes its release date', async () => {

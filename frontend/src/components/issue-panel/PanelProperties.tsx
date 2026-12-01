@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import type { IssueDetail, IssuePatch, Priority, ProjectData } from '../../api'
 import { useIssues, useIssuesWithClosed, useMeData } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
@@ -14,6 +14,7 @@ import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from '
 import { Picker } from '../Picker'
 import { confirmDialog } from '../Dialog'
 import { Avatar, IconChevronDown, IconTarget, IconX, PriorityIcon, StatusDot } from '../ui'
+import { DatePicker } from '../DatePicker'
 
 interface Props {
   issue: IssueDetail
@@ -203,10 +204,8 @@ function Prop({ label, children, wide }: { label: string; children: ReactNode; w
 }
 
 /**
- * A date (YYYY-MM-DD) that saves when it is complete and the field is left or Enter is pressed
- * (not on every keystroke, which a native date input reports as a valid date while typing the year).
- * After saving it shows the stored value again, so a refused date doesn't look saved; an
- * incomplete date is dropped (the stored one stays). Clearing the field removes the date.
+ * A date (YYYY-MM-DD) picked in the calendar; saved right away, one request at a time. It always shows
+ * the stored value, so a refused date doesn't look saved.
  */
 function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   value: string | null
@@ -217,40 +216,21 @@ function DateField({ value, min, max, disabled, ariaLabel, onSave }: {
   onSave: (v: string | null) => Promise<void> | void
 }) {
   const t = useT()
-  const [draft, setDraft] = useState(value ?? '')
-  const latest = useRef(value)
-  const sending = useRef<string | null | undefined>(undefined)
-  latest.current = value
-  useEffect(() => setDraft(value ?? ''), [value])
-  const commit = async (input: HTMLInputElement) => {
-    // A half-typed date reads as '' (badInput): keep the stored date instead of removing it.
-    if (input.validity?.badInput) return setDraft(value ?? '')
-    const next = input.value || null
-    if (next === value || next === sending.current) return // unchanged, or Enter followed by blur
-    sending.current = next
+  const sending = useRef(false)
+  const save = async (v: string | null) => {
+    if (sending.current) return
+    sending.current = true
     try {
-      await onSave(next)
+      await onSave(v)
     } finally {
-      sending.current = undefined
-      setDraft(latest.current ?? '')
+      sending.current = false
     }
   }
   return (
     <span className="date-field">
-      <input
-        className="input input-sm"
-        type="date"
-        aria-label={ariaLabel}
-        disabled={disabled}
-        value={draft}
-        min={min ?? undefined}
-        max={max ?? undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={(e) => commit(e.currentTarget)}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget) }}
-      />
+      <DatePicker className="full" value={value ?? ''} min={min} max={max} disabled={disabled} ariaLabel={ariaLabel} onChange={(v) => save(v || null)} />
       {value && !disabled && (
-        <button type="button" className="icon-btn" title={t('issue.clearDate')} aria-label={`${t('issue.clearDate')}: ${ariaLabel}`} onClick={() => onSave(null)}><IconX /></button>
+        <button type="button" className="icon-btn" title={t('issue.clearDate')} aria-label={`${t('issue.clearDate')}: ${ariaLabel}`} onClick={() => save(null)}><IconX /></button>
       )}
     </span>
   )

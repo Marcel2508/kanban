@@ -14,6 +14,7 @@ import { EstimatePicker, VersionPicker } from './IssueFields'
 import { TypeIcon, TypePicker } from './Types'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActiveSprint'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
+import { DatePicker } from '../DatePicker'
 
 export interface CreateIssueDefaults {
   lane_id?: number
@@ -154,14 +155,8 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
           <VersionPicker caret={false} projectKey={project.key} versions={data.versions} value={f.version_id} canCreate onChange={(v) => setF({ ...f, version_id: v })} />
           {epicMode && (
             <>
-              <label className="pill create-date" title={t('issue.start')}>
-                <IconCalendar /><span className="sr-only">{t('issue.start')}</span>
-                <input type="date" aria-label={t('issue.start')} value={f.start_date} max={f.target_date || undefined} onChange={(e) => setF({ ...f, start_date: e.target.value })} />
-              </label>
-              <label className="pill create-date" title={t('issue.target')}>
-                <IconTarget /><span className="sr-only">{t('issue.target')}</span>
-                <input type="date" aria-label={t('issue.target')} value={f.target_date} min={f.start_date || undefined} onChange={(e) => setF({ ...f, target_date: e.target.value })} />
-              </label>
+              <DatePicker className="pill" icon={<IconCalendar />} placeholder={t('issue.start')} ariaLabel={t('issue.start')} value={f.start_date} max={f.target_date || undefined} onChange={(v) => setF({ ...f, start_date: v })} />
+              <DatePicker className="pill" icon={<IconTarget />} placeholder={t('issue.target')} ariaLabel={t('issue.target')} value={f.target_date} min={f.start_date || undefined} onChange={(v) => setF({ ...f, target_date: v })} />
             </>
           )}
           {!epicMode && epicType && !defaults?.parent_id && epics.length > 0 && (
