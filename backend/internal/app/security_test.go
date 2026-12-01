@@ -143,6 +143,12 @@ var ownerOnlyRoutes = []string{
 	"PUT /api/projects/{key}/members/{userId}",
 	"DELETE /api/projects/{key}/members/{userId}",
 	"DELETE /api/versions/{id}",
+	"POST /api/projects/{key}/issue-types",
+	"PATCH /api/issue-types/{id}",
+	"DELETE /api/issue-types/{id}",
+	"DELETE /api/labels/{id}",
+	"PUT /api/projects/{key}/gitlab",
+	"POST /api/projects/{key}/gitlab/secret",
 }
 
 // adminOnly: routes only global admins may use.
@@ -176,7 +182,8 @@ func isMutating(method string) bool {
 }
 
 func projectScoped(pattern string) bool {
-	for _, p := range []string{"/api/projects/{key}", "/api/issues/", "/api/lanes/", "/api/sprints/", "/api/versions/", "/api/comments/", "/api/attachments/"} {
+	for _, p := range []string{"/api/projects/{key}", "/api/issues/", "/api/lanes/", "/api/sprints/", "/api/versions/", "/api/comments/", "/api/attachments/",
+		"/api/labels/", "/api/issue-types/", "/api/links/"} {
 		if strings.HasPrefix(pattern, p) {
 			return true
 		}
@@ -196,6 +203,9 @@ type secFix struct {
 	att      domain.Attachment
 	sprint   domain.Sprint
 	version  domain.Version
+	label    domain.Label
+	typ      domain.IssueType // a WEB type that is not the default
+	link     domain.IssueLink
 	tokenID  int64 // an admin token id
 	ops      projectData
 	opsIssue domain.IssueSummary
@@ -228,6 +238,19 @@ func newSecFixture(t *testing.T) *secFix {
 	s.att = atts[0]
 	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{"name": "S1"}, 201, &s.sprint)
 	f.member.must("POST", "/api/projects/WEB/versions", map[string]any{"name": "1.0"}, 201, &s.version)
+	f.member.must("POST", "/api/projects/WEB/labels", map[string]any{"name": "backend"}, 201, &s.label)
+	f.member.must("POST", "/api/issues/"+s.issue.Key+"/links", map[string]any{"target_key": s.issue2.Key, "type": "relates"}, 201, &s.link)
+	var web projectData
+	f.admin.must("GET", "/api/projects/WEB", nil, 200, &web)
+	for _, ty := range web.Types {
+		if !ty.IsDefault {
+			s.typ = ty
+			break
+		}
+	}
+	if s.typ.ID == 0 {
+		t.Fatal("WEB has no non-default issue type")
+	}
 	var tok struct {
 		Token   string          `json:"token"`
 		Details domain.APIToken `json:"details"`
@@ -246,6 +269,9 @@ func (s *secFix) path(pattern string) string {
 		"/api/lanes/{id}", "/api/lanes/"+itoa(s.lanes[1].ID),
 		"/api/sprints/{id}", "/api/sprints/"+itoa(s.sprint.ID),
 		"/api/versions/{id}", "/api/versions/"+itoa(s.version.ID),
+		"/api/labels/{id}", "/api/labels/"+itoa(s.label.ID),
+		"/api/issue-types/{id}", "/api/issue-types/"+itoa(s.typ.ID),
+		"/api/links/{id}", "/api/links/"+itoa(s.link.ID),
 		"/api/comments/{id}", "/api/comments/"+itoa(s.comment.ID),
 		"/api/attachments/{id}", "/api/attachments/"+itoa(s.att.ID),
 		"/api/me/tokens/{id}", "/api/me/tokens/"+itoa(s.tokenID),
@@ -592,6 +618,21 @@ func TestSecCrossProjectIsolation(t *testing.T) {
 		if m.UserID == s.uid["bea"] {
 			t.Error("OPS member added themselves to WEB")
 		}
+	}
+	labelOK, typeOK := false, false
+	for _, l := range pd.Labels {
+		labelOK = labelOK || (l.ID == s.label.ID && l.Name == s.label.Name)
+	}
+	for _, ty := range pd.Types {
+		typeOK = typeOK || (ty.ID == s.typ.ID && ty.Name == s.typ.Name)
+	}
+	if !labelOK || !typeOK {
+		t.Errorf("WEB label or issue type modified by OPS member (label %v, type %v)", labelOK, typeOK)
+	}
+	var links []domain.IssueLink
+	s.admin.must("GET", "/api/projects/WEB/links", nil, 200, &links)
+	if len(links) != 1 || links[0].ID != s.link.ID {
+		t.Errorf("WEB links modified by OPS member: %+v", links)
 	}
 
 	// references to WEB objects from an OPS issue are rejected
