@@ -16,6 +16,7 @@ import (
 	"io"
 	"kanban/internal/auth"
 	"kanban/internal/domain"
+	"kanban/internal/issues"
 	"kanban/internal/settings"
 	"kanban/internal/tokenutil"
 	"mime"
@@ -1500,4 +1501,25 @@ func httptestServer(t *testing.T, h http.Handler) string {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// A search query is matched against every visible title and description (contains_word), so its
+// length is capped; MCP requests (up to 32 MB) go through the same REST check.
+func TestSecSearchQueryLengthCapped(t *testing.T) {
+	f := newFixture(t)
+	f.createIssue(f.member, map[string]any{"title": "Ümlaut search target"})
+	ok := strings.Repeat("ü", issues.MaxSearchQuery)
+	if code, data := f.member.do("GET", "/api/search?q="+url.QueryEscape(ok), nil); code != 200 {
+		t.Fatalf("query of %d runes: %d %s", issues.MaxSearchQuery, code, data)
+	}
+	long := ok + "x"
+	if code, data := f.member.do("GET", "/api/search?q="+url.QueryEscape(long), nil); code != 400 || errCode(data) != "too_long" {
+		t.Fatalf("query of %d runes: %d %s, want 400 too_long", issues.MaxSearchQuery+1, code, data)
+	}
+	tok := f.tenv.bearerClient(newToken(t, f.member, "m"))
+	_, body := tok.do("POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "search_issues", "arguments": map[string]any{"query": strings.Repeat("a", 1<<20)}}})
+	if !bytes.Contains(body, []byte(`"isError":true`)) || !bytes.Contains(body, []byte("too_long")) {
+		t.Fatalf("MCP search with a 1 MB query: %.300s", body)
+	}
 }

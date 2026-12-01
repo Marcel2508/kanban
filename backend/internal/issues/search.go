@@ -12,6 +12,9 @@ import (
 	"unicode/utf8"
 )
 
+// MaxSearchQuery is the longest search query (runes); longer ones answer 400 too_long.
+const MaxSearchQuery = 200
+
 // epicOfIssue is the SQL for issue i's epic: its own, or (subtasks) its parent's.
 const epicOfIssue = `COALESCE(i.epic_id, (SELECT pi.epic_id FROM issues pi WHERE pi.id = i.parent_id))`
 
@@ -23,6 +26,11 @@ func (svc *Service) Search(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if utf8.RuneCountInString(q) < 2 {
 		httpx.WriteJSON(w, 200, []domain.SearchHit{})
 		return nil
+	}
+	// contains_word folds and scans the query once per title and description of every visible
+	// issue: a long query (MCP requests may be 32 MB) would tie up the database for minutes.
+	if err := textx.TooLong(q, MaxSearchQuery, "query"); err != nil {
+		return err
 	}
 	// The query must start a word ("the" finds "theme", not "whether"); case is ignored for every
 	// letter, "über" finds "Über" (contains_word, registered by store).
