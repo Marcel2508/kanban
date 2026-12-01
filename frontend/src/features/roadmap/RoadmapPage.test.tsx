@@ -52,7 +52,6 @@ describe('roadmap page', () => {
     const checkout = bar(/^Checkout & payments, 9 Nov 2026 – 25 Jan 2027/)
     expect(checkout.className).toContain('rm-bar')
     expect(bar(/^Blog migration, 15 Mar 2027/).className).toContain('rm-dia')
-    expect(bar(/^Hero & home page redesign/).className).toContain('done')
     // left column with keys, status and progress
     expect(screen.getByText('WEB-18')).toBeTruthy()
     expect(screen.getByText('4 of 7')).toBeTruthy()
@@ -73,13 +72,18 @@ describe('roadmap page', () => {
     expect(screen.getByText('Click: add release')).toBeTruthy()
   })
 
-  it('hides done epics with the status filter', async () => {
+  it('shows open epics by default; the status filter adds the done ones', async () => {
     setup()
     await screen.findByRole('heading', { name: 'Roadmap' })
-    fireEvent.click(screen.getByRole('button', { name: 'Status' }))
-    fireEvent.click(screen.getByRole('option', { name: 'Open only' }))
     expect(screen.queryAllByRole('button', { name: /^Hero & home page redesign/ })).toHaveLength(0)
     expect(bar(/^Checkout & payments/)).toBeTruthy()
+    const pill = screen.getByRole('button', { name: 'Status' })
+    expect(pill.textContent).toContain('Open only')
+    expect(pill.className).not.toContain('active')
+    fireEvent.click(pill)
+    fireEvent.click(screen.getByRole('option', { name: 'Open + done' }))
+    expect(bar(/^Hero & home page redesign/).className).toContain('done')
+    expect(screen.getByRole('button', { name: 'Status' }).className).toContain('active')
   })
 
   it('opens the epic in the panel on click', async () => {
@@ -426,7 +430,7 @@ describe('roadmap on phones', () => {
     const { container } = setup()
     await screen.findByRole('heading', { name: 'Roadmap' })
     expect(container.querySelector('.rm-bar')).toBeNull()
-    expect([...container.querySelectorAll('.rm-group h3')].map((h) => h.textContent)).toEqual(['November 2026', 'January 2027', 'March 2027', 'No target date'])
+    expect([...container.querySelectorAll('.rm-group h3')].map((h) => h.textContent)).toEqual(['January 2027', 'March 2027', 'No target date'])
     fireEvent.click(screen.getByRole('button', { name: /Blog migration/ }))
     expect(screen.getByTestId('search').textContent).toBe('?issue=WEB-22')
   })

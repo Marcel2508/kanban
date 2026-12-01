@@ -57,7 +57,8 @@ export interface RoadmapFilter {
   version: VersionFilter
 }
 
-export const defaultFilter: RoadmapFilter = { status: 'all', version: 'all' }
+// Open epics only by default: finished ones would make a long roadmap ever longer.
+export const defaultFilter: RoadmapFilter = { status: 'open', version: 'all' }
 
 export function applyRoadmapFilter(rows: EpicRow[], f: RoadmapFilter): EpicRow[] {
   return rows.filter((r) => {

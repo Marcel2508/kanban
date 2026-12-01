@@ -105,7 +105,7 @@ function Roadmap() {
             </>
           )}
           <Picker
-            className={`pill ${filter.status !== 'all' ? 'active' : ''}`}
+            className={`pill ${filter.status !== defaultFilter.status ? 'active' : ''}`}
             ariaLabel={t('roadmap.status')}
             value={filter.status}
             onChange={(v) => setFilter({ ...filter, status: v === 'open' ? 'open' : 'all' })}

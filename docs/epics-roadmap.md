@@ -96,7 +96,7 @@ Epics without one wait in the tray **No target date** below the timeline.
 
 Hovering a bar (or focusing it with the keyboard) shows period, target date (and whether it comes from the version),
 target version, progress, status and assignee; a click opens
-the epic in the side panel. Filters: **Status** (open + done, or open only) and **Version** (one version, or epics
+the epic in the side panel. Filters: **Status** (open only by default, or open + done) and **Version** (one version, or epics
 without version).
 
 **Zoom.** **Months**, **Quarters** or **Year**; the choice is remembered on the device. **Today** scrolls back to
