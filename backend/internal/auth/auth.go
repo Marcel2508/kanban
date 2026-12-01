@@ -253,14 +253,17 @@ func (svc *Service) PostSetup(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	if svc.Site.Config().
-		SetupToken != "" && subtle.ConstantTimeCompare([]byte(in.SetupToken), []byte(svc.Site.Config().
-		SetupToken)) != 1 {
-		if svc.Limiter.Blocked("setup:"+svc.Site.ClientIP(r), LoginMaxFails) {
+	if want := svc.Site.Config().SetupToken; want != "" {
+		// Blocked is checked before the comparison: a blocked client must not learn (or use) a
+		// correct guess, otherwise the limit would not slow down guessing at all.
+		key := "setup:" + svc.Site.ClientIP(r)
+		if svc.Limiter.Blocked(key, LoginMaxFails) {
 			return httpx.NewError(429, "too_many_attempts", "too many failed attempts, try again later")
 		}
-		svc.Limiter.Fail("setup:" + svc.Site.ClientIP(r))
-		return httpx.NewError(403, "setup_token", "invalid setup token")
+		if subtle.ConstantTimeCompare([]byte(in.SetupToken), []byte(want)) != 1 {
+			svc.Limiter.Fail(key)
+			return httpx.NewError(403, "setup_token", "invalid setup token")
+		}
 	}
 	in.normalize()
 	in.IsAdmin = true

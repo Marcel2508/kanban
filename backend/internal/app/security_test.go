@@ -1376,6 +1376,28 @@ func TestSecSetupToken(t *testing.T) {
 	}
 }
 
+// After too many wrong setup tokens even the right one is refused: otherwise the limit would only
+// change the status code of wrong guesses and never stop a brute force from succeeding.
+func TestSecSetupTokenRateLimitStopsGuessing(t *testing.T) {
+	e := newEnv(t, func(c *settings.Config) { c.SetupToken = "s3cret-setup" })
+	body := map[string]any{"email": "a@example.com", "username": "admin", "name": "A", "password": "password123"}
+	for i := 0; i < auth.LoginMaxFails; i++ {
+		body["setup_token"] = fmt.Sprintf("guess-%d", i)
+		if code, _ := e.client().do("POST", "/api/setup", body); code != 403 {
+			t.Fatalf("wrong guess %d: %d", i, code)
+		}
+	}
+	body["setup_token"] = "s3cret-setup"
+	if code, data := e.client().do("POST", "/api/setup", body); code != 429 || errCode(data) != "too_many_attempts" {
+		t.Fatalf("correct token after %d failures: %d %s (want 429)", auth.LoginMaxFails, code, data)
+	}
+	var n int
+	e.app.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n)
+	if n != 0 {
+		t.Fatal("setup succeeded while the client was blocked")
+	}
+}
+
 // ---------- 13. abuse limits ----------
 
 func TestSecAbuseLimits(t *testing.T) {
