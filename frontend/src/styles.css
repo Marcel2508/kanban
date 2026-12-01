@@ -612,6 +612,9 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .tabs-page { position: relative; margin-top: 0; margin-bottom: 20px; overflow-x: auto; scrollbar-width: none; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--border); }
 .tabs-page button { margin-bottom: 0; }
 .tabs-page::-webkit-scrollbar { display: none; }
+.tabs-page.more-r { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.tabs-page.more-l { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.tabs-page.more-l.more-r { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 
 .comments { display: flex; flex-direction: column; gap: 18px; }
 .comment, .comment-new { display: flex; gap: 12px; }

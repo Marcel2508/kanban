@@ -6,7 +6,7 @@
 //   <SaveBar>           sticky "unsaved changes" bar with discard / save
 //   <SecretInput>       write-only secret field: "gesetzt • ändern" pattern
 //   useSettingsForm()   draft state + dirty tracking for a section
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useT } from '../i18n'
 import { IconKey } from './ui'
@@ -47,10 +47,37 @@ export function PageTabs<T extends string>({ tabs, current, onChange }: { tabs: 
       el.scrollLeft = Math.max(0, on.offsetLeft - 16)
     }
   }, [current])
+  // Tabs cut off at an edge fade out there, so a phone shows that the bar scrolls.
+  const [more, setMore] = useState({ l: false, r: false })
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const update = () => {
+      const l = el.scrollLeft > 1
+      const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+      setMore((m) => (m.l === l && m.r === r ? m : { l, r }))
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    ro?.observe(el)
+    return () => { el.removeEventListener('scroll', update); ro?.disconnect() }
+  }, [])
+  const visible = tabs.filter((t) => !t.hidden)
+  // ARIA tabs: one tab stop; the arrow keys (and Home/End) move between tabs and open them.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = visible.findIndex((t) => t.id === current)
+    const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? visible.length - 1 : null
+    if (next === null || !visible.length) return
+    e.preventDefault()
+    const to = visible[(next + visible.length) % visible.length]!
+    onChange(to.id)
+    bar.current?.querySelector<HTMLElement>(`[data-tab="${to.id}"]`)?.focus()
+  }
   return (
-    <div ref={bar} className="tabs tabs-page" role="tablist">
-      {tabs.filter((t) => !t.hidden).map((t) => (
-        <button key={t.id} role="tab" aria-selected={current === t.id} className={current === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>
+    <div ref={bar} className={`tabs tabs-page ${more.l ? 'more-l' : ''} ${more.r ? 'more-r' : ''}`} role="tablist" onKeyDown={onKeyDown}>
+      {visible.map((t) => (
+        <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={current === t.id} tabIndex={current === t.id ? 0 : -1} className={current === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>
           {t.icon}
           {t.label}
         </button>
