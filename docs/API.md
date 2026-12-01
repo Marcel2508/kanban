@@ -48,11 +48,11 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `list_projects` | All accessible projects |
 | `get_project` | Lanes (order, done flag, WIP limit), members, sprints, versions, labels, issue types (`is_epic` marks the epic type), estimation unit and, with an epic type, all epics (closed sprints included) with status, done flag, start/target date, target version and progress |
 | `list_issues` | Issues of a project in rank order, including the estimate sum. Filters: `status`, `assignee` (`me`/`none`/username), `sprint` (`active`/`backlog`/name), `version` (name/`none`), `label` (name/`none`), `type` (name/`none`), `epic` (epic key/`none`; subtasks count with their parent, `none` leaves out the epics themselves), `priority`, `blocked`, `text`, `include_done`, `top_level`, `limit` |
-| `get_issue` | Issue with description, subtasks, links, comments, attachments and history; its epic (key + title), or for an epic its dates, progress and issues (`children`) |
+| `get_issue` | Issue with description, subtasks, links, comments, attachments, watchers (`watching`: whether you watch it), GitLab merge requests and commits that reference it (`gitlab_refs`, only when there are any) and history; its epic (key + title), or for an epic its dates, progress and issues (`children`) |
 | `search_issues` | Full-text search across all accessible projects; `epic` (key or `none`) narrows it to one epic's issues or to issues without epic, `limit` up to 100; hits add `project`, `epic_title` and, for description matches, `snippet`. Matches start a word, case is ignored (also umlauts) |
 | `create_issue` | Create an issue or a subtask (`parent_key`); `type` by name (default: the project's default type; the epic type creates an epic); `labels` is a list of names, unknown ones are created; `epic` (key of an epic in the same project; not for subtasks or epics), `start_date`/`target_date` (`YYYY-MM-DD`, epics only) |
 | `clone_issue` | Copy an issue (optionally with its subtasks) into the first lane, linked to the original |
-| `update_issue` | Change fields, including `type`, `estimate`, `version`, `labels` (the complete new list of names; `[]` removes all), `epic` (key) and `start_date`/`target_date`. `null` clears type, assignee, sprint, version, estimate, parent, epic or dates (`"none"` works for epic and dates too) |
+| `update_issue` | Change fields, including `type`, `estimate`, `version`, `labels` (the complete new list of names; `[]` removes all), `epic` (key) and `start_date`/`target_date`. `null` clears type, assignee, sprint, version, estimate, parent, epic or dates (`"none"` works for epic and dates too). A subtask detached with `parent_key: null` keeps its former parent's epic unless `epic` is passed |
 | `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
 | `delete_issue` | Delete an issue permanently (marked as destructive); an epic's issues stay, without epic |
 | `add_comment` | Markdown comment; `@username` notifies the user |
@@ -63,10 +63,15 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `create_upload_link` | One-time upload URL for files on the agent's disk (see below) |
 | `delete_attachment` | Delete an attachment (uploader or project owner). Attachment ids come from `get_issue` |
 | `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates` |
-| `create_sprint`, `start_sprint`, `complete_sprint` | Sprint lifecycle |
+| `watch_issue` | Watch an issue (`watch: false` stops watching); watchers are notified about comments and status changes |
+| `list_notifications` | Your in-app notifications, newest first: `kind` (`assigned`, `mention`, `comment`, `status`), issue, who (`by`), `detail`, `read`; plus the `unread` count. `unread_only`, `limit` (1–100, default 30), `before` (an id, for paging; `has_more` says older ones exist) |
+| `mark_notifications_read` | Mark notifications read: `ids` (from `list_notifications`) or `all: true`; returns the remaining `unread` count |
+| `create_sprint`, `update_sprint`, `start_sprint`, `complete_sprint` | Sprint lifecycle: create (name, goal, dates), change name, goal or dates (`null` clears a date), start (one active sprint per project), complete (open issues to the backlog or a planned sprint) |
 | `create_version`, `update_version` | Create, rename or release versions (release targets); `release_date` (`YYYY-MM-DD`, `null` clears it in `update_version`) places the version as a release on the roadmap |
 | `create_label`, `update_label`, `delete_label` | Create a label (optional `color`), rename or recolour it (members), delete it everywhere (project owners). Colours: `blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray` |
 | `create_issue_type`, `update_issue_type`, `delete_issue_type` | Configure the project's issue types (project owners): `name`, `icon` (`task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore`; guessed from the name when omitted), `color`, `position`, `is_default`, `is_epic` (the project's epic type; `update_issue_type` also takes `adopt_links`: "relates" links to its epics become epic membership). Deleting leaves its issues without type |
+
+Not available as tools (web UI or REST API): project settings (lanes, members, sprints/estimates switch, GitLab), deleting sprints and versions, users, tokens and administration.
 
 **Files on disk.** An agent with a shell (Claude Code, Cursor …) should not pass a file through the conversation just to move it. `create_upload_link` and `create_download_link` return a URL that is valid for 15 minutes, works once and acts as the token's owner (permissions are checked again on use). Transfer with plain curl, without a token:
 
@@ -97,6 +102,16 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
 
 Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP status (400, 401, 403, 404, 409, 413, 429).
 
+### Sign-in and setup
+
+| Method | Path | Description |
+|---|---|---|
+| GET · POST | `/setup` | Public: whether first-run setup is needed · create the first admin and project (only while no user exists; `setup_token` when `SETUP_TOKEN` is set) |
+| POST | `/auth/login` · `/auth/logout` | Browser sign-in (`login`: username or e-mail, `password`; sets the session cookie) · sign-out |
+| GET | `/auth/oidc/config` · `/auth/oidc/start` · `/auth/oidc/callback` | Single sign-on (OIDC): whether it is enabled · redirect to the provider · return from it |
+| POST · GET | `/uploads/{link}` · `/downloads/{link}` | One-time upload/download links (see `upload-link` / `download-link` below); the link is the credential |
+| GET | `/healthz` (no `/api` prefix) | Liveness check: `ok`, or 503 when the database is unreachable |
+
 ### Account and projects
 
 | Method | Path | Description |
@@ -119,8 +134,8 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | Method | Path | Description |
 |---|---|---|
 | GET | `/projects/{key}/issues` | Issues (without closed sprints, except epics; `?include_closed=1` for all) |
-| POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `label_ids`, `type_id` (omitted: the project's default type), `estimate`, `epic_id`, `start_date`, `target_date` (see [Epics](#epics)), `position` (`top`/`bottom`) |
-| GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `children` (an epic's issues, epics only), `comments`, `attachments`, `activities` |
+| POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `label_ids`, `type_id` (omitted: the project's default type; `null`: no type), `estimate`, `epic_id`, `start_date`, `target_date` (see [Epics](#epics)), `position` (`top`/`bottom`) |
+| GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `children` (an epic's issues, epics only), `comments`, `attachments`, `activities`, `watcher_ids` |
 | PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values. `label_ids` replaces the issue's labels |
 | POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
 | POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, type, priority, estimate, version, labels, sprint (unless closed), parent, epic and roadmap dates; not assignee, comments, attachments, links. Links the copy to the original (relates) |
@@ -130,7 +145,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST | `/attachments/{id}/download-link` | One-time download link: `{path, expires_at, filename, size}`. `GET {path}` then needs no token or cookie; valid 15 minutes, single use |
 | POST | `/issues/{KEY-n}/upload-link` | One-time upload link: `{path, expires_at, max_upload_mb}`. `POST {path}` with `multipart/form-data` (field `file`) then needs no token or cookie; valid 15 minutes, single use |
 | GET · DELETE | `/attachments/{id}` | Download · delete. `?inline=1` serves images, PDF, plain text, MP4/WebM/QuickTime video and common audio types inline (sandboxed, range requests for seeking); other types are always downloads |
-| POST · DELETE | `/issues/{KEY-n}/watch` | Watch on/off |
+| POST · DELETE | `/issues/{KEY-n}/watch` | Watch on/off: `{"watching": true\|false}` |
 | GET | `/projects/{key}/links` | All issue links of a project |
 | POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |
 | GET | `/issues/{KEY-n}/refs` | GitLab merge requests and commits referencing the issue |
@@ -162,8 +177,8 @@ Epics are always listed, also when they kept a closed sprint (other issues of cl
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/notifications` | In-app notifications (`?unread=1`, `?before=<id>`, `?limit=`) |
-| POST | `/notifications/read` | Mark as read: `{"ids":[…]}` or `{"all":true}` |
+| GET | `/notifications` | In-app notifications, newest first: `{unread, items, has_more}` (`?unread=1`, `?before=<id>`, `?limit=` 1–100, default 50) |
+| POST | `/notifications/read` | Mark as read: `{"ids":[…]}` (up to 500) or `{"all":true}`; returns `{unread}` |
 | GET | `/me/events` | Per-user Server-Sent Events (new notifications) |
 | GET · PUT | `/projects/{key}/gitlab` | GitLab integration settings (read: members, write: owner) |
 | POST | `/projects/{key}/gitlab/secret` | Generate a new webhook secret (owner; returned once) |
