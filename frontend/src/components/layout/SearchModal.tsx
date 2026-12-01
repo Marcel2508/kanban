@@ -125,18 +125,28 @@ function SearchMeta({ hit, q, project }: { hit: SearchHit; q: string; project: b
   )
 }
 
-/** The text with every occurrence of q highlighted (case-insensitive, no overlaps). */
+const WORD_CHAR_START = /^[\p{L}\p{N}]/u
+const WORD_CHAR_END = /[\p{L}\p{N}]$/u
+
+/** The text with every match of q highlighted: case-insensitive, at word starts (as the search matches), no overlaps. */
 function Marked({ text, q }: { text: string; q: string }) {
   const lower = text.toLowerCase()
   // Offsets in lower must be offsets in text: a few characters (e.g. "İ") grow when lower-cased.
   if (q.length < 2 || lower.length !== text.length) return <>{text}</>
   const needle = q.toLowerCase()
+  // Like the search itself: a match starts a word, unless the query starts with punctuation ("#12").
+  const anywhere = !WORD_CHAR_START.test(needle)
   const out: ReactNode[] = []
   let from = 0
-  for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
+  for (let at = lower.indexOf(needle); at >= 0; ) {
+    if (!anywhere && WORD_CHAR_END.test(lower.slice(Math.max(0, at - 2), at))) {
+      at = lower.indexOf(needle, at + 1) // inside a word ("the" in "whether")
+      continue
+    }
     if (at > from) out.push(text.slice(from, at))
     out.push(<mark key={at}>{text.slice(at, at + needle.length)}</mark>)
     from = at + needle.length
+    at = lower.indexOf(needle, from)
   }
   out.push(text.slice(from))
   return <>{out}</>

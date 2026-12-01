@@ -597,6 +597,34 @@ func TestMCPEpics(t *testing.T) {
 	}
 	m.fails("search_issues", map[string]any{"query": "Sub", "epic": "WEB-4"}, "invalid_epic")
 	m.fails("search_issues", map[string]any{"query": "Sub", "limit": 500}, "limit")
+
+	// Hits carry status, type, assignee, project, the epic's title and (description matches) a snippet;
+	// case is ignored for umlauts too.
+	m.ok("create_issue", map[string]any{"project_key": "WEB", "title": "Wording", "assignee": "mia",
+		"description": "## Notes\n\nText **ÜBER** die Kasse anpassen"}, nil)
+	var hits struct {
+		Issues []struct {
+			Key       string  `json:"key"`
+			Status    string  `json:"status"`
+			Type      string  `json:"type"`
+			Assignee  *string `json:"assignee"`
+			Project   string  `json:"project"`
+			EpicTitle *string `json:"epic_title"`
+			Snippet   string  `json:"snippet"`
+		} `json:"issues"`
+	}
+	m.ok("search_issues", map[string]any{"query": "über"}, &hits)
+	if len(hits.Issues) != 1 {
+		t.Fatalf("umlaut search = %+v", hits.Issues)
+	}
+	if h := hits.Issues[0]; h.Status == "" || h.Assignee == nil || *h.Assignee != "mia" || h.Project == "" || h.Snippet != "Notes Text ÜBER die Kasse anpassen" {
+		t.Fatalf("description hit = %+v", h)
+	}
+	hits.Issues = nil // omitted fields must not survive from the previous result
+	m.ok("search_issues", map[string]any{"query": "Sub"}, &hits)
+	if len(hits.Issues) != 1 || hits.Issues[0].EpicTitle == nil || *hits.Issues[0].EpicTitle != "Checkout" || hits.Issues[0].Snippet != "" {
+		t.Fatalf("subtask hit = %+v", hits.Issues)
+	}
 }
 
 // TestMCPEpicTypeAndRoadmap covers the rest of what the roadmap UI does, by name: the epic type with

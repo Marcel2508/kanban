@@ -115,7 +115,8 @@ describe('search dialog', () => {
 
   it('highlights every match, also where lower-casing changes the length; says when nothing matched', async () => {
     const f = mockFetch({
-      'GET /api/search?q=ab': [hit({ id: 1, key: 'WEB-1', title: 'ab AB xab' }), hit({ id: 2, key: 'WEB-2', title: 'İstanbul ab' })],
+      'GET /api/search?q=ab': [hit({ id: 1, key: 'WEB-1', title: 'ab AB-abc xab äab' }), hit({ id: 2, key: 'WEB-2', title: 'İstanbul ab' })],
+      'GET /api/search?q=%2312': [hit({ id: 3, key: 'WEB-3', title: 'Fix x#12 and #12' })],
       'GET /api/search?q=zz': [],
     })
     vi.stubGlobal('fetch', f.fn)
@@ -123,10 +124,14 @@ describe('search dialog', () => {
     const input = screen.getByRole('combobox')
     fireEvent.change(input, { target: { value: 'ab' } })
     const first = (await screen.findAllByRole('option'))[0]!.querySelector('.search-title')!
+    // word starts only, like the search: not inside "xab" or "äab"
     expect([...first.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['ab', 'AB', 'ab'])
-    expect(first.textContent).toBe('ab AB xab')
+    expect(first.textContent).toBe('ab AB-abc xab äab')
     // "İ".toLowerCase() has two characters: no misplaced marks, the text stays intact
     expect(screen.getByText('İstanbul ab').querySelector('mark')).toBeNull()
+    // a query starting with punctuation matches anywhere
+    fireEvent.change(input, { target: { value: '#12' } })
+    expect([...(await screen.findByText(/^Fix/)).querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['#12', '#12'])
     fireEvent.change(input, { target: { value: 'zz' } })
     expect((await screen.findByRole('status')).textContent).toBe('No results')
     expect(screen.queryByRole('listbox')).toBeNull() // a listbox may only hold options

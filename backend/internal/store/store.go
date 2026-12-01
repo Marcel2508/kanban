@@ -4,11 +4,14 @@ package store
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"kanban/internal/textx"
+
+	"modernc.org/sqlite"
 )
 
 // DB wraps *sql.DB. Writes use BEGIN IMMEDIATE (_txlock=immediate); inside a transaction
@@ -333,6 +336,28 @@ ALTER TABLE issues ADD COLUMN start_date TEXT;
 ALTER TABLE issues ADD COLUMN target_date TEXT;
 CREATE INDEX issues_epic ON issues(epic_id);
 `,
+}
+
+// contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case
+// ignored for every letter (SQLite's LIKE folds only A–Z and matches inside words). NULL text is 0.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("contains_word", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		text, query := sqlText(args[0]), sqlText(args[1])
+		if textx.ContainsWord(text, query) {
+			return int64(1), nil
+		}
+		return int64(0), nil
+	})
+}
+
+func sqlText(v driver.Value) string {
+	switch v := v.(type) {
+	case string:
+		return v
+	case []byte:
+		return string(v)
+	}
+	return ""
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

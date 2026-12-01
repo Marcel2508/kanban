@@ -24,9 +24,10 @@ func (svc *Service) Search(w http.ResponseWriter, r *http.Request, u *domain.Use
 		httpx.WriteJSON(w, 200, []domain.SearchHit{})
 		return nil
 	}
-	like := textx.LikeContains(q)
-	where := `WHERE (i.title LIKE ? ESCAPE '\' OR i.description LIKE ? ESCAPE '\' OR (p.key || '-' || i.number) = ? COLLATE NOCASE)`
-	args := []any{like, like, q}
+	// The query must start a word ("the" finds "theme", not "whether"); case is ignored for every
+	// letter, "über" finds "Über" (contains_word, registered by store).
+	where := `WHERE (contains_word(i.title, ?) OR contains_word(i.description, ?) OR (p.key || '-' || i.number) = ? COLLATE NOCASE)`
+	args := []any{q, q, q}
 	if !u.IsAdmin {
 		where += ` AND i.project_id IN (SELECT project_id FROM project_members WHERE user_id = ?)`
 		args = append(args, u.ID)
@@ -118,24 +119,12 @@ func searchHits(q store.Querier, res []domain.IssueSummary, query string) ([]dom
 		default:
 			h.StatusTone = "active"
 		}
-		if !strings.Contains(likeFold(h.Title), likeFold(query)) {
+		if !textx.ContainsWord(h.Title, query) {
 			h.Snippet = snippet(desc, query)
 		}
 		hits[n] = h
 	}
 	return hits, rows.Err()
-}
-
-// likeFold lower-cases ASCII letters only, the way SQLite's LIKE compares: there "ä" does not match
-// "Ä", so a full Unicode fold would claim title matches the search didn't make (and drop the snippet).
-// It keeps the number of runes.
-func likeFold(s string) string {
-	return strings.Map(func(r rune) rune {
-		if 'A' <= r && r <= 'Z' {
-			return r + 'a' - 'A'
-		}
-		return r
-	}, s)
 }
 
 // Snippet window: runes before the match and in total.
@@ -150,8 +139,8 @@ func snippet(text, query string) string {
 	}
 	for _, t := range []string{markdownText(text), text} {
 		t = strings.Join(strings.Fields(t), " ")
-		folded := likeFold(t)
-		at := strings.Index(folded, likeFold(query))
+		folded := textx.Fold(t) // same runes as t, so rune positions carry over
+		at := textx.WordIndex(folded, textx.Fold(query))
 		if at < 0 {
 			continue
 		}

@@ -18,8 +18,12 @@ func TestSnippet(t *testing.T) {
 		{"short\n\ntext", "text", "short text"},
 		{"no match", "xyz", ""},
 		{"see  the\n refund", "the   refund", "see the refund"}, // whitespace in the query is collapsed too
-		// SQLite's LIKE folds ASCII only: the snippet shows what it matched ("ärger"), not "Ärger".
-		{"Ärger " + strings.Repeat("x", 200) + " ärger", "ärger", "…" + strings.Repeat("x", 39) + " ärger"},
+		// Only word starts match: the window goes to "the", not into "whether".
+		{"whether " + strings.Repeat("x ", 60) + "the end", "the", "…" + strings.Repeat("x ", 20) + "the end"},
+		// Case is ignored for umlauts too: the first "Ärger" is the match.
+		{strings.Repeat("x", 200) + " Ärger und ärger", "ärger", "…" + strings.Repeat("x", 39) + " Ärger und ärger"},
+		// Folding keeps rune positions, also for letters whose lower case is shorter in bytes (İ → i).
+		{strings.Repeat("İ", 60) + " Treffer", "treffer", "…" + strings.Repeat("İ", 39) + " Treffer"},
 	} {
 		if got := snippet(c.text, c.query); got != c.want {
 			t.Fatalf("snippet(%q, %q) = %q, want %q", c.text, c.query, got, c.want)
@@ -41,11 +45,5 @@ func TestSnippetStripsMarkdown(t *testing.T) {
 	// A query with Markdown syntax still finds its match in the raw text.
 	if got := snippet("use **bold** here", "**bold**"); got != "use **bold** here" {
 		t.Fatalf("got %q", got)
-	}
-}
-
-func TestLikeFold(t *testing.T) {
-	if got := likeFold("ÄbC-ß Ö"); got != "Äbc-ß Ö" {
-		t.Fatalf("likeFold = %q", got)
 	}
 }

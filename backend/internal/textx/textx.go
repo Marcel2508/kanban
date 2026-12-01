@@ -74,8 +74,39 @@ func Truncate(s string, n int) string {
 	return strings.TrimSpace(string([]rune(s)[:n])) + "…"
 }
 
-// LikeContains returns a SQL LIKE pattern matching s anywhere (use with ESCAPE '\').
-func LikeContains(s string) string { return "%" + likeEscaper.Replace(s) + "%" }
+// Fold lower-cases every letter, rune by rune (Unicode, so "Ü" → "ü"; the number of runes stays the
+// same): the case-insensitive form text search compares. SQLite's own LIKE ignores case only for A–Z.
+func Fold(s string) string { return strings.Map(unicode.ToLower, s) }
+
+// WordIndex returns the byte index of the first occurrence of query in text that starts a word (it is
+// at the start or follows a character that is neither letter nor digit), or -1. A query that itself
+// starts with punctuation ("#12", ".env") may start anywhere. Both are compared as given: fold them
+// first for a case-insensitive search. So "the" finds "the" and "theme", but not "whether".
+func WordIndex(text, query string) int {
+	if query == "" {
+		return -1
+	}
+	first, _ := utf8.DecodeRuneInString(query)
+	anywhere := !isWordRune(first)
+	for from := 0; from <= len(text); {
+		i := strings.Index(text[from:], query)
+		if i < 0 {
+			return -1
+		}
+		at := from + i
+		if prev, _ := utf8.DecodeLastRuneInString(text[:at]); anywhere || at == 0 || !isWordRune(prev) {
+			return at
+		}
+		_, size := utf8.DecodeRuneInString(text[at:])
+		from = at + size
+	}
+	return -1
+}
+
+// ContainsWord reports whether query occurs at the start of a word of text, ignoring case.
+func ContainsWord(text, query string) bool { return WordIndex(Fold(text), Fold(query)) >= 0 }
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // LikePrefix returns a SQL LIKE pattern matching values that start with s (ESCAPE '\').
 func LikePrefix(s string) string { return likeEscaper.Replace(s) + "%" }

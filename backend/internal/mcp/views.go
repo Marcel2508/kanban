@@ -59,6 +59,33 @@ func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
 	return v
 }
 
+// agentSearchHit is a search_issues hit: the issue plus where it lives and why it matched.
+type agentSearchHit struct {
+	agentIssue
+	Project   string  `json:"project"`
+	EpicTitle *string `json:"epic_title,omitempty"` // for subtasks: their parent's epic
+	Snippet   string  `json:"snippet,omitempty"`    // description text around the match (title didn't match)
+}
+
+// searchView renders a hit with the project's names; if the project can't be loaded, the names the
+// search itself returned stand in (status, type, assignee).
+func (c *session) searchView(h domain.SearchHit) agentSearchHit {
+	v := agentSearchHit{Project: h.ProjectName, EpicTitle: h.EpicTitle, Snippet: h.Snippet}
+	if b, err := c.bundle(projectOfIssue(h.Key)); err == nil {
+		v.agentIssue = c.view(b, h.IssueSummary)
+		return v
+	}
+	v.agentIssue = agentIssue{
+		Key: h.Key, Title: h.Title, Status: h.Status, Done: h.StatusTone == "done", Priority: h.Priority,
+		Assignee: h.AssigneeName, Parent: h.ParentKey, Epic: h.EpicKey, IsEpic: h.IsEpic,
+		UpdatedAt: h.UpdatedAt, URL: c.b.AppURL() + "/i/" + h.Key,
+	}
+	if h.TypeName != nil {
+		v.Type = *h.TypeName
+	}
+	return v
+}
+
 func epicProgress(i domain.IssueSummary) string {
 	return fmt.Sprintf("%d/%d issues done", i.ChildDone, i.ChildCount)
 }

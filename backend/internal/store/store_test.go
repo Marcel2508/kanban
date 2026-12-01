@@ -96,3 +96,27 @@ func TestHelpers(t *testing.T) {
 		t.Errorf("Now format: %s", Now())
 	}
 }
+
+func TestContainsWordFunction(t *testing.T) {
+	db, _ := open(t)
+	for _, c := range []struct {
+		text  any
+		query string
+		want  int
+	}{
+		{"Über den Checkout", "über", 1}, // case ignored for umlauts
+		{"whether the sun", "the", 1},    // "the" as a word
+		{"whether", "the", 0},            // not inside a word
+		{"Theme park", "the", 1},         // at a word start
+		{"see #12 now", "#12", 1},
+		{nil, "x", 0},
+	} {
+		var got int
+		if err := db.QueryRow(`SELECT contains_word(?, ?)`, c.text, c.query).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Fatalf("contains_word(%v, %q) = %d, want %d", c.text, c.query, got, c.want)
+		}
+	}
+}

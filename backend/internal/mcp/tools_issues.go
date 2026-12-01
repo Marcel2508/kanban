@@ -204,7 +204,8 @@ var toolGetIssue = tool{
 var toolSearchIssues = tool{
 	Name: "search_issues", Title: "Search issues", ReadOnly: true,
 	Description: "Full-text search in titles and descriptions (or an exact issue key) across all accessible projects. Returns up to 30 hits (limit: up to 100), most recently updated first. " +
-		"Each hit shows its epic; epic narrows the search to one epic's issues (subtasks included) or to issues without epic.",
+		"The text must start a word (\"the\" finds \"theme\", not \"whether\"); case is ignored, also for umlauts. Each hit is the issue (status, type, assignee, epic …) plus its project, its epic's title (for subtasks: the parent's epic) " +
+		"and, when only the description matched, a snippet of the text around the match. epic narrows the search to one epic's issues (subtasks included) or to issues without epic.",
 	Schema: obj([]string{"query"}, map[string]any{
 		"query":       p("string", "Search text (min. 2 characters) or issue key"),
 		"project_key": p("string", "Restrict to one project"),
@@ -226,17 +227,13 @@ var toolSearchIssues = tool{
 		if n := a.int("limit", 0); n != 0 {
 			path += "&limit=" + strconv.Itoa(n)
 		}
-		var hits []domain.IssueSummary
+		var hits []domain.SearchHit
 		if err := c.api("GET", path, nil, &hits); err != nil {
 			return nil, err
 		}
-		out := []agentIssue{}
+		out := []agentSearchHit{}
 		for _, h := range hits {
-			b, err := c.bundle(projectOfIssue(h.Key))
-			if err != nil {
-				continue
-			}
-			out = append(out, c.view(b, h))
+			out = append(out, c.searchView(h))
 		}
 		return map[string]any{"issues": out}, nil
 	},

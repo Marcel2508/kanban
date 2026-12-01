@@ -383,9 +383,12 @@ func TestSearch(t *testing.T) {
 	if got := search(f.member, "web-2"); len(got) == 0 || got[0] != "WEB-2" {
 		t.Fatalf("key search = %v", got)
 	}
-	// LIKE wildcards are escaped.
-	if got := search(f.member, "0%25"); len(got) != 1 || got[0] != "WEB-3" {
+	// % and _ are plain characters; matches start a word ("0%" is inside "100%").
+	if got := search(f.member, "100%25"); len(got) != 1 || got[0] != "WEB-3" {
 		t.Fatalf("percent search = %v", got)
+	}
+	if got := search(f.member, "0%25"); len(got) != 0 {
+		t.Fatalf("match inside a word = %v", got)
 	}
 	if got := search(f.member, "__"); len(got) != 0 {
 		t.Fatalf("underscore wildcard not escaped: %v", got)

@@ -643,13 +643,31 @@ func TestSearchHitsCarryWhatTheListShows(t *testing.T) {
 		t.Fatalf("epic hit = %+v", ep)
 	}
 
-	// SQLite's LIKE folds ASCII only: "ärger" matched the description, not the title "Ärger …", so the hit
-	// carries the description snippet (Markdown markers removed).
-	f.createIssue(f.member, map[string]any{"title": "Ärger im Checkout", "description": "## Notes\n\n- **viel ärger** mit Zahlungen"})
+	// Case is ignored for umlauts too ("über" finds "Über"), in titles and descriptions; a description hit
+	// carries the snippet as plain text (Markdown markers removed).
+	title := f.createIssue(f.member, map[string]any{"title": "Über den Checkout"})
+	desc := f.createIssue(f.member, map[string]any{"title": "Zahlungen", "description": "## Notes\n\n- **ÜBER** alles reden"})
 	var uml []domain.SearchHit
-	f.member.must("GET", "/api/search?q=%C3%A4rger", nil, 200, &uml)
-	if len(uml) != 1 || uml[0].Snippet != "Notes viel ärger mit Zahlungen" {
-		t.Fatalf("umlaut hit = %+v", uml)
+	f.member.must("GET", "/api/search?q=%C3%BCber", nil, 200, &uml) // "über"
+	byKey := map[string]domain.SearchHit{}
+	for _, h := range uml {
+		byKey[h.Key] = h
+	}
+	if len(uml) != 2 || byKey[title.Key].Snippet != "" || byKey[desc.Key].Snippet != "Notes ÜBER alles reden" {
+		t.Fatalf("umlaut hits = %+v", uml)
+	}
+	// Matches start a word: "über" doesn't find "gegenüber", "the" doesn't find "whether".
+	f.createIssue(f.member, map[string]any{"title": "Gegenüber", "description": "whether or not"})
+	var none []domain.SearchHit
+	f.member.must("GET", "/api/search?q=the", nil, 200, &none)
+	for _, h := range none {
+		if h.Title == "Gegenüber" {
+			t.Fatalf("match inside a word: %+v", h)
+		}
+	}
+	f.member.must("GET", "/api/search?q=%C3%BCber", nil, 200, &uml)
+	if len(uml) != 2 {
+		t.Fatalf("über inside gegenüber matched: %+v", uml)
 	}
 	// One character is too short, also when it takes two bytes.
 	var short []domain.SearchHit
