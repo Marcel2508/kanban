@@ -64,6 +64,17 @@ func (l *Limiter) Fail(key string) {
 	}
 }
 
+// KeyBytes returns the total length of the tracked keys (tests).
+func (l *Limiter) KeyBytes() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for k := range l.hits {
+		n += len(k)
+	}
+	return n
+}
+
 // Len returns the number of tracked keys (tests).
 func (l *Limiter) Len() int {
 	l.mu.Lock()

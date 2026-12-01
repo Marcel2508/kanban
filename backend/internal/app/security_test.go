@@ -1182,6 +1182,40 @@ func TestSecLoginRateLimitNotBypassable(t *testing.T) {
 	}
 }
 
+// Failed logins are remembered per account for the limiter window. The login name is
+// attacker-chosen (up to the JSON body limit), so it must not be kept verbatim: 1 MB names from
+// many addresses would otherwise pile up gigabytes. The per-account limit still applies.
+func TestSecLoginLimiterKeysBounded(t *testing.T) {
+	e := newEnv(t)
+	e.client().must("POST", "/api/setup", map[string]any{"email": "a@example.com", "username": "known", "name": "A", "password": "password123"}, 201, nil)
+	huge := strings.Repeat("x", 1<<20)
+	for i := 0; i < 5; i++ {
+		st, _, _ := rawReq(t, e, "POST", "/api/auth/login", map[string]string{"X-Requested-With": "x"},
+			[]byte(`{"login":"`+huge+fmt.Sprint(i)+`","password":"guess"}`))
+		if st != 401 {
+			t.Fatalf("login %d: %d", i, st)
+		}
+	}
+	if n := e.app.auth.Limiter.KeyBytes(); n > 4096 {
+		t.Fatalf("limiter keeps %d bytes of keys after 5 failed logins (login names stored verbatim)", n)
+	}
+	// The per-account limit still counts across addresses, case-insensitively.
+	e.app.settings.ForceTrustProxy(true)
+	var last int
+	for i := 0; i < auth.LoginMaxFailsAccount+1; i++ {
+		login := "known"
+		if i%2 == 1 {
+			login = "KNOWN"
+		}
+		last, _, _ = rawReq(t, e, "POST", "/api/auth/login", map[string]string{
+			"X-Requested-With": "x", "X-Forwarded-For": fmt.Sprintf("10.9.%d.%d", i/250, i%250),
+		}, []byte(`{"login":"`+login+`","password":"guess"}`))
+	}
+	if last != 429 {
+		t.Errorf("per-account limit: last status %d, want 429", last)
+	}
+}
+
 // ---------- 9. attachments: no stored XSS, no header injection ----------
 
 func TestSecAttachmentsNoActiveContent(t *testing.T) {

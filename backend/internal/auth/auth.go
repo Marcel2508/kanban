@@ -327,7 +327,9 @@ func (svc *Service) Login(w http.ResponseWriter, r *http.Request) error {
 	login := strings.TrimSpace(in.Login)
 	// Per-IP limit stops single-source guessing; the (higher) per-account limit stops
 	// distributed guessing against one account.
-	acct := "acct:" + strings.ToLower(login)
+	// Hashed: the login is attacker-chosen (up to the 2 MB body limit) and the key stays in memory
+	// for the limiter window.
+	acct := "acct:" + tokenutil.Hash(strings.ToLower(login))
 	if svc.Limiter.Blocked(ip, LoginMaxFails) || svc.Limiter.Blocked(acct, LoginMaxFailsAccount) {
 		return httpx.NewError(429, "too_many_attempts", "too many failed attempts, try again later")
 	}
