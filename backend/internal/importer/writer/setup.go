@@ -114,7 +114,7 @@ func (w *importWriter) setupLabelsAndTypes(tx *sql.Tx) error {
 		}
 	}
 	if w.newProject && !hasTypes {
-		if err := planning.InsertDefaultTypes(tx, w.pid, w.actor.Lang); err != nil {
+		if err := planning.InsertDefaultTypes(tx, w.pid, w.lang()); err != nil {
 			return err
 		}
 	}
@@ -382,7 +382,11 @@ func (w *importWriter) setupLanes(tx *sql.Tx) error {
 		}
 	}
 	if len(lanes) == 0 { // new project without statuses: sensible defaults
-		for i, name := range []string{"Zu erledigen", "In Arbeit", "Erledigt"} {
+		names := []string{"Zu erledigen", "In Arbeit", "Erledigt"}
+		if w.lang() == "en" {
+			names = []string{"To Do", "In Progress", "Done"}
+		}
+		for i, name := range names {
 			res, err := tx.Exec(`INSERT INTO lanes (project_id, name, position, is_done) VALUES (?, ?, ?, ?)`, w.pid, name, i, i == 2)
 			if err != nil {
 				return err
@@ -465,8 +469,8 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 			id, row.Result = mid, "matched"
 		} else if w.opt.CreateUsers && !inactive && textx.ValidEmail(email) {
 			uname := w.uniqueUsername(firstNonEmpty(iu.Username, strings.Split(email, "@")[0], name), byUsername)
-			res, err := tx.Exec(`INSERT INTO users (email, username, name, password_hash, lang, created_at) VALUES (?, ?, ?, ?, 'de', ?)`,
-				email, uname, name, "!import", store.Now())
+			res, err := tx.Exec(`INSERT INTO users (email, username, name, password_hash, lang, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				email, uname, name, "!import", w.lang(), store.Now())
 			if err != nil {
 				return fmt.Errorf("create user %s: %w", email, err)
 			}

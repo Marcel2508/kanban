@@ -123,6 +123,7 @@ type importCLIFlags struct {
 	userMap       string
 	yes           bool
 	jsonOut       bool
+	lang          string
 }
 
 func registerCommonImportFlags(fs *flag.FlagSet) *importCLIFlags {
@@ -138,6 +139,7 @@ func registerCommonImportFlags(fs *flag.FlagSet) *importCLIFlags {
 	fs.StringVar(&c.userMap, "user-map", "", "people mapping, e.g. 'jdoe=john,Anna Schmidt=anna@company.com' (source username, e-mail or name = Kanban username or e-mail; '=-' skips a person)")
 	fs.BoolVar(&c.yes, "yes", false, "import without asking for confirmation")
 	fs.BoolVar(&c.jsonOut, "json", false, "print the report as JSON")
+	fs.StringVar(&c.lang, "lang", "", "language of texts the import writes (default lanes and types, \"(imported)\" comment prefix) and of created users: de or en (default: the acting user's language)")
 	return c
 }
 
@@ -251,7 +253,11 @@ func cmdImport(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	opts := writer.Options{
 		Into: common.into, Key: common.key, CreateUsers: common.createUsers, As: common.as,
-		DryRun: common.dryRun, NoAttachments: common.noAttachments, StatusMap: statusMap, UserMap: userMap,
+		DryRun: common.dryRun, NoAttachments: common.noAttachments, StatusMap: statusMap, UserMap: userMap, Lang: common.lang,
+	}
+	if opts.Lang != "" && opts.Lang != "de" && opts.Lang != "en" {
+		fmt.Fprintln(stderr, "--lang must be de or en")
+		return 2
 	}
 	if !opts.DryRun && !common.yes && isTerminal(stdin) {
 		target := opts.Into

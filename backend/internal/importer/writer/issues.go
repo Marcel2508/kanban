@@ -118,7 +118,7 @@ func (w *importWriter) planIssues(tx *sql.Tx, order []*importer.Issue) error {
 func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) error {
 	title := textx.CleanTitle(is.Title)
 	if title == "" {
-		title = "(ohne Titel)"
+		title = w.tr("(ohne Titel)", "(untitled)")
 	}
 	desc := strings.TrimSpace(w.rewriteText(is.Description))
 	if textx.RuneLen(desc) > textx.MaxDescription {

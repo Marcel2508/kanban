@@ -51,6 +51,7 @@ type Options struct {
 	NoAttachments bool              // skip attachment downloads
 	StatusMap     map[string]string // lower(source status name) → lane name
 	UserMap       map[string]string // lower(source username, e-mail or name) → local username or e-mail
+	Lang          string            // "de" or "en" for texts the import writes; default: the acting user's language
 }
 
 // Count is the per-kind result of an import.
@@ -338,6 +339,27 @@ func (w *importWriter) resolveActor() error {
 	}
 	w.actor = u
 	return nil
+}
+
+// lang is the language of the texts the import writes (default lanes and types, comment prefixes,
+// placeholders) and of the users it creates: --lang, else the acting user's language.
+func (w *importWriter) lang() string {
+	l := w.opt.Lang
+	if l == "" && w.actor != nil {
+		l = w.actor.Lang
+	}
+	if l == "en" {
+		return "en"
+	}
+	return "de"
+}
+
+// tr picks the German or English text.
+func (w *importWriter) tr(de, en string) string {
+	if w.lang() == "en" {
+		return en
+	}
+	return de
 }
 
 func (w *importWriter) loadMaps() error {

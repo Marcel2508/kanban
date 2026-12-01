@@ -58,8 +58,8 @@ func (w *importWriter) writeComments() error {
 					if uid := w.users[c.AuthorID]; uid != 0 {
 						author = uid
 					} else {
-						name := firstNonEmpty(c.AuthorName, w.userNames[c.AuthorID], "Unbekannt")
-						body = "**" + textx.CleanName(name) + "** (importiert):\n\n" + body
+						name := firstNonEmpty(c.AuthorName, w.userNames[c.AuthorID], w.tr("Unbekannt", "Unknown"))
+						body = "**" + textx.CleanName(name) + "** " + w.tr("(importiert)", "(imported)") + ":\n\n" + body
 					}
 					if textx.RuneLen(body) > textx.MaxComment {
 						body = textx.CutRunes(body, textx.MaxComment)

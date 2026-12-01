@@ -49,6 +49,7 @@ kanban version
 | `--user-map 'a=b,…'` | Map people explicitly: source username, email or display name = Kanban username or email, e.g. `'jdoe=john,Anna Schmidt=anna@company.com'`. Wins over the automatic matching. `Name=-` skips a person (never matched or created). |
 | `--no-attachments` | Don't import attachments. |
 | `--as USER` | Who imports (shown in the history, and reporter of issues whose reporter is unmapped). Default: the first active admin. New projects require an admin; `--into` requires an admin or an owner of the project. |
+| `--lang de\|en` | Language of the texts the import writes: default lanes and types of a new project, the “(imported)” / “(importiert)” comment prefix, “(untitled)” / “(ohne Titel)”, and the language of created users. Default: the language of the importing user (`--as`). |
 | `--yes` | No confirmation prompt (for scripts). Without a terminal there is never a prompt. |
 | `--json` | Print the report as JSON. |
 | `--data-dir DIR` | Data directory (default: `$DATA_DIR` or `./data`). |
@@ -105,7 +106,7 @@ hierarchy), Kanban corrects them and lists each correction with the number of is
 3. Unmapped people:
    - The assignee stays empty.
    - The importing user (`--as`) becomes the reporter.
-   - Comments are posted by the importing user and start with the author's name in bold and “(importiert)”, so the
+   - Comments are posted by the importing user and start with the author's name in bold and “(imported)” (in German: “(importiert)”, see `--lang`), so the
      author stays visible.
 
 Mapped people who appear in the import (as assignee, reporter, or author of a comment or attachment) become members of
@@ -177,7 +178,7 @@ kanban import json --file web.json --create-users
 ```
 
 All references inside the file use `external_id` (free-form strings, unique per kind).
-Only `issues[].external_id` is required and every issue should have a `title` (an empty one becomes “(ohne Titel)”);
+Only `issues[].external_id` is required and every issue should have a `title` (an empty one becomes “(untitled)” / “(ohne Titel)”, see `--lang`);
 everything else is optional.
 
 ```json

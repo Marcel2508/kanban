@@ -109,7 +109,7 @@ func TestImportNewProject(t *testing.T) {
 	if ts := f.projectTypes(five.Key[:strings.Index(five.Key, "-")]); len(ts) != 1 || ts[0].Name != "Bug" || ts[0].Icon != "bug" || five.TypeID == nil || *five.TypeID != ts[0].ID {
 		t.Fatalf("imported types %+v / %v", ts, five.TypeID)
 	}
-	if len(five.Comments) != 2 || five.Comments[0].UserID != nil || !strings.HasPrefix(five.Comments[0].Body, "**Eva Extern** (importiert):") ||
+	if len(five.Comments) != 2 || five.Comments[0].UserID != nil || !strings.HasPrefix(five.Comments[0].Body, "**Eva Extern** (imported):") ||
 		five.Comments[0].CreatedAt != "2025-12-02T10:00:00Z" || five.Comments[1].UserID == nil || *five.Comments[1].UserID != f.uid["mia"] {
 		t.Fatalf("comments %+v", five.Comments)
 	}
@@ -188,7 +188,7 @@ func TestImportIntoExistingProject(t *testing.T) {
 		t.Fatalf("key changes %v", changes)
 	}
 	two := f.issueKey("WEB-2")
-	if two.Description != "fixes WEB-4 and WEB-2, not FOO-1" || two.Comments[0].Body != "**Unbekannt** (importiert):\n\ndup of WEB-4" {
+	if two.Description != "fixes WEB-4 and WEB-2, not FOO-1" || two.Comments[0].Body != "**Unknown** (imported):\n\ndup of WEB-4" {
 		t.Fatalf("rewrite: %q / %q", two.Description, two.Comments[0].Body)
 	}
 	if f.issueKey("WEB-4").Title != "collides" || f.issueKey("WEB-1").Title != "existing" {
@@ -238,7 +238,7 @@ func TestImportCreateUsers(t *testing.T) {
 	if eva.Username != "eva" || eva.HasPassword || eva.IsAdmin || !eva.IsActive {
 		t.Fatalf("created user %+v", eva)
 	}
-	if five := f.issueKey("ABC-5"); *five.ReporterID != eva.ID || five.Comments[0].UserID == nil || strings.Contains(five.Comments[0].Body, "importiert") {
+	if five := f.issueKey("ABC-5"); *five.ReporterID != eva.ID || five.Comments[0].UserID == nil || strings.Contains(five.Comments[0].Body, "imported") {
 		t.Fatalf("reporter/comment should map to the new user")
 	}
 	// a created user cannot log in with a password
@@ -511,5 +511,48 @@ func TestImportSkipsPeopleWhoLeft(t *testing.T) {
 	}
 	if f.issueKey("ABC-7").AssigneeID != nil {
 		t.Fatal("assignee of a skipped person was set")
+	}
+}
+
+// The texts an import writes follow --lang, else the acting user's language (the fixture admin uses English).
+func TestImportTextsFollowTheLanguage(t *testing.T) {
+	for _, c := range []struct {
+		lang                             string
+		lanes                            []string
+		task, prefix, untitled, userLang string
+	}{
+		{"", []string{"To Do", "In Progress", "Done"}, "Task", "**Ghost** (imported):", "(untitled)", "en"},
+		{"de", []string{"Zu erledigen", "In Arbeit", "Erledigt"}, "Aufgabe", "**Ghost** (importiert):", "(ohne Titel)", "de"},
+	} {
+		f := newFixture(t)
+		b := &importer.Bundle{
+			Source: "test", SourceURL: "https://src.example",
+			Project: importer.Project{ExternalID: "p", Key: "LNG", Name: "Lang"},
+			Users:   []importer.User{{ExternalID: "eva", Name: "Eva Extern", Email: "eva@extern.test", Active: true}},
+			Issues: []importer.Issue{{ExternalID: "1", Key: "LNG-1", Number: 1, Title: "  ",
+				Comments: []importer.Comment{{AuthorID: "eva", AuthorName: "Eva Extern", Body: "hi"}, {AuthorName: "Ghost", Body: "boo"}}}},
+		}
+		// no statuses: the new project gets default lanes; no types: the default types
+		mustImport(t, f.app, b, writer.Options{Lang: c.lang, CreateUsers: true, UserMap: map[string]string{}})
+		var pd struct {
+			Lanes []domain.Lane      `json:"lanes"`
+			Types []domain.IssueType `json:"issue_types"`
+		}
+		f.admin.must("GET", "/api/projects/LNG", nil, 200, &pd)
+		var lanes []string
+		for _, l := range pd.Lanes {
+			lanes = append(lanes, l.Name)
+		}
+		if strings.Join(lanes, ",") != strings.Join(c.lanes, ",") || pd.Types[0].Name != c.task {
+			t.Fatalf("lang %q: lanes %v, first type %q", c.lang, lanes, pd.Types[0].Name)
+		}
+		one := f.issue("LNG-1")
+		if one.Title != c.untitled || len(one.Comments) != 2 || !strings.HasPrefix(one.Comments[1].Body, c.prefix) {
+			t.Fatalf("lang %q: title %q, comments %+v", c.lang, one.Title, one.Comments)
+		}
+		var userLang string
+		if err := f.app.db.QueryRow(`SELECT lang FROM users WHERE email = 'eva@extern.test'`).Scan(&userLang); err != nil || userLang != c.userLang {
+			t.Fatalf("lang %q: created user's language %q (%v)", c.lang, userLang, err)
+		}
 	}
 }
