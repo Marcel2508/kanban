@@ -96,20 +96,7 @@ func scanType(row interface{ Scan(...any) error }) (*domain.IssueType, error) {
 
 // TypesFor lists a project's issue types in their order.
 func TypesFor(q store.Querier, pid int64) ([]*domain.IssueType, error) {
-	rows, err := q.Query(`SELECT `+typeCols+` FROM issue_types WHERE project_id = ? ORDER BY position, id`, pid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*domain.IssueType{}
-	for rows.Next() {
-		t, err := scanType(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, rows.Err()
+	return store.ScanAll(q, scanType, `SELECT `+typeCols+` FROM issue_types WHERE project_id = ? ORDER BY position, id`, pid)
 }
 
 // DefaultTypeID returns the project's default type (nil when it has none); never the epic type.
@@ -142,21 +129,7 @@ func TypeName(q store.Querier, id *int64) string {
 }
 
 func (svc *Service) typeForUser(u *domain.User, id int64) (*domain.IssueType, string, error) {
-	t, err := scanType(svc.DB.QueryRow(`SELECT `+typeCols+` FROM issue_types WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", httpx.ErrNotFound
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	role, err := svc.Auth.Role(u, t.ProjectID)
-	if err != nil {
-		return nil, "", err
-	}
-	if role == "" {
-		return nil, "", httpx.ErrNotFound
-	}
-	return t, role, nil
+	return itemForUser(svc, u, svc.DB.QueryRow(`SELECT `+typeCols+` FROM issue_types WHERE id = ?`, id), scanType, func(t *domain.IssueType) int64 { return t.ProjectID })
 }
 
 var errTypeExists = httpx.NewError(409, "type_exists", "an issue type with this name already exists")

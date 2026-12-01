@@ -3,7 +3,6 @@ package planning
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"kanban/internal/access"
 	"kanban/internal/clock"
 	"kanban/internal/domain"
@@ -33,39 +32,12 @@ func ScanVersion(row interface{ Scan(...any) error }) (*domain.Version, error) {
 
 // VersionsFor lists unreleased versions first (by release date), then released ones (newest first).
 func VersionsFor(q store.Querier, pid int64) ([]*domain.Version, error) {
-	rows, err := q.Query(`SELECT `+VersionCols+` FROM versions WHERE project_id = ?
+	return store.ScanAll(q, ScanVersion, `SELECT `+VersionCols+` FROM versions WHERE project_id = ?
 		ORDER BY released, CASE WHEN released = 0 THEN COALESCE(release_date, '9999') END, release_date DESC, name COLLATE NOCASE`, pid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*domain.Version{}
-	for rows.Next() {
-		v, err := ScanVersion(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
 }
 
 func (svc *Service) versionForUser(u *domain.User, id int64) (*domain.Version, string, error) {
-	v, err := ScanVersion(svc.DB.QueryRow(`SELECT `+VersionCols+` FROM versions WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", httpx.ErrNotFound
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	role, err := svc.Auth.Role(u, v.ProjectID)
-	if err != nil {
-		return nil, "", err
-	}
-	if role == "" {
-		return nil, "", httpx.ErrNotFound
-	}
-	return v, role, nil
+	return itemForUser(svc, u, svc.DB.QueryRow(`SELECT `+VersionCols+` FROM versions WHERE id = ?`, id), ScanVersion, func(v *domain.Version) int64 { return v.ProjectID })
 }
 
 // CleanVersionName normalizes whitespace and validates a version name.

@@ -84,21 +84,8 @@ func strOrEmpty(p *string) string {
 
 // releaseChildren takes every issue out of epic id (the issue stops being an epic) and records it.
 func releaseChildren(q store.Querier, epicID, userID int64, epicKey string) error {
-	rows, err := q.Query(`SELECT id FROM issues WHERE epic_id = ?`, epicID)
+	ids, err := store.IDs(q, `SELECT id FROM issues WHERE epic_id = ?`, epicID)
 	if err != nil {
-		return err
-	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, id := range ids {

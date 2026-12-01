@@ -1,4 +1,5 @@
-// Package planning manages sprints and versions (fix versions) of a project.
+// Package planning manages the planning objects of a project: sprints, versions (fix versions),
+// labels and issue types (including the epic type).
 package planning
 
 import (
@@ -41,45 +42,39 @@ type Service struct {
 	Clock  clock.Clock
 }
 
-// SprintsFor lists a project's planned/active sprints in order, then the 20 most recently
-// closed ones.
-func SprintsFor(q store.Querier, pid int64) ([]*domain.Sprint, error) {
-	rows, err := q.Query(`SELECT `+SprintCols+` FROM (
-		SELECT * FROM sprints WHERE project_id = ? AND state != 'closed'
-		UNION ALL
-		SELECT * FROM (SELECT * FROM sprints WHERE project_id = ? AND state = 'closed' ORDER BY closed_at DESC LIMIT 20)
-	) ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END, COALESCE(start_date, created_at), id`, pid, pid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*domain.Sprint{}
-	for rows.Next() {
-		s, err := ScanSprint(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
-func (svc *Service) sprintForUser(u *domain.User, id int64) (*domain.Sprint, string, error) {
-	s, err := ScanSprint(svc.DB.QueryRow(`SELECT `+SprintCols+` FROM sprints WHERE id = ?`, id))
+// itemForUser scans one item of a project (sprint, version, label, type) from row and resolves the
+// caller's role in that project. A missing item and a project the caller is no member of both give
+// 404, so ids of other projects stay hidden.
+func itemForUser[T any](svc *Service, u *domain.User, row *sql.Row, scan func(store.Scanner) (*T, error), projectID func(*T) int64) (*T, string, error) {
+	v, err := scan(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", httpx.ErrNotFound
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	role, err := svc.Auth.Role(u, s.ProjectID)
+	role, err := svc.Auth.Role(u, projectID(v))
 	if err != nil {
 		return nil, "", err
 	}
 	if role == "" {
 		return nil, "", httpx.ErrNotFound
 	}
-	return s, role, nil
+	return v, role, nil
+}
+
+// SprintsFor lists a project's planned/active sprints in order, then the 20 most recently
+// closed ones.
+func SprintsFor(q store.Querier, pid int64) ([]*domain.Sprint, error) {
+	return store.ScanAll(q, ScanSprint, `SELECT `+SprintCols+` FROM (
+		SELECT * FROM sprints WHERE project_id = ? AND state != 'closed'
+		UNION ALL
+		SELECT * FROM (SELECT * FROM sprints WHERE project_id = ? AND state = 'closed' ORDER BY closed_at DESC LIMIT 20)
+	) ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END, COALESCE(start_date, created_at), id`, pid, pid)
+}
+
+func (svc *Service) sprintForUser(u *domain.User, id int64) (*domain.Sprint, string, error) {
+	return itemForUser(svc, u, svc.DB.QueryRow(`SELECT `+SprintCols+` FROM sprints WHERE id = ?`, id), ScanSprint, func(s *domain.Sprint) int64 { return s.ProjectID })
 }
 
 // ValidDate validates an optional YYYY-MM-DD date (nil/blank → nil).
@@ -316,7 +311,7 @@ func (svc *Service) CompleteSprint(w http.ResponseWriter, r *http.Request, u *do
 	// Subtasks whose parent is not in this sprint are judged on their own.
 	// The ids are collected first so the result does not depend on row update order.
 	const openLane = `lane_id IN (SELECT id FROM lanes WHERE project_id = ? AND is_done = 0)`
-	rows, err := tx.Query(`
+	move, err := store.IDs(tx, `
 		SELECT id FROM issues WHERE sprint_id = ? AND parent_id IS NULL AND (`+openLane+`
 			OR EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = issues.id AND c.`+openLane+`))
 		UNION
@@ -324,19 +319,6 @@ func (svc *Service) CompleteSprint(w http.ResponseWriter, r *http.Request, u *do
 			AND parent_id NOT IN (SELECT id FROM issues WHERE sprint_id = ?) AND `+openLane,
 		s.ID, s.ProjectID, s.ProjectID, s.ID, s.ID, s.ProjectID)
 	if err != nil {
-		return err
-	}
-	var move []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		move = append(move, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	now := clock.Stamp(svc.Clock)

@@ -533,20 +533,10 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 	}
 	rows.Close()
 
-	d.WatcherIDs = []int64{}
-	rows, err = svc.DB.Query(`SELECT user_id FROM watchers WHERE issue_id = ?`, s.ID)
-	if err != nil {
+	if d.WatcherIDs, err = store.IDs(svc.DB, `SELECT user_id FROM watchers WHERE issue_id = ?`, s.ID); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		d.WatcherIDs = append(d.WatcherIDs, id)
-	}
-	return d, rows.Err()
+	return d, nil
 }
 
 // Get serves GET /api/issues/{key} with subtasks, comments, attachments, activity and watchers.
@@ -579,7 +569,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return err
 	}
 	// Validate the assignee before opening the write transaction: checkAssignee reads via
-	// a.db, and doing that while holding a tx can exhaust the connection pool under load.
+	// svc.DB, and doing that while holding a tx can exhaust the connection pool under load.
 	var newAssignee *int64
 	if v, ok := raw["assignee_id"]; ok {
 		if newAssignee, err = httpx.NullableInt(v); err != nil {

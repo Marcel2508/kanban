@@ -27,21 +27,8 @@ func rankOf(q store.Querier, pid, id int64) (float64, error) {
 // The order is read completely first, then written; a single correlated UPDATE
 // would see partially updated rows and could scramble the order.
 func rebalance(q store.Querier, pid int64) error {
-	rows, err := q.Query(`SELECT id FROM issues WHERE project_id = ? ORDER BY rank, id`, pid)
+	ids, err := store.IDs(q, `SELECT id FROM issues WHERE project_id = ? ORDER BY rank, id`, pid)
 	if err != nil {
-		return err
-	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	for i, id := range ids {

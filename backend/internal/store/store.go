@@ -453,6 +453,46 @@ func IsUniqueErr(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
+// Scanner is what row scan functions take: a *sql.Row or *sql.Rows.
+type Scanner = interface{ Scan(...any) error }
+
+// ScanAll runs query and scans every row with scan; the result is never nil (an empty JSON list).
+func ScanAll[T any](q Querier, scan func(Scanner) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []T{}
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// IDs runs a single-column query and returns all values (never nil). The rows are read completely
+// and closed before it returns, so the caller may write in the same transaction afterwards.
+func IDs(q Querier, query string, args ...any) ([]int64, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // ScalarString runs a single-column, single-row query for id and returns the string value,
 // or "" when id is nil or nothing matched (used for display names in activity entries).
 func ScalarString(q Querier, query string, id *int64) string {

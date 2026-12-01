@@ -92,6 +92,27 @@ func TestHelpers(t *testing.T) {
 	if ScalarString(db, `SELECT name FROM projects WHERE id = ?`, nil) != "" {
 		t.Error("ScalarString(nil)")
 	}
+	db.Exec(`INSERT INTO projects (key, name, created_at) VALUES ('L', 'Other', ?)`, Now())
+	if ids, err := IDs(db, `SELECT id FROM projects WHERE key IN (?, ?) ORDER BY id DESC`, "K", "L"); err != nil || len(ids) != 2 || ids[0] != 2 || ids[1] != 1 {
+		t.Errorf("IDs: %v %v", ids, err)
+	}
+	if ids, err := IDs(db, `SELECT id FROM projects WHERE key = 'none'`); err != nil || ids == nil || len(ids) != 0 {
+		t.Errorf("IDs (none): %#v %v", ids, err)
+	}
+	if _, err := IDs(db, `SELECT name FROM projects`); err == nil {
+		t.Error("IDs: scanning text into ids must fail")
+	}
+	// the rows are closed: writing in the same transaction works right after
+	if err := db.Tx(func(tx *sql.Tx) error {
+		ids, err := IDs(tx, `SELECT id FROM projects`)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE projects SET name = 'x' WHERE id = ?`, ids[0])
+		return err
+	}); err != nil {
+		t.Errorf("IDs in a transaction: %v", err)
+	}
 	if len(Now()) != len("2006-01-02T15:04:05Z") {
 		t.Errorf("Now format: %s", Now())
 	}

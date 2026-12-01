@@ -1,9 +1,7 @@
 package planning
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"sort"
@@ -62,20 +60,7 @@ func scanLabel(row interface{ Scan(...any) error }) (*domain.Label, error) {
 
 // LabelsFor lists a project's labels by name.
 func LabelsFor(q store.Querier, pid int64) ([]*domain.Label, error) {
-	rows, err := q.Query(`SELECT id, project_id, name, color FROM labels WHERE project_id = ? ORDER BY name COLLATE NOCASE, id`, pid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*domain.Label{}
-	for rows.Next() {
-		l, err := scanLabel(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, l)
-	}
-	return out, rows.Err()
+	return store.ScanAll(q, scanLabel, `SELECT id, project_id, name, color FROM labels WHERE project_id = ? ORDER BY name COLLATE NOCASE, id`, pid)
 }
 
 // CheckLabels verifies that every id is a label of project pid and returns them de-duplicated
@@ -127,21 +112,7 @@ func ParseLabelIDs(s string) []int64 {
 }
 
 func (svc *Service) labelForUser(u *domain.User, id int64) (*domain.Label, string, error) {
-	l, err := scanLabel(svc.DB.QueryRow(`SELECT id, project_id, name, color FROM labels WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", httpx.ErrNotFound
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	role, err := svc.Auth.Role(u, l.ProjectID)
-	if err != nil {
-		return nil, "", err
-	}
-	if role == "" {
-		return nil, "", httpx.ErrNotFound
-	}
-	return l, role, nil
+	return itemForUser(svc, u, svc.DB.QueryRow(`SELECT id, project_id, name, color FROM labels WHERE id = ?`, id), scanLabel, func(l *domain.Label) int64 { return l.ProjectID })
 }
 
 var errLabelExists = httpx.NewError(409, "label_exists", "a label with this name already exists")
