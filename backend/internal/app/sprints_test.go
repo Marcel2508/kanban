@@ -2,6 +2,8 @@ package app
 
 import (
 	"kanban/internal/domain"
+	"kanban/internal/httpx"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,6 +126,21 @@ func TestStartSprintRejectsEndBeforeStart(t *testing.T) {
 	code, data := f.member.do("POST", "/api/sprints/"+itoa(s.ID)+"/start", map[string]any{"start_date": "2030-02-10", "end_date": "2030-02-01"})
 	if code != 400 || errCode(data) != "invalid_dates" {
 		t.Fatalf("end before start: %d %s", code, data)
+	}
+}
+
+// Start and complete take an optional body; it is read only up to the JSON body limit (a member
+// must not make the server buffer an arbitrarily large request). A body over the limit counts as
+// no body: the sprint starts with its default dates.
+func TestStartSprintBodyIsBounded(t *testing.T) {
+	f := newFixture(t)
+	var s domain.Sprint
+	f.member.must("POST", "/api/projects/WEB/sprints", map[string]any{}, 201, &s)
+	pad := strings.Repeat("x", httpx.MaxJSONBody)
+	var started domain.Sprint
+	f.member.must("POST", "/api/sprints/"+itoa(s.ID)+"/start", map[string]any{"start_date": "2030-02-01", "end_date": "2030-02-10", "pad": pad}, 200, &started)
+	if started.StartDate != nil && *started.StartDate == "2030-02-01" {
+		t.Fatalf("a body over %d bytes was read completely", httpx.MaxJSONBody)
 	}
 }
 

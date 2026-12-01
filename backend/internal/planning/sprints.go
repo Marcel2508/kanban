@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"kanban/internal/access"
 	"kanban/internal/clock"
 	"kanban/internal/domain"
@@ -223,7 +224,7 @@ func (svc *Service) StartSprint(w http.ResponseWriter, r *http.Request, u *domai
 		StartDate *string `json:"start_date"`
 		EndDate   *string `json:"end_date"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&in)
+	_ = json.NewDecoder(io.LimitReader(r.Body, httpx.MaxJSONBody)).Decode(&in) // the body is optional
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
@@ -295,7 +296,7 @@ func (svc *Service) CompleteSprint(w http.ResponseWriter, r *http.Request, u *do
 	var in struct {
 		MoveTo *int64 `json:"move_to"` // planned sprint id, nil = backlog
 	}
-	_ = json.NewDecoder(r.Body).Decode(&in)
+	_ = json.NewDecoder(io.LimitReader(r.Body, httpx.MaxJSONBody)).Decode(&in) // the body is optional
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
