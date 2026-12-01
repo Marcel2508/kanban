@@ -5,7 +5,7 @@ Under **Administration → Appearance**, admins customize the look of the instan
 | Setting | Effect |
 |---|---|
 | **App name** | Sidebar, mobile header, browser tab, sign-in page, MCP server title, sender name and subject of emails. Empty = default “Kanban” (or the legacy environment variable `APP_NAME`, if set). |
-| **Accent color** | Buttons, links, active tabs, badges, focus rings, favicon. Ten presets or a custom color (hex). Variants for light and dark mode are derived automatically: buttons reach at least 4.5:1 contrast to their text (if needed the color is darkened slightly or the text turns dark), colored text at least 4.5:1 to the background. A live preview shows both modes. |
+| **Accent color** | Buttons, links, active tabs, badges, focus rings, favicon. Ten presets or a custom color (hex). Buttons and other fills use exactly this color in light and dark mode (only a color that would nearly vanish against the page, e.g. near-white in light mode, is adjusted); their text is white, or dark if white lacks contrast. Thin lines and icons (at least 3:1) and colored text (at least 4.5:1) are darkened or lightened where needed. A live preview shows both modes. |
 | **Logo** | PNG, JPEG or WebP, max. 1 MB and 2048 × 2048 px. Replaces the default icon in the sidebar, mobile header, sign-in page and favicon. A **wide logo** (aspect ratio above 2:1, e.g. a wordmark) also replaces the name; a square one is shown next to the name. |
 
 **Reset to defaults** removes name, color and logo again.

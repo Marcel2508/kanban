@@ -11,10 +11,10 @@ The same events as for emails, to everyone involved except the person who made t
 | Issue assigned to you | the new assignee |
 | Status change (lane) | watchers of the issue |
 | New comment | watchers of the issue |
-| @mention in a comment | the mentioned person (instead of “comment”, so nothing arrives twice) |
-| GitLab events (when the integration is enabled) | watchers of the issue |
+| @mention in a new comment | the mentioned person, if they are an active member of the project (instead of “comment”, so nothing arrives twice) |
+| Issue moved by GitLab (merge request opened or merged, when the integration is enabled) | watchers of the issue, as a status change by “GitLab” |
 
-Watchers are the reporter, the assignee, commenters and mentioned people. The eye icon in the issue lets you start or stop watching yourself.
+Watchers are the reporter, the assignee, commenters and mentioned people (and whoever duplicates an issue, for the copy). The eye icon in the issue lets you start or stop watching yourself. Linked merge requests and commits notify nobody.
 
 In-app notifications are always on. The “Email notifications” switch in the profile only affects emails.
 
@@ -35,7 +35,7 @@ see [configuration.md](configuration.md)). So that busy issues don't fill the in
 ## Usage
 
 - Clicking the bell opens the list, grouped into **Today** and **Earlier**.
-- Clicking an entry opens the issue and marks all unread entries for that issue as read.
+- Clicking an entry opens the issue and marks the unread entries for that issue in the list as read.
 - **Mark all as read** and **Unread only** at the top of the list.
 - `Esc` or a click outside closes the list.
 - New notifications appear immediately (live stream), also across several open tabs.
@@ -43,7 +43,7 @@ see [configuration.md](configuration.md)). So that busy issues don't fill the in
 ## Privacy & retention
 
 - You only see your own notifications. If you lose access to a project, its notifications are hidden; if an issue is deleted, they disappear.
-- Read notifications are deleted after 90 days, and at most the newest 500 are kept per person.
+- Read notifications older than 90 days are deleted, and at most the newest 500 are kept per person.
 
 ## API
 
@@ -53,4 +53,4 @@ see [configuration.md](configuration.md)). So that busy issues don't fill the in
 | POST | `/api/notifications/read` | `{"ids":[1,2]}` or `{"all":true}`; responds with `{unread}` |
 | GET | `/api/me/events` | Server-Sent Events for the current user: `{"type":"notification"}` on every change |
 
-`kind` is `assigned`, `status`, `comment`, `mention` or a newer type such as `gitlab_mr`. Clients should render unknown types generically.
+`kind` is `assigned`, `status`, `comment` or `mention` (GitLab lane changes arrive as `status`). Clients should render unknown kinds generically, as newer versions may add some.

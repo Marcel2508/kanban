@@ -6,7 +6,7 @@ Both are set up per project under **Project settings** and show on board cards, 
 
 The type says what kind of issue it is: Task, Bug, Story … It shows as a coloured icon in front of the key.
 
-- New projects start with **Task, Bug and Story**. Under *Project settings → Issue types* owners rename them, pick an icon
+- New projects start with **Task, Bug and Story** (“Aufgabe” instead of “Task” when the person creating the project uses the German interface). Under *Project settings → Issue types* owners rename them, pick an icon
   (task, bug, story, feature, epic, improvement, question, chore) and a colour, add more and delete them.
 - One type is the **default**: new issues get it automatically. Deleting a type leaves its issues without a type.
 - An issue has exactly one type (or none). Change it with the first button below the title in the issue panel, or in the

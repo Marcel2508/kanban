@@ -42,7 +42,7 @@ files between its disk and the issue. Details in [API.md](API.md#setting-up-mcp)
 
 - Only the types in the table above are ever served inline; everything else (HTML, SVG, scripts, archives …) is sent
   as a download with `Content-Type: application/octet-stream`.
-- Inline files are served in a sandbox (`Content-Security-Policy: sandbox`) with `X-Content-Type-Options: nosniff`.
+- Attachments are served in a sandbox (`Content-Security-Policy: sandbox`) with `X-Content-Type-Options: nosniff`.
   PDFs are the exception because browsers' PDF viewers don't render inside a sandbox; they rely on `nosniff` and the
   viewer's own isolation.
 - Access is checked on every request like for the issue itself: people without access to the project get 404.

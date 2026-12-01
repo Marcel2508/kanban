@@ -62,10 +62,13 @@ progress” (done means in a done lane, in progress in any lane between the firs
 and Parent, an epic has:
 
 - **Target version**: the version (release) the epic is meant for.
-- **Start** and **Target date**: the period on the roadmap. The start cannot be after the target date.
+- **Start** and **Target date**: the period on the roadmap. The start cannot be after the target date. Type the date
+  or pick it in the calendar (see [Date fields](board-backlog.md#date-fields)).
 - **Estimate**: not set directly; it shows the sum of its issues' estimates.
 
 If an epic has no target date of its own but its target version has a release date, the roadmap uses that date.
+
+![An epic in the side panel](screenshots/epic-panel.png)
 
 ### Board, backlog and filters
 
@@ -76,11 +79,15 @@ If an epic has no target date of its own but its target version has a release da
 - The **Epic** filter (next to the other filters, once the project has epics) shows the issues of one epic or
   **Without epic**. Subtasks count under their parent's epic. With **Show epics** on, the chosen epic is listed
   too.
+- The **search** (<kbd>⌘/Ctrl</kbd>+<kbd>K</kbd>) shows each hit's epic (or, for a subtask, its parent), see
+  [board-backlog.md](board-backlog.md#search).
 
 ## Roadmap
 
 Open it with **Roadmap** in the sidebar or the shortcut <kbd>G</kbd> then <kbd>R</kbd>. Without an epic type, the
 page explains how to set one up (owners get a button to the issue types).
+
+![Roadmap with epics, releases and the today line](screenshots/roadmap.png)
 
 **What is shown.** One row per epic, with title and progress on the left and the timeline on the right:
 
@@ -96,8 +103,8 @@ Epics without one wait in the tray **No target date** below the timeline.
 
 Hovering a bar (or focusing it with the keyboard) shows period, target date (and whether it comes from the version),
 target version, progress, status and assignee; a click opens
-the epic in the side panel. Filters: **Status** (open only by default, or open + done) and **Version** (one version, or epics
-without version).
+the epic in the side panel. Filters: **Status** (**Open only** by default, or **Open + done**) and, once the project has
+versions, **Version** (one version, or epics without version).
 
 **Zoom.** **Months**, **Quarters** or **Year**; the choice is remembered on the device. **Today** scrolls back to
 today. To scroll sideways, grab an empty spot of the timeline with the mouse and drag (or use the scrollbar / a
@@ -123,7 +130,9 @@ the epic type preselected.
 
 **On a phone** the roadmap is a list instead of a timeline: epic cards grouped by the month of their target date, with
 period, progress, status and version, and the epics without target date at the end. Tap a card to open the epic;
-dates are changed in the epic's panel.
+dates are changed in the epic's panel. The Status and Version filters are there too; zoom, Today and the legend are not.
+
+<img src="screenshots/mobile-roadmap.png" alt="Roadmap on a phone" width="260">
 
 **Viewers** see the roadmap read only (marked “Read-only access”): no dragging, no new releases or epics. They can export the
 PDF.
@@ -136,7 +145,7 @@ PDF.
 |---|---|
 | **Title** | Heading of the document (default: “*Project* – Roadmap”) |
 | **From / To** | The months to show (default: the period of the epics until one month after the last target date, always including last month to next month) |
-| **Progress** | Progress in the bars (customer version: also as a percentage; with Details: “done/total” in the list) |
+| **Progress** | Progress in the bars, labelled as a percentage (customer version) or “3/8” (with Details, where the list also shows “3 of 8”) |
 | **Releases** | Release flags and lines |
 | **Red “today” line** | Marks today |
 | **Done epics** | Also include finished epics (off by default) |

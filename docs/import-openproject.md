@@ -95,7 +95,7 @@ started one; the others become planned); future → planned.
   imported without parent and without epic, with a warning.
 
 - With many work packages the import takes a while: comments, attachments and relations are requested per work package
-  (at most 4 requests in parallel). When rate-limited (HTTP 429/503), the import waits automatically and retries.
+  (at most 4 requests in parallel). When rate-limited or briefly unavailable (HTTP 429, 502, 503, 504), the import waits automatically and retries.
 - Attachments that OpenProject keeps in external storage (e.g. S3) are downloaded directly from there without the API key.
   The key is never sent to another server.
 - Error messages: **401** = wrong or expired key; **403** = the user lacks permissions in the project;

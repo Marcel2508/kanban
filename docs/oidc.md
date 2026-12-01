@@ -48,7 +48,7 @@ If email, name or groups are missing from the ID token, Kanban also reads them f
 
 The initial setup (first admin) still runs through the setup page with a password. If that admin later signs in via SSO with the same verified email, the account is linked automatically.
 
-In user management, linked accounts carry the **SSO** badge. Users without a local password see no password section in their profile.
+In user management, linked accounts carry the **SSO** badge. Users without a local password see a note instead of the password form in their profile.
 
 ## Examples
 

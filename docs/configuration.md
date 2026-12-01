@@ -9,8 +9,9 @@ Kanban is configured almost entirely **in the admin menu**. Changes take effect 
 | `PORT` | Port the server listens on (fixed to `8080` in the container) |
 | `DATA_DIR` | Data directory (fixed to `/data` in the container) |
 | `SETUP_TOKEN` | *Optional, recommended for internet-facing instances.* Must be entered during the initial setup so nobody else can take over a freshly started instance. Only needed until the first admin exists. |
+| `TZ` | Time zone of the container (`docker-compose.yml` default `Europe/Berlin`) |
 
-That's why `docker-compose.yml` only contains the port, the volume, hardening options and the optional `SETUP_TOKEN`.
+That's why `docker-compose.yml` only contains the port, the volume, hardening options, the time zone and the optional `SETUP_TOKEN`.
 
 ## Admin menu
 

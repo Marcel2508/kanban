@@ -72,7 +72,7 @@ If everything looks right, run the same command without `--dry-run`. A second ru
 | Project (key, name, description) | Project; issue numbers stay the same (`ABC-123` → `ABC-123`) |
 | Statuses of all issue types | Lanes, ordered by category (*To Do* → *In Progress* → *Done*); the done category becomes a done lane |
 | Summary, description | Title, description as Markdown (Cloud: Atlassian Document Format, Server: wiki markup – both converted) |
-| Priority | Highest/Blocker/Critical → Highest, High/Major → High, Medium → Medium, Low/Minor → Low, Lowest/Trivial → Lowest (German names too; renamed priorities by their default position 1–5) |
+| Priority | Highest/Blocker/Critical → Critical, High/Major → High, Medium → Medium, Low/Minor → Low, Lowest/Trivial → Lowest (German names too; renamed priorities by their default position 1–5) |
 | Assignee, reporter | Assignee, reporter (matched by email, otherwise username) |
 | Sub-tasks | Subtasks (without an issue type of their own) |
 | Epic issue type (hierarchy level 1 on Cloud, the type named “Epic” on Server/DC, or the type of an issue an *Epic Link* points to) | The project's **epic type** |
@@ -81,7 +81,7 @@ If everything looks right, run the same command without `--dry-run`. A second ru
 | Other parents (not sub-tasks, not the epic type, e.g. an initiative above an epic) | “Relates to” link to the parent (Kanban has epics and one subtask level) |
 | Sprints (active, future, closed) | Sprints with goal and dates; an issue lands in its active or next sprint |
 | Fix versions | Versions; with several fix versions the first one counts |
-| Story points | Estimate in story points; without story points: original estimate in hours |
+| Story points | Estimate in story points. If no issue has story points: original estimate in hours (one unit per project, so with story points the hour estimates are dropped) |
 | Rank (backlog order) | Order in backlog and board |
 | Issue type (Bug, Story, Task, Epic …) | Issue type of the same name (created if missing, icon and colour guessed from the name) |
 | Labels and components | Labels of the same name |
@@ -91,7 +91,8 @@ If everything looks right, run the same command without `--dry-run`. A second ru
 | Links *Blocks*, *Duplicate*, *Relates* (and others) | blocks, duplicate of, relates to (only between imported issues) |
 | Created/updated date | preserved |
 
-**Not imported:** workflows and transition rules, custom fields (except sprint, story points, rank, epic link), worklogs,
+**Not imported:** workflows and transition rules, custom fields (except sprint, story points, rank, epic link and the epic
+start dates), worklogs,
 watchers, votes, change history, permission schemes, dashboards and filters.
 
 ## Known limitations
@@ -107,7 +108,7 @@ watchers, votes, change history, permission schemes, dashboards and filters.
 - Embedded images and files are linked to the imported attachment by file name; if the file is not an attachment of the
   issue (or `--no-attachments` is used), a reference “📎 filename” remains.
 - Formatting without a Markdown equivalent (colors, underline, macros) is lost; the text is kept.
-- When rate-limited (HTTP 429/503), the import waits automatically (`Retry-After`) and retries.
+- When rate-limited or briefly unavailable (HTTP 429, 502, 503, 504), the import waits automatically (`Retry-After`) and retries.
 - Credentials are only sent to the given Jira address; redirects to other hosts are rejected
   (exception: Cloud attachments served by Atlassian media services – then without credentials).
 
@@ -124,7 +125,8 @@ privacy settings, in Jira Server through *email visibility* (“hidden” for ev
 --user-map 'jdoe=john,Anna Schmidt=anna@company.com,m.mueller=marcel'
 ```
 
-People who left (deactivated in Jira, or named `[X] Name`) are never created; their issues and comments keep their name.
+People who left (deactivated in Jira, or named `[X] Name`) are never created (an existing Kanban account is still
+matched). Their comments keep their name; issues assigned to them stay unassigned (see [User mapping](import.md#user-mapping)).
 To leave out anyone else, map them to `-`, e.g. `--user-map 'Old Account=-'`.
 
 Alternatively create the Kanban users beforehand with the same usernames as in Jira. `--create-users` can only create people

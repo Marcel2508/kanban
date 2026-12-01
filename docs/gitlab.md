@@ -6,7 +6,10 @@ Optional, per project. Merge requests and commits are linked to issues automatic
 
 1. **Kanban:** *Project settings → Integrations → GitLab integration*.
    - Enable the integration and save.
-   - Optionally choose the lanes for “MR opened → move issue to” (e.g. *Review*) and “MR merged → move issue to” (e.g. *Done*).
+   - Optionally choose the lanes for “MR opened → move issue to” (e.g. *Review*) and “MR merged → move issue to”
+     (preset to the first done lane).
+   - **Link commits** (on by default): commits mentioning an issue key show up on the issue. When off, push events
+     are ignored.
    - Click “Generate secret”. The secret is shown **only once**.
 2. **GitLab:** *Settings → Webhooks → Add new webhook*.
    - **URL:** the webhook URL shown in Kanban, `https://<kanban>/api/webhooks/gitlab/<KEY>`
@@ -26,7 +29,7 @@ The project's issue key (e.g. `WEB-12`, case-insensitive) is searched in:
 | Merge request | title, description, source branch (e.g. `feature/web-12-login`) |
 | Push | every commit message (at most 100 commits per push) |
 
-Only issues of **this** project are linked. Keys of other projects and `XWEB-12` are ignored. Several keys in one merge request link several issues.
+Only issues of **this** project are linked. Keys of other projects and `XWEB-12` are ignored. Several keys in one merge request link several issues (at most 25 per event).
 
 ## Automatic lane changes
 

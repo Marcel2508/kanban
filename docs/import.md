@@ -41,14 +41,14 @@ kanban version
 
 | Option | Meaning |
 |---|---|
-| `--dry-run` | Read, map and validate everything, but **save nothing** (attachments are not downloaded). Shows the same report as a real import. |
+| `--dry-run` | Read, map and validate everything, but **save nothing** (attachments are not downloaded, so size limits only show up in the real run). Shows the same report as a real import. |
 | `--into KEY` | Import into an **existing project**. Without this option a new project is created. |
 | `--key KEY` | Key for the new project (default: the source key, e.g. `ABC`). |
 | `--create-users` | Create missing users (see below). |
 | `--status-map 'A=Lane,B=Lane'` | Map source statuses to specific lanes, e.g. `'In Review=Review,Blocked=In Progress'`. |
 | `--user-map 'a=b,…'` | Map people explicitly: source username, email or display name = Kanban username or email, e.g. `'jdoe=john,Anna Schmidt=anna@company.com'`. Wins over the automatic matching. `Name=-` skips a person (never matched or created). |
 | `--no-attachments` | Don't import attachments. |
-| `--as USER` | Who imports (shown in the history). Default: the first active admin. New projects require an admin; `--into` requires an admin or an owner of the project. |
+| `--as USER` | Who imports (shown in the history, and reporter of issues whose reporter is unmapped). Default: the first active admin. New projects require an admin; `--into` requires an admin or an owner of the project. |
 | `--yes` | No confirmation prompt (for scripts). Without a terminal there is never a prompt. |
 | `--json` | Print the report as JSON. |
 | `--data-dir DIR` | Data directory (default: `$DATA_DIR` or `./data`). |
@@ -60,17 +60,17 @@ kanban version
 | Project (key, name, description) | Project. Sprints are enabled if the source has sprints. |
 | Statuses in workflow order | Lanes in the same order; done statuses become done lanes. With `--into`, lanes with the same name are reused and missing ones are appended. |
 | Issues | Title, description (as Markdown), status, priority, assignee, reporter, estimate, version, sprint, order, created and updated date |
-| Issue numbers | **are preserved**: `ABC-123` stays `ABC-123`. If a number is already taken in the target project (or the key differs), the issue is renumbered and **references in descriptions and comments are rewritten**. The report lists all changed keys. |
+| Issue numbers | **are preserved**: `ABC-123` stays `ABC-123`. If a number is already taken in the target project, the issue gets the next free number; if only the project key differs, the number stays and the key changes (`ABC-123` → `WEB-123`). Either way **references in descriptions and comments are rewritten**, and the report lists all changed keys. |
 | Subtasks | Subtasks (one level). Deeper hierarchies become “relates to” links. |
 | Epics | The source's epic type becomes the project's **epic type**, its issues become epics with their start / target date (roadmap), and the issues below an epic become **members of the epic** (not subtasks, not links). See [Epics](#epics). |
 | Comments | with author and date |
 | Attachments | downloaded and stored (the instance's upload limit applies); images embedded in text point to the new attachments |
 | Links | blocks / duplicate / relates |
 | Sprints, versions | with state and dates. Only one sprint can be active: if several are active, the most recently started stays active and the others are treated as closed. |
-| Type | Issue type of the project, matched by name (case-insensitive); missing ones are created with an icon and colour guessed from the name. A new project gets exactly the source's types (the first one becomes the default); without any type information it gets the defaults Task/Aufgabe, Bug, Story. |
+| Type | Issue type of the project, matched by name (case-insensitive); missing ones are created with an icon and colour guessed from the name. A new project gets only the source's types: the type list of a JSON file, or (Jira, OpenProject) the types its imported issues use; the first one becomes the default. Without any type information it gets the defaults Task/Aufgabe, Bug, Story. Jira sub-tasks get no type. |
 | Labels | Labels of the project, matched by name; missing ones are created. |
 
-Every imported issue gets an “imported from …” entry with its original key in the history.
+Every imported issue gets a history entry “imported the issue (jira ABC-123)” with the source and its original key.
 
 ### Epics
 
@@ -95,7 +95,8 @@ hierarchy), Kanban corrects them and lists each correction with the number of is
 
 ## User mapping
 
-1. People from the source are matched to Kanban users by `--user-map`, then by **email address** (case-insensitive), otherwise by username.
+1. People from the source are matched to Kanban users by `--user-map`, then to the account an earlier run of the same
+   source matched, then by **email address** (case-insensitive), otherwise by username.
 2. With `--create-users`, missing people are **created**, as long as the source provides an email address. People who
    **left the source** are not created: deactivated accounts, and display names starting with `[X]` (a common convention
    for former staff in Jira). They are still matched if they already have a Kanban account. The report shows them as
@@ -103,10 +104,12 @@ hierarchy), Kanban corrects them and lists each correction with the number of is
    They have no password: they sign in via SSO (accounts are linked by email), or an admin sets a password.
 3. Unmapped people:
    - The assignee stays empty.
-   - The importing admin becomes the reporter.
-   - Comments start with **“Name (imported):”** so the author stays visible.
+   - The importing user (`--as`) becomes the reporter.
+   - Comments are posted by the importing user and start with the author's name in bold and “(importiert)”, so the
+     author stays visible.
 
-All mapped people become members of the project (role “member”). Existing roles are never changed.
+Mapped people who appear in the import (as assignee, reporter, or author of a comment or attachment) become members of
+the project (role “member”). Existing roles are never changed.
 `@mentions` in texts are rewritten to the Kanban username of the mapped person.
 
 Tip: run `--dry-run` first. The report shows “matched”, “created” or “unmapped” for every person,
@@ -135,7 +138,7 @@ Import from jira (https://company.atlassian.net) → ABC (new project)
 
                   created   updated   skipped
 Lanes                   5         0         0
-Users                   2         0         1
+Users                   1         0         1
 Sprints                 4         0         0
 Versions                3         0         0
 Issues                212         0         0
@@ -150,7 +153,7 @@ Users:
   Ben Hoffmann <ben@company.com>         created → ben
   External contractor                    unmapped
 
-Status → lane:
+Status → Lane:
   To Do                        → To Do
   In Review                    → Review
   Done                         → Done
@@ -174,7 +177,8 @@ kanban import json --file web.json --create-users
 ```
 
 All references inside the file use `external_id` (free-form strings, unique per kind).
-Only `issues[].external_id` and `issues[].title` are required; everything else is optional.
+Only `issues[].external_id` is required and every issue should have a `title` (an empty one becomes “(ohne Titel)”);
+everything else is optional.
 
 ```json
 {
@@ -228,7 +232,7 @@ Only `issues[].external_id` and `issues[].title` are required; everything else i
 | `links[].type` | `blocks` (source blocks target), `duplicates`, `relates` |
 | `project.estimation` | `points`, `hours`, `none` |
 | Timestamps | RFC 3339 (`2026-10-01T09:00:00Z`); date fields `YYYY-MM-DD` |
-| `attachments[].path` | relative to the JSON file (or absolute) |
+| `attachments[].path` | relative to the JSON file, inside its folder: absolute paths, `../` and symlinks pointing outside are skipped with a warning (so keep `--with-attachments` below the JSON file's folder when exporting) |
 | `attachment:<external_id>` | usable as a link target in descriptions/comments; rewritten to the stored attachment on import |
 | `parent_id` | one level; deeper levels become “relates to” links; a subtask of an epic becomes a member of the epic |
 | `issue_types[].is_epic` | marks the epic type (one per project, never the default); see [Epics](#epics) |

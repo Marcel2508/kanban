@@ -15,11 +15,12 @@ License: [AGPL-3.0-or-later](LICENSE)
 **Plan & work**
 - **Projects** with issue keys (`WEB-42`); everyone picks their default project.
 - **Kanban board** with freely configurable lanes, done lanes and WIP limits. Drag & drop on board and backlog.
+  Without sprints, finished issues leave the done lane after a while (per person: 3 days to all).
 - **Backlog & sprints**, optional per project. The sprint header shows goal, remaining time and progress in issues and story points.
   Without sprints, the backlog is simply the prioritized list of all open issues.
 - **Issues** in a side panel: **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
-  **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio and text open in a built-in viewer),
-  **comments with @mentions** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
+  **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio, text and PDFs open in a built-in viewer),
+  **comments with @mentions** (editable), **watching** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
   can be turned into an issue of its own (both in the issue's “⋯” menu). The backlog shows subtasks indented under their parent
   (per issue or all at once); dragging a subtask out of its parent's block detaches it there, linked to its former parent.
 - **Labels and issue types** per project: coloured labels (also created right in the issue) and types with their own icon,
@@ -28,15 +29,19 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Versions** (release targets) with release date and “released” state.
 - **Epics** (optional, one issue type per project): collect issues into a larger piece of work, with progress, target
   version and start / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
-- **Roadmap**: the epics on a timeline (months, quarters, year) with release flags and a today line; plan by dragging
-  bars, edges and releases. On phones a list by month. **PDF export** as a customer version or with details.
-- **Search** (`⌘/Ctrl+K`; hits show type, status, assignee, epic and the matching text), **filters** by text, person, type, priority, version, label, epic, status (the backlog can also show done issues)
+- **Roadmap**: the open epics on a timeline (months, quarters, year; done ones via the status filter) with release
+  flags and a today line; plan by dragging bars, edges and releases, grab an empty spot to pan. On phones a list by
+  month. **PDF export** as a customer version or with details.
+- **Search** (`⌘/Ctrl+K`) across all your projects: matches at the start of words in title and description, or the key;
+  hits show type, status, assignee, epic and the matching text, and open over the page you are on.
+- **Filters** by text, person, type, priority, version, label, epic, status (the backlog can also show done issues)
   and blocked / not estimated, **keyboard shortcuts** (`C` new issue, `/` filter,
   `G`→`B`/`L`/`S`/`R`, `?` overview). Shortcuts never fire while you are typing.
+- **Date fields** with a calendar: type a date (`31/01/2027`, `2027-01-31`) or pick it.
 
 **Collaboration**
 - **Notifications** in the app (bell, live) and by email, on assignment, status change, comment and mention.
-  Several changes in quick succession arrive as one email.
+  Several changes in quick succession arrive as one email (HTML and plain text).
 - **Live updates**: other people's changes appear immediately, without reloading.
 - **Roles per project**: owner, member, viewer; plus global admins. People who leave can be deactivated or deleted;
   their name stays on comments and in the history.
@@ -61,13 +66,16 @@ License: [AGPL-3.0-or-later](LICENSE)
 
 | | |
 |---|---|
-| ![Issue panel](docs/screenshots/issue-panel.png) **Issue panel**: type, labels, fields, subtasks, links | ![Comments, attachments and GitLab](docs/screenshots/issue-comments.png) **Attachments, GitLab commits, comments with an image** |
-| ![Backlog with sprint](docs/screenshots/backlog.png) **Backlog** with sprint planning via drag & drop | ![Notifications](docs/screenshots/notifications.png) **Notifications**, live |
+| ![Issue panel](docs/screenshots/issue-panel.png) **Issue panel**: type, labels, epic, fields, subtasks, links | ![Comments, attachments and GitLab](docs/screenshots/issue-comments.png) **Attachments, GitLab commits, comments with an image** |
+| ![Backlog with sprint](docs/screenshots/backlog.png) **Backlog** with sprint planning via drag & drop, subtasks indented | ![Notifications](docs/screenshots/notifications.png) **Notifications**, live |
+| ![Roadmap](docs/screenshots/roadmap.png) **Roadmap**: epics, releases and today on a timeline | ![Epic](docs/screenshots/epic-panel.png) **Epic** with progress, dates and its issues |
+| ![Search](docs/screenshots/search.png) **Search** (`⌘/Ctrl+K`) with the matching text | ![Date picker](docs/screenshots/date-picker.png) **Date fields**: type or pick |
 | ![Dark mode](docs/screenshots/board-dark.png) **Dark mode** | ![Custom theme](docs/screenshots/themed.png) **Theming**: own name, color and logo |
 | ![Appearance](docs/screenshots/admin-appearance.png) **Administration → Appearance** | ![Sign-in and SSO](docs/screenshots/admin-sso.png) **Administration → Sign-in & SSO** |
 | ![Attachment viewer](docs/screenshots/viewer.png) **Attachment viewer**: images, videos, audio, text | ![Sign-in](docs/screenshots/login.png) **Sign-in** |
 | ![Issue types](docs/screenshots/settings-types.png) **Project settings → Issue types** | ![Labels](docs/screenshots/settings-labels.png) **Project settings → Labels** |
 | <img src="docs/screenshots/mobile.png" alt="Board on a phone" width="260"> **Board on a phone** | <img src="docs/screenshots/mobile-issue.png" alt="Issue on a phone" width="260"> **Issue on a phone** |
+| <img src="docs/screenshots/mobile-roadmap.png" alt="Roadmap on a phone" width="260"> **Roadmap on a phone**: epics by month | |
 
 ![Ultra-wide monitor](docs/screenshots/wide.png)
 **Ultra-wide monitor (3440 × 1440)**: lanes fill the width, the board makes room for the issue panel, fields in a side rail.
@@ -85,8 +93,8 @@ docker compose up -d --build
 Then open `http://localhost:8080` and go through the **initial setup**: create the administrator and optionally the first project.
 Everything else is configured afterwards in the admin menu.
 
-Instead of building locally you can use the prebuilt image from the GitLab registry: in `docker-compose.yml` replace
-`build: .` with `image: <registry>/marcel.aust/kanboard:latest`, then run `docker compose pull && docker compose up -d`.
+Instead of building locally you can use the prebuilt image from the GitLab registry: in `docker-compose.yml` remove
+`build: .` and set `image: <registry>/marcel.aust/kanboard:latest`, then run `docker compose pull && docker compose up -d`.
 
 The container runs as a non-root user, with a read-only file system and without Linux capabilities.
 
@@ -110,6 +118,8 @@ Everything else is set under **Administration** and takes effect immediately, wi
 | **Security** | “Runs behind a reverse proxy” (for the login lockout); shows cookie and HSTS status |
 | **Appearance** | App name, accent color, logo |
 
+The tabs **Users** and **Projects** manage accounts and all projects of the instance (see [docs/users.md](docs/users.md)).
+
 Passwords and secrets (SMTP, OIDC) are stored **encrypted** in the database. The key is the automatically created file
 `secret.key` in the data directory. Details, precedence rules and migrating from older environment-variable setups: [docs/configuration.md](docs/configuration.md).
 
@@ -117,7 +127,8 @@ Passwords and secrets (SMTP, OIDC) are stored **encrypted** in the database. The
 
 The container speaks HTTP on port 8080; your proxy (Caddy, Traefik, nginx) handles TLS.
 Afterwards set the **public address** to `https://…` in the admin menu and enable “Runs behind a reverse proxy” under **Security**.
-For live updates the proxy must not buffer Server-Sent Events (nginx: `proxy_buffering off;`).
+For live updates the proxy must not buffer Server-Sent Events. Kanban sends `X-Accel-Buffering: no`, which nginx
+honours; other proxies may need buffering turned off for `/api/…/events`.
 
 ### Backup
 
@@ -174,13 +185,14 @@ All tools, JSON configuration for other clients and the REST endpoints: [docs/AP
 ## Security
 
 - Without signing in, only the sign-in page, the initial setup (only while no user exists), the SSO callback, GitLab webhooks (with secret),
-  one-time attachment links handed out to AI agents, the theme (name, colour, logo), `/healthz` and the static frontend files
-  are reachable. Everything else responds with 401.
+  one-time attachment links handed out to AI agents, the theme (name, colour, logo), the web app manifest, `/healthz` and the
+  static frontend files are reachable. Everything else responds with 401.
 - Permissions are checked per project on every access; other projects are not reachable, not even via IDs.
 - Passwords are hashed with bcrypt; sessions use HttpOnly cookies (SameSite=Lax, Secure with https); CSRF protection via a header.
 - Login lockout per IP and per account, with the same response time for known and unknown accounts.
 - API tokens and webhook secrets are only stored as hashes; SMTP and OIDC secrets are encrypted (AES-256-GCM).
-- Content Security Policy, HSTS (with https), `nosniff`, `X-Frame-Options`; attachments are served in a sandbox.
+- Content Security Policy, HSTS (with https), `nosniff`, `X-Frame-Options`; attachments are served in a sandbox (except
+  PDFs, which browsers can't show sandboxed).
 - The test suite includes a dedicated security suite. Among other things it verifies that every route is classified and that nothing
   is reachable without signing in, from other projects, or as a viewer.
 
@@ -190,8 +202,8 @@ All tools, JSON configuration for other clients and the REST endpoints: [docs/AP
 
 | Trigger | Image tags in the project's container registry |
 |---|---|
-| Push to the default branch | `:<commit-sha>`, `:latest` |
-| Git tag (e.g. `v1.2.0`) | `:<commit-sha>`, `:v1.2.0` |
+| Push to the default branch | `:<short-sha>`, `:latest` |
+| Git tag (e.g. `v1.2.0`) | `:<short-sha>`, `:v1.2.0` |
 | Merge request | built, but not pushed |
 
 The image build uses the runner's Docker daemon: either the socket mounted into the jobs
@@ -199,7 +211,7 @@ The image build uses the runner's Docker daemon: either the socket mounted into 
 
 ## Development
 
-Requirements: Go ≥ 1.27, Node ≥ 22.
+Requirements: Go ≥ 1.27, Node 22.12+ or 24.
 
 ```bash
 make dev-backend    # API on :8080, data in ./data
@@ -220,6 +232,7 @@ Architecture, conventions and pitfalls for contributors (and AI agents) are desc
 | Topic | File |
 |---|---|
 | Configuration & admin menu | [docs/configuration.md](docs/configuration.md) |
+| Board, backlog, filters, search, date fields, shortcuts | [docs/board-backlog.md](docs/board-backlog.md) |
 | REST API & MCP tools | [docs/API.md](docs/API.md) |
 | Import & export | [docs/import.md](docs/import.md) |
 | Import from Jira | [docs/import-jira.md](docs/import-jira.md) |
