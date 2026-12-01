@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useAnchoredPopover } from '../hooks/useAnchoredPopover'
 import { formatDate, useLang, useT } from '../i18n'
 import { addDays, addMonths, dateOf, inRange, isoOf, monthGrid, monthStart, parseTypedDate } from '../lib/calendar'
 import { isCoarsePointer } from '../lib/viewport'
@@ -130,31 +131,8 @@ export function DatePicker({ value, onChange, ariaLabel, min, max, disabled, cle
     pop.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus({ preventScroll: true })
   }, [open, focus])
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node
-      if (pop.current?.contains(target) || field.current?.contains(target)) return
-      commitRef.current()
-      close()
-    }
-    const onScroll = (e: Event) => {
-      if (e.target instanceof Node && pop.current?.contains(e.target)) return
-      if (!place()) close()
-    }
-    const startWidth = window.innerWidth
-    const onResize = () => { if (window.innerWidth !== startWidth || !place()) close() }
-    document.addEventListener('pointerdown', onDown)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
-  const commitRef = useRef(commitText)
-  commitRef.current = commitText
+  // A click outside takes the typed date (like leaving the field).
+  useAnchoredPopover(open, field, pop, { place, onOutside: () => { commitText(); close() }, onLost: close })
 
   const go = (iso: string) => {
     moveFocus.current = true

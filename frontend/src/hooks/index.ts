@@ -1,4 +1,5 @@
 export * from './queries'
+export { useAnchoredPopover, type AnchoredPopoverHandlers } from './useAnchoredPopover'
 export { useInvalidate } from './useInvalidate'
 export { useMoveIssue, type MoveArgs } from './useMoveIssue'
 export { useOpenIssue } from './useOpenIssue'

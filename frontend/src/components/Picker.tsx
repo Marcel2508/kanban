@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useAnchoredPopover } from '../hooks/useAnchoredPopover'
 import { useT } from '../i18n'
 import { isCoarsePointer } from '../lib/viewport'
 import { IconChevronDown } from './ui'
@@ -108,36 +109,7 @@ export function Picker({ value, options, onChange, children, ariaLabel, disabled
     else menu.current?.focus({ preventScroll: true })
   }, [open, searchable])
 
-  useEffect(() => {
-    if (!open) return
-    // pointerdown (not mousedown): iOS only synthesizes mouse events for some tap targets
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node
-      if (menu.current?.contains(target) || btn.current?.contains(target)) return
-      close(false)
-    }
-    const onScroll = (e: Event) => {
-      const target = e.target
-      if (target instanceof Node && menu.current?.contains(target)) return
-      // A scroller that doesn't contain the trigger can't move it (e.g. a text field resetting
-      // its scrollLeft on blur, or another list on the page).
-      if (target instanceof Element && btn.current && !target.contains(btn.current)) return
-      // The page or a container around the trigger scrolled (incl. iOS panning for the
-      // keyboard): follow the trigger, close only once it is out of view.
-      if (!place()) close(false)
-    }
-    // Only width changes count: on phones the height changes whenever the keyboard or browser bars move.
-    const startWidth = window.innerWidth
-    const onResize = () => { if (window.innerWidth !== startWidth || !place()) close(false) }
-    document.addEventListener('pointerdown', onDown)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
+  useAnchoredPopover(open, btn, menu, { place, onOutside: () => close(false), onLost: () => close(false) })
 
   useEffect(() => {
     menu.current?.querySelector('.menu-item.sel')?.scrollIntoView({ block: 'nearest' })
