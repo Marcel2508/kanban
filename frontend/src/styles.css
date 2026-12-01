@@ -433,7 +433,8 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .menu-item.current { font-weight: 600; }
 .menu-icon { display: inline-grid; place-items: center; flex: none; min-width: 16px; }
 .menu-label { flex: 1 1 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-hint { flex: 0 10 auto; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* short hints (issue keys, @usernames) stay whole and the label gives way; long ones take at most half the row */
+.menu-hint { flex: 0 0 auto; max-width: 50%; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-check { color: var(--accent-line); flex: none; }
 .menu-empty { padding: 10px; color: var(--muted); font-size: 13px; }
 
@@ -876,7 +877,7 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
   .bl-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
   /* issue panel: mentions open above the composer (it sits at the bottom, under the keyboard) */
   .mention-pop { top: auto; bottom: 100%; margin: 0 0 4px; min-width: min(260px, 100%); }
-  .create-foot { flex-wrap: wrap; }
+  .create-foot { flex-wrap: wrap; justify-content: flex-end; }
   .create-foot .check { flex: 1 0 100%; }
   /* search */
   .search-results { max-height: 38vh; }
