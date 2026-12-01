@@ -192,6 +192,29 @@ func (b *projectBundle) issueType(ref string) (*domain.IssueType, error) {
 	return nil, fmt.Errorf("unknown type %q; valid: %s", ref, strings.Join(names, ", "))
 }
 
+// isEpicType reports whether id is the project's epic type.
+func (b *projectBundle) isEpicType(id *int64) bool {
+	if id == nil {
+		return false
+	}
+	for _, t := range b.Types {
+		if t.ID == *id {
+			return t.IsEpic
+		}
+	}
+	return false
+}
+
+// epicType returns the project's epic type (nil when it has none).
+func (b *projectBundle) epicType() *domain.IssueType {
+	for _, t := range b.Types {
+		if t.IsEpic {
+			return t
+		}
+	}
+	return nil
+}
+
 func (b *projectBundle) typeName(id *int64) string {
 	if id == nil {
 		return ""

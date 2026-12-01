@@ -112,6 +112,15 @@ export interface Issue {
   version_id: number | null
   label_ids: number[]
   type_id: number | null
+  /** the epic this issue belongs to (top-level issues only; subtasks follow their parent) */
+  epic_id: number | null
+  epic_key: string | null
+  /** roadmap dates (YYYY-MM-DD), epics only */
+  start_date: string | null
+  target_date: string | null
+  /** an epic's issues: all of them / those in a done lane */
+  child_count: number
+  child_done: number
 }
 
 export interface Comment {
@@ -149,6 +158,8 @@ export interface IssueDetail extends Issue {
   project_key: string
   role: Role
   subtasks: Issue[]
+  /** an epic's issues (epics only) */
+  children?: Issue[]
   comments: Comment[]
   attachments: Attachment[]
   activities: Activity[]
@@ -176,6 +187,8 @@ export interface IssueType {
   color: LabelColor
   position: number
   is_default: boolean
+  /** the project's epic type (at most one): collects issues, no sprint, on the roadmap */
+  is_epic: boolean
 }
 
 export const LABEL_COLORS = ['blue', 'green', 'orange', 'purple', 'red', 'teal', 'pink', 'yellow', 'indigo', 'gray'] as const
@@ -229,6 +242,9 @@ export interface IssueCreate {
   label_ids?: number[]
   /** omitted: the project's default type */
   type_id?: number | null
+  epic_id?: number | null
+  start_date?: string | null
+  target_date?: string | null
   /** 'top' inserts above all other issues (quick add on the board) */
   position?: 'top'
 }
@@ -246,4 +262,7 @@ export type IssuePatch = Partial<{
   version_id: number | null
   label_ids: number[]
   type_id: number | null
+  epic_id: number | null
+  start_date: string | null
+  target_date: string | null
 }>

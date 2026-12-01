@@ -46,15 +46,15 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 |---|---|
 | `whoami` | Current user and accessible projects with role |
 | `list_projects` | All accessible projects |
-| `get_project` | Lanes (order, done flag, WIP limit), members, sprints, versions, labels, issue types, estimation unit |
-| `list_issues` | Issues of a project in rank order, including the estimate sum. Filters: `status`, `assignee` (`me`/`none`/username), `sprint` (`active`/`backlog`/name), `version` (name/`none`), `label` (name/`none`), `type` (name/`none`), `priority`, `blocked`, `text`, `include_done`, `top_level`, `limit` |
-| `get_issue` | Issue with description, subtasks, links, comments, attachments and history |
-| `search_issues` | Full-text search across all accessible projects |
-| `create_issue` | Create an issue or a subtask (`parent_key`); `type` by name (default: the project's default type); `labels` is a list of names, unknown ones are created |
+| `get_project` | Lanes (order, done flag, WIP limit), members, sprints, versions, labels, issue types (`is_epic` marks the epic type), estimation unit and, with an epic type, all epics (closed sprints included) with status, done flag, start/target date, target version and progress |
+| `list_issues` | Issues of a project in rank order, including the estimate sum. Filters: `status`, `assignee` (`me`/`none`/username), `sprint` (`active`/`backlog`/name), `version` (name/`none`), `label` (name/`none`), `type` (name/`none`), `epic` (epic key/`none`; subtasks count with their parent, `none` leaves out the epics themselves), `priority`, `blocked`, `text`, `include_done`, `top_level`, `limit` |
+| `get_issue` | Issue with description, subtasks, links, comments, attachments and history; its epic (key + title), or for an epic its dates, progress and issues (`children`) |
+| `search_issues` | Full-text search across all accessible projects; `epic` (key or `none`) narrows it to one epic's issues or to issues without epic, `limit` up to 100 |
+| `create_issue` | Create an issue or a subtask (`parent_key`); `type` by name (default: the project's default type; the epic type creates an epic); `labels` is a list of names, unknown ones are created; `epic` (key of an epic in the same project; not for subtasks or epics), `start_date`/`target_date` (`YYYY-MM-DD`, epics only) |
 | `clone_issue` | Copy an issue (optionally with its subtasks) into the first lane, linked to the original |
-| `update_issue` | Change fields, including `type`, `estimate`, `version` and `labels` (the complete new list of names; `[]` removes all). `null` clears type, assignee, sprint, version, estimate or parent |
+| `update_issue` | Change fields, including `type`, `estimate`, `version`, `labels` (the complete new list of names; `[]` removes all), `epic` (key) and `start_date`/`target_date`. `null` clears type, assignee, sprint, version, estimate, parent, epic or dates (`"none"` works for epic and dates too) |
 | `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
-| `delete_issue` | Delete an issue permanently (marked as destructive) |
+| `delete_issue` | Delete an issue permanently (marked as destructive); an epic's issues stay, without epic |
 | `add_comment` | Markdown comment; `@username` notifies the user |
 | `update_comment`, `delete_comment` | Edit a comment (author only) or delete it (author or project owner). Comment ids come from `get_issue` |
 | `get_attachment` | Read an attachment: text files (up to 512 KB) as text, images (PNG, JPEG, GIF, WebP up to 5 MB) as an image the agent can look at |
@@ -64,9 +64,9 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `delete_attachment` | Delete an attachment (uploader or project owner). Attachment ids come from `get_issue` |
 | `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates` |
 | `create_sprint`, `start_sprint`, `complete_sprint` | Sprint lifecycle |
-| `create_version`, `update_version` | Create, rename or release versions (release targets) |
+| `create_version`, `update_version` | Create, rename or release versions (release targets); `release_date` (`YYYY-MM-DD`, `null` clears it in `update_version`) places the version as a release on the roadmap |
 | `create_label`, `update_label`, `delete_label` | Create a label (optional `color`), rename or recolour it (members), delete it everywhere (project owners). Colours: `blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray` |
-| `create_issue_type`, `update_issue_type`, `delete_issue_type` | Configure the project's issue types (project owners): `name`, `icon` (`task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore`; guessed from the name when omitted), `color`, `position`, `is_default`. Deleting leaves its issues without type |
+| `create_issue_type`, `update_issue_type`, `delete_issue_type` | Configure the project's issue types (project owners): `name`, `icon` (`task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore`; guessed from the name when omitted), `color`, `position`, `is_default`, `is_epic` (the project's epic type; `update_issue_type` also takes `adopt_links`: "relates" links to its epics become epic membership). Deleting leaves its issues without type |
 
 **Files on disk.** An agent with a shell (Claude Code, Cursor …) should not pass a file through the conversation just to move it. `create_upload_link` and `create_download_link` return a URL that is valid for 15 minutes, works once and acts as the token's owner (permissions are checked again on use). Transfer with plain curl, without a token:
 
@@ -77,7 +77,9 @@ curl -sS -o report.pdf https://kanban.example.com/api/downloads/<link>
 
 An upload responds with the stored attachments. Inline uploads through `upload_attachment` are limited by the MCP request size (32 MB of base64); both ways respect the server's upload limit.
 
-Agents use **names instead of IDs**: the status by lane name (`"In Progress"`), people by username or `"me"`, issues by key (`WEB-42`). For invalid values the error message lists the allowed ones.
+Agents use **names instead of IDs**: the status by lane name (`"In Progress"`), people by username or `"me"`, issues and epics by key (`WEB-42`). For invalid values the error message lists the allowed ones or says what is wrong (e.g. “WEB-4 is not an epic”); rule violations of the REST API come back with their message and error code (e.g. `epic_sprint`, see [Epics](#epics)).
+
+**Epics.** Issues in `list_issues`, `get_issue` and `search_issues` show `epic` (the key of their epic); epics show `is_epic`, `start_date`, `target_date` and `progress` (“3/8 issues done”). Making a type the epic type, adopting old “relates” links and turning epics off is `update_issue_type` (`is_epic`, `adopt_links`).
 
 Technical details: JSON-RPC 2.0. Supported protocol versions: 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. The server answers with `application/json` (no server push stream; `GET /mcp` returns 405). Requests with a foreign `Origin` header get 403 (DNS rebinding protection).
 
@@ -116,13 +118,13 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/projects/{key}/issues` | Issues (without closed sprints; `?include_closed=1` for all) |
-| POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `label_ids`, `type_id` (omitted: the project's default type), `estimate`, `position` (`top`/`bottom`) |
-| GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `comments`, `attachments`, `activities` |
+| GET | `/projects/{key}/issues` | Issues (without closed sprints, except epics; `?include_closed=1` for all) |
+| POST | `/projects/{key}/issues` | `title`, `description`, `lane_id`, `priority`, `assignee_id`, `sprint_id`, `parent_id`, `version_id`, `label_ids`, `type_id` (omitted: the project's default type), `estimate`, `epic_id`, `start_date`, `target_date` (see [Epics](#epics)), `position` (`top`/`bottom`) |
+| GET | `/issues/{KEY-n}` | Details incl. `subtasks`, `children` (an epic's issues, epics only), `comments`, `attachments`, `activities` |
 | PATCH | `/issues/{KEY-n}` | Any subset of the fields; `null` clears values. `label_ids` replaces the issue's labels |
 | POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
-| POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, type, priority, estimate, version, labels, sprint (unless closed) and parent; not assignee, comments, attachments, links. Links the copy to the original (relates) |
-| DELETE | `/issues/{KEY-n}` | Delete (including subtasks) |
+| POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, type, priority, estimate, version, labels, sprint (unless closed), parent, epic and roadmap dates; not assignee, comments, attachments, links. Links the copy to the original (relates) |
+| DELETE | `/issues/{KEY-n}` | Delete (including subtasks; an epic's issues stay, without epic) |
 | POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
 | POST | `/attachments/{id}/download-link` | One-time download link: `{path, expires_at, filename, size}`. `GET {path}` then needs no token or cookie; valid 15 minutes, single use |
@@ -132,7 +134,19 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET | `/projects/{key}/links` | All issue links of a project |
 | POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |
 | GET | `/issues/{KEY-n}/refs` | GitLab merge requests and commits referencing the issue |
-| GET | `/search?q=…&project=KEY` | Search |
+| GET | `/search?q=…&project=KEY&epic=KEY&limit=N` | Search (title, description or exact key; at least 2 characters). `epic`: only issues of that epic, subtasks counted with their parent (`invalid_epic` if it is no epic, 404 if not visible), or `none` for issues without epic (epics excluded). `limit` 1–100, default 30 |
+
+### Epics
+
+One issue type per project can be the epic type (`is_epic`). Its issues — epics — group other issues for the roadmap. Issues (lists and details) carry `epic_id` and `epic_key`, `start_date` and `target_date` (`YYYY-MM-DD`, epics only) and, for epics, `child_count` / `child_done` (their issues, done ones by done lane). Rules, with their error codes (400 unless noted):
+
+- Only top-level issues that are not epics have an `epic_id`; subtasks belong to their parent's epic (`subtask_epic`, also when `epic_id` and `parent_id` come in one request). An issue that becomes a subtask leaves its epic; a subtask that becomes top-level (`parent_id: null`) keeps its former parent's epic unless the request sets `epic_id`. The epic must be an epic of the same project (`invalid_epic`).
+- Epics are never put into a sprint (`epic_sprint` for a `sprint_id` on create, update or move; a closed sprint an issue was in before it became an epic stays as history), never subtasks or parents (`epic_parent`) and never in an epic (`epic_nested`).
+- Only epics have dates (`epic_dates`); the start date must not be after the target date (`date_order`). Other date formats than `YYYY-MM-DD` are refused (`validation`).
+- A type whose issues are or have subtasks cannot become the epic type (409 `epic_type_conflict`); otherwise its issues leave their open sprint and epic. These bulk changes are recorded in each issue's history. Changing an issue's type to the epic type takes it out of its open sprint, parent and epic (refused with `epic_parent` if it has subtasks); changing it away takes its issues out of it and drops its dates.
+- Deleting an epic keeps its issues; they leave the epic (recorded in their history).
+
+Epics are always listed, also when they kept a closed sprint (other issues of closed sprints only with `?include_closed=1`). Changes are recorded in the activity log as the fields `epic`, `start_date` and `target_date`. The roadmap's releases are the versions with a `release_date`; an epic without `target_date` is placed at its version's release date. How epics and the roadmap work in the UI: [epics-roadmap.md](epics-roadmap.md).
 
 ### Sprints and versions
 
@@ -142,7 +156,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST | `/sprints/{id}/start` · `/sprints/{id}/complete` | Start (`start_date`, `end_date`) · complete (`move_to`: sprint ID or `null`) |
 | POST · PATCH · DELETE | `/projects/{key}/versions` · `/versions/{id}` | Versions: `name`, `description`, `release_date`, `released` (delete: owner only) |
 | POST · PATCH · DELETE | `/projects/{key}/labels` · `/labels/{id}` | Labels: `name` (unique per project, max 40), `color` (`blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray`; default: next in that order). Delete: owner only, removes the label from all issues |
-| POST · PATCH · DELETE | `/projects/{key}/issue-types` · `/issue-types/{id}` | Issue types (owner only): `name` (unique per project, max 30), `icon` (`task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore`), `color` (label colours), `position`, `is_default` (exactly one type is the default for new issues). Deleting a type leaves its issues without type. New projects start with Task/Aufgabe, Bug and Story |
+| POST · PATCH · DELETE | `/projects/{key}/issue-types` · `/issue-types/{id}` | Issue types (owner only): `name` (unique per project, max 30), `icon` (`task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore`), `color` (label colours), `position`, `is_default` (exactly one type is the default for new issues), `is_epic` (at most one epic type, never the default: `epic_default`; `PATCH` with `adopt_links: true` also turns "relates" links between its epics and top-level issues without epic into epic membership). Deleting a type leaves its issues without type (deleting or unflagging the epic type takes the issues out of its epics). New projects start with Task/Aufgabe, Bug and Story |
 
 ### Notifications and integrations
 

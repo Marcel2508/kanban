@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { cloneIssue, deleteIssue, qk, updateIssue, watchIssue, type IssueDetail, type IssuePatch } from '../../api'
+import { cloneIssue, deleteIssue, qk, updateIssue, watchIssue, type Issue, type IssueDetail, type IssuePatch } from '../../api'
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
@@ -22,7 +22,16 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
 
   const update = async (body: IssuePatch) => {
     const res = await run(() => updateIssue(issue.key, body))
-    if (res.ok) refresh(res.value)
+    if (!res.ok) return
+    refresh(res.value)
+    // Epic membership changed (directly, by a type change or by becoming a subtask): the epics'
+    // issue lists and progress change too; an epic changing type releases all of its issues.
+    if ('epic_id' in body || 'type_id' in body || 'parent_id' in body) {
+      for (const k of new Set([issue.epic_key, res.value.epic_key])) if (k) invalidate.issue(k)
+      if ('type_id' in body && (issue.children?.length ?? 0) > 0) {
+        qc.invalidateQueries({ queryKey: qk.allIssues, predicate: (q) => q.queryKey[1] !== issue.key && String(q.queryKey[1]).startsWith(`${issue.project_key}-`) })
+      }
+    }
   }
 
   const toggleWatch = async (watching: boolean) => {
@@ -52,11 +61,16 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
   const detach = async () => {
     const parentKey = issue.parent_key
     if (!parentKey || !(await confirmDetach(t, issue.key, parentKey))) return
-    const res = await run(() => detachSubtask(issue.key, parentKey))
+    // the parent's epic, from whichever list has the parent (closed sprints are only in the second)
+    const parent = [qk.issues(issue.project_key), qk.issuesWithClosed(issue.project_key)]
+      .map((k) => qc.getQueryData<Issue[]>(k)?.find((i) => i.id === issue.parent_id))
+      .find(Boolean)
+    const res = await run(() => detachSubtask(issue.key, parentKey, undefined, parent?.epic_id))
     if (!res.ok) return
     toast(t('issue.detached', { key: issue.key }))
     qc.setQueryData(qk.issue(issue.key), res.value)
     invalidate.issueChanged(issue.project_key, issue.key, parentKey)
+    if (res.value.epic_key) invalidate.issue(res.value.epic_key)
   }
 
   const copyLink = async () => {

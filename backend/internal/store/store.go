@@ -324,6 +324,15 @@ INSERT INTO issue_types (project_id, name, icon, color, position, is_default, cr
 INSERT INTO issue_types (project_id, name, icon, color, position, is_default, created_at)
 	SELECT id, 'Story', 'story', 'green', 2, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM projects;
 `,
+	// 16: epics — one issue type per project can be the epic type; issues belong to at most one epic;
+	// epics carry an optional start and target date (ISO dates) for the roadmap
+	`
+ALTER TABLE issue_types ADD COLUMN is_epic INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE issues ADD COLUMN epic_id INTEGER REFERENCES issues(id) ON DELETE SET NULL;
+ALTER TABLE issues ADD COLUMN start_date TEXT;
+ALTER TABLE issues ADD COLUMN target_date TEXT;
+CREATE INDEX issues_epic ON issues(epic_id);
+`,
 }
 
 // Open opens (or creates) the SQLite database at path and applies pending migrations.

@@ -20,8 +20,8 @@ const (
 )
 
 type recorded struct {
-	Method, Path string
-	Body         map[string]any
+	Method, Path, Query string
+	Body                map[string]any
 }
 
 type fakeBackend struct {
@@ -91,7 +91,7 @@ func (f *fakeBackend) APIHandler() http.Handler {
 			_ = json.Unmarshal(b, &body)
 		}
 		f.mu.Lock()
-		f.log = append(f.log, recorded{r.Method, r.URL.Path, body})
+		f.log = append(f.log, recorded{r.Method, r.URL.Path, r.URL.RawQuery, body})
 		f.mu.Unlock()
 		if e, ok := f.fail[r.Method+" "+r.URL.Path]; ok {
 			w.WriteHeader(e[0].(int))

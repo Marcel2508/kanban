@@ -105,9 +105,14 @@ func TestOpenProjectFetchFullProject(t *testing.T) {
 	if users["4"].Email != "" || users["4"].Active || users["4"].Name != "Ben Berger" {
 		t.Fatalf("ben: %+v", users["4"])
 	}
-	for _, w := range []string{"no e-mail", "groups", "placeholder users", "nested deeper", "outside this import", "imported as sprints"} {
+	for _, w := range []string{"no e-mail", "groups", "placeholder users", "outside this import", "imported as sprints"} {
 		if !hasWarning(b, w) {
 			t.Errorf("missing warning containing %q: %v", w, b.Warnings)
+		}
+	}
+	for _, w := range []string{"nested deeper", "epics have a parent"} {
+		if hasWarning(b, w) {
+			t.Errorf("unexpected warning containing %q: %v", w, b.Warnings)
 		}
 	}
 
@@ -125,9 +130,16 @@ func TestOpenProjectFetchFullProject(t *testing.T) {
 	if wp102.StatusID != "7" || wp104.StatusID != "12" {
 		t.Fatalf("status ids: %q %q", wp102.StatusID, wp104.StatusID)
 	}
-	// hierarchy: 102 → 101 is a subtask; 103 (grandchild) is linked instead
-	if wp102.ParentID != "101" || wp103.ParentID != "" || wp101.ParentID != "" {
-		t.Fatalf("parents: 102=%q 103=%q", wp102.ParentID, wp103.ParentID)
+	// hierarchy: 101 is an epic, so 102 belongs to it (top-level) and 103 becomes 102's subtask
+	if wp102.ParentID != "" || wp102.EpicID != "101" || wp103.ParentID != "102" || wp103.EpicID != "" || wp101.ParentID != "" || wp101.EpicID != "" {
+		t.Fatalf("hierarchy: 102=%q/%q 103=%q/%q", wp102.ParentID, wp102.EpicID, wp103.ParentID, wp103.EpicID)
+	}
+	// epic type and roadmap dates (epics only)
+	if len(b.IssueTypes) != 1 || b.IssueTypes[0] != (importer.IssueType{Name: "Epic", IsEpic: true}) {
+		t.Fatalf("issue types: %+v", b.IssueTypes)
+	}
+	if wp101.StartDate != "2026-10-01" || wp101.TargetDate != "2027-01-31" || wp102.StartDate != "" || wp102.TargetDate != "" {
+		t.Fatalf("dates: 101=%s..%s 102=%s..%s", wp101.StartDate, wp101.TargetDate, wp102.StartDate, wp102.TargetDate)
 	}
 	// sprints / versions (auto: dated versions with story points → sprints)
 	sprints := map[string]importer.Sprint{}
@@ -200,13 +212,13 @@ func TestOpenProjectFetchFullProject(t *testing.T) {
 		links = append(links, l.Type+":"+l.SourceID+">"+l.TargetID)
 	}
 	got := strings.Join(links, ",")
-	for _, want := range []string{"blocks:104>102", "blocks:101>105", "relates:103>105", "relates:103>102"} {
+	for _, want := range []string{"blocks:104>102", "blocks:101>105", "relates:103>105"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing link %s in %s", want, got)
 		}
 	}
-	if len(b.Links) != 4 {
-		t.Errorf("expected 4 links, got %s", got)
+	if len(b.Links) != 3 {
+		t.Errorf("expected 3 links, got %s", got)
 	}
 	if b.SourceURL != f.API.URL {
 		t.Errorf("source url %q", b.SourceURL)
@@ -423,9 +435,16 @@ func TestOpenProjectHelpers(t *testing.T) {
 	}
 
 	imported := map[int64]*apiWorkPackage{1: {}, 2: {}, 3: {}, 4: {}}
-	parent, links, deep, missing := flattenHierarchy(map[int64]int64{2: 1, 3: 2, 4: 99}, imported)
-	if parent[2] != 1 || len(parent) != 1 || deep != 1 || missing != 1 || len(links) != 1 || links[0].SourceID != "3" || links[0].TargetID != "2" {
-		t.Errorf("flatten: parent=%v links=%v deep=%d missing=%d", parent, links, deep, missing)
+	h := flattenHierarchy(map[int64]int64{2: 1, 3: 2, 4: 99}, imported, func(int64) bool { return false })
+	if h.parent[2] != 1 || len(h.parent) != 1 || len(h.epic) != 0 || h.deep != 1 || h.missing != 1 || len(h.links) != 1 || h.links[0].SourceID != "3" || h.links[0].TargetID != "2" {
+		t.Errorf("flatten: %+v", h)
+	}
+	// with epics: 1 (epic) ← 2 ← 3 ← 4, and epic 6 below 5, epic 7 below epic 1
+	imported = map[int64]*apiWorkPackage{1: {}, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}, 7: {}}
+	epics := map[int64]bool{1: true, 6: true, 7: true}
+	h = flattenHierarchy(map[int64]int64{2: 1, 3: 2, 4: 3, 6: 5, 7: 1}, imported, func(id int64) bool { return epics[id] })
+	if h.epic[2] != 1 || len(h.epic) != 1 || h.parent[3] != 2 || len(h.parent) != 1 || h.deep != 1 || h.nestedEpics != 2 || len(h.links) != 3 {
+		t.Errorf("flatten with epics: %+v", h)
 	}
 
 	md := cleanMarkdown(`Hallo <mention class="mention" data-id="9" data-type="user" data-text="@Unbekannt">@Unbekannt</mention> &amp; <span style="x">Team</span>`, nil, "WR")

@@ -7,8 +7,8 @@ import { renderWithProviders } from '../../test/render'
 import { TypeIcon, TypePicker } from './Types'
 
 const TYPES: IssueType[] = [
-  { id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: true },
-  { id: 2, project_id: 1, name: 'Bug', icon: 'bug', color: 'red', position: 1, is_default: false },
+  { id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: true, is_epic: false },
+  { id: 2, project_id: 1, name: 'Bug', icon: 'bug', color: 'red', position: 1, is_default: false, is_epic: false },
 ]
 
 describe('issue types', () => {

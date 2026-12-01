@@ -8,12 +8,14 @@ import (
 	"kanban/internal/domain"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 var toolListIssues = tool{
 	Name: "list_issues", Title: "List issues", ReadOnly: true,
-	Description: "Lists issues of a project in priority/rank order with optional filters. By default issues in done statuses are excluded and closed sprints are never included.",
+	Description: "Lists issues of a project in priority/rank order with optional filters. By default issues in done statuses are excluded and closed sprints are never included. " +
+		"Epics (is_epic) never have a sprint, so they appear with sprint \"backlog\" unless you also filter by type or epic.",
 	Schema: obj([]string{"project_key"}, map[string]any{
 		"project_key":  p("string", "Project key, e.g. WEB"),
 		"status":       p("string", "Only this status (lane name)"),
@@ -23,6 +25,7 @@ var toolListIssues = tool{
 		"version":      p("string", `Version name, or "none" for issues without version`),
 		"label":        p("string", `Only issues with this label (name), or "none" for issues without labels`),
 		"type":         p("string", `Only issues of this type (name, e.g. Bug), or "none"`),
+		"epic":         p("string", `Only issues of this epic (issue key, e.g. WEB-7; subtasks count with their parent), or "none" for issues without epic (epics themselves excluded)`),
 		"text":         p("string", "Case-insensitive substring of the title or key"),
 		"include_done": p("boolean", "Include issues in done statuses (default false)"),
 		"top_level":    p("boolean", "Exclude subtasks (default false)"),
@@ -110,6 +113,30 @@ var toolListIssues = tool{
 				typeID = t.ID
 			}
 		}
+		var epicID int64 = -1
+		wantNoEpic := false
+		if s, ok := a.str("epic"); ok && s != "" {
+			if strings.EqualFold(s, "none") {
+				wantNoEpic = true
+			} else {
+				if epicID, err = c.epicID(b, s); err != nil {
+					return nil, err
+				}
+			}
+		}
+		// Subtasks belong to their parent's epic.
+		byID := make(map[int64]*domain.IssueSummary, len(issues))
+		for i := range issues {
+			byID[issues[i].ID] = &issues[i]
+		}
+		epicOf := func(i domain.IssueSummary) *int64 {
+			if i.ParentID != nil {
+				if p, ok := byID[*i.ParentID]; ok {
+					return p.EpicID
+				}
+			}
+			return i.EpicID
+		}
 		lc, err := c.linkContext(b)
 		if err != nil {
 			return nil, err
@@ -138,6 +165,8 @@ var toolListIssues = tool{
 				wantNoLabel && len(i.LabelIDs) > 0,
 				typeID >= 0 && (i.TypeID == nil || *i.TypeID != typeID),
 				wantNoType && i.TypeID != nil,
+				epicID >= 0 && (epicOf(i) == nil || *epicOf(i) != epicID),
+				wantNoEpic && (epicOf(i) != nil || b.isEpicType(i.TypeID)),
 				prio != "" && i.Priority != prio,
 				text != "" && !strings.Contains(strings.ToLower(i.Title), text) && !strings.Contains(strings.ToLower(i.Key), text),
 				a.bool("top_level") && i.ParentID != nil,
@@ -160,8 +189,9 @@ var toolListIssues = tool{
 
 var toolGetIssue = tool{
 	Name: "get_issue", Title: "Get issue", ReadOnly: true,
-	Description: "Full issue: description (Markdown), status, assignee, subtasks, comments, attachments and recent history.",
-	Schema:      obj([]string{"issue_key"}, map[string]any{"issue_key": p("string", "Issue key, e.g. WEB-42")}),
+	Description: "Full issue: description (Markdown), status, assignee, subtasks, links, comments, attachments and recent history; " +
+		"its epic (key and title), or for an epic its start/target date, progress and issues (children, closed sprints included).",
+	Schema: obj([]string{"issue_key"}, map[string]any{"issue_key": p("string", "Issue key, e.g. WEB-42")}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("issue_key")
 		if err != nil {
@@ -173,10 +203,13 @@ var toolGetIssue = tool{
 
 var toolSearchIssues = tool{
 	Name: "search_issues", Title: "Search issues", ReadOnly: true,
-	Description: "Full-text search in titles and descriptions (or an exact issue key) across all accessible projects. Returns up to 30 hits, most recently updated first.",
+	Description: "Full-text search in titles and descriptions (or an exact issue key) across all accessible projects. Returns up to 30 hits (limit: up to 100), most recently updated first. " +
+		"Each hit shows its epic; epic narrows the search to one epic's issues (subtasks included) or to issues without epic.",
 	Schema: obj([]string{"query"}, map[string]any{
 		"query":       p("string", "Search text (min. 2 characters) or issue key"),
 		"project_key": p("string", "Restrict to one project"),
+		"epic":        p("string", `Only issues of this epic (issue key, e.g. WEB-7; subtasks count with their parent), or "none" for issues without epic (epics themselves excluded)`),
+		"limit":       p("integer", "Maximum number of hits, 1–100 (default 30)"),
 	}),
 	Run: func(c *session, a args) (any, error) {
 		q, err := a.req("query")
@@ -186,6 +219,12 @@ var toolSearchIssues = tool{
 		path := "/search?q=" + url.QueryEscape(q)
 		if pk, ok := a.str("project_key"); ok && pk != "" {
 			path += "&project=" + url.QueryEscape(pk)
+		}
+		if ek, ok := a.str("epic"); ok && ek != "" {
+			path += "&epic=" + url.QueryEscape(ek)
+		}
+		if n := a.int("limit", 0); n != 0 {
+			path += "&limit=" + strconv.Itoa(n)
 		}
 		var hits []domain.IssueSummary
 		if err := c.api("GET", path, nil, &hits); err != nil {
@@ -205,7 +244,8 @@ var toolSearchIssues = tool{
 
 var toolCreateIssue = tool{
 	Name: "create_issue", Title: "Create issue",
-	Description: "Creates an issue (or a subtask when parent_key is set). Returns the created issue.",
+	Description: "Creates an issue (or a subtask when parent_key is set). Returns the created issue. " +
+		"To create an epic, pass the project's epic type as type (is_epic in get_project's issue_types); an epic takes start_date/target_date and version, but no sprint, parent_key or epic.",
 	Schema: obj([]string{"project_key", "title"}, map[string]any{
 		"project_key": p("string", "Project key, e.g. WEB"),
 		"title":       p("string", "Short title"),
@@ -216,6 +256,9 @@ var toolCreateIssue = tool{
 		"assignee":    p("string", `Username or "me"`),
 		"sprint":      p("string", `Sprint name/id or "active"; omit for backlog. Ignored for subtasks (they follow the parent).`),
 		"parent_key":  p("string", "Create as subtask of this issue"),
+		"epic":        p("string", "Add it to this epic (issue key of an epic in the same project; not for subtasks or epics)"),
+		"start_date":  p("string", "Start date YYYY-MM-DD (epics only, for the roadmap)"),
+		"target_date": p("string", "Target date YYYY-MM-DD (epics only, not before start_date)"),
 		"version":     p("string", "Target version name (must exist; see get_project / create_version)"),
 		"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Label names; unknown ones are created"},
 		"estimate":    map[string]any{"type": []string{"number", "null"}, "description": "Estimate in the project's estimation unit (story points or hours, see get_project), e.g. 1, 2, 3, 5, 8, 13. null clears it."},
@@ -290,11 +333,23 @@ var toolCreateIssue = tool{
 			body["sprint_id"] = sp.ID
 		}
 		if pk, ok := a.str("parent_key"); ok && pk != "" {
-			var parent domain.IssueSummary
-			if err := c.api("GET", "/issues/"+url.PathEscape(pk), nil, &parent); err != nil {
+			id, err := c.issueID(pk)
+			if err != nil {
 				return nil, err
 			}
-			body["parent_id"] = parent.ID
+			body["parent_id"] = id
+		}
+		if ek, ok := a.str("epic"); ok && !a.isNull("epic") {
+			id, err := c.epicID(b, ek)
+			if err != nil {
+				return nil, err
+			}
+			body["epic_id"] = id
+		}
+		for _, f := range []string{"start_date", "target_date"} {
+			if s, ok := a.str(f); ok && !a.isNull(f) {
+				body[f] = s
+			}
 		}
 		var created domain.IssueSummary
 		if err := c.api("POST", "/projects/"+url.PathEscape(b.Project.Key)+"/issues", body, &created); err != nil {
@@ -306,7 +361,9 @@ var toolCreateIssue = tool{
 
 var toolUpdateIssue = tool{
 	Name: "update_issue", Title: "Update issue",
-	Description: "Changes fields of an issue. Only the fields you pass are changed. Pass null for assignee/sprint/parent_key to clear them.",
+	Description: "Changes fields of an issue. Only the fields you pass are changed. Pass null for assignee/sprint/parent_key/epic/dates to clear them. " +
+		"Changing the type to the epic type takes the issue out of its open sprint, parent and epic (refused if it has subtasks); " +
+		"changing an epic to another type takes its issues out of it and clears its dates.",
 	Schema: obj([]string{"issue_key"}, map[string]any{
 		"issue_key":   p("string", "Issue key, e.g. WEB-42"),
 		"title":       p("string", "New title"),
@@ -317,6 +374,9 @@ var toolUpdateIssue = tool{
 		"assignee":    pNullable(`Username, "me", or null to unassign`),
 		"sprint":      pNullable(`Sprint name/id, "active", or null for backlog`),
 		"parent_key":  pNullable("Make it a subtask of this issue, or null to detach"),
+		"epic":        pNullable(`Move it into this epic (issue key of an epic in the same project), or null/"none" to take it out of its epic`),
+		"start_date":  pNullable(`Start date YYYY-MM-DD (epics only), or null/"none" to clear`),
+		"target_date": pNullable(`Target date YYYY-MM-DD (epics only, not before the start date), or null/"none" to clear`),
 		"version":     pNullable("Target version name, or null to clear"),
 		"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The issue's complete new set of label names (replaces the old set; [] removes all). Unknown names are created."},
 		"estimate":    map[string]any{"type": []string{"number", "null"}, "description": "Estimate in the project's estimation unit (story points or hours, see get_project), e.g. 1, 2, 3, 5, 8, 13. null clears it."},
@@ -391,11 +451,32 @@ var toolUpdateIssue = tool{
 				body["parent_id"] = nil
 			} else {
 				pk, _ := a.str("parent_key")
-				var parent domain.IssueSummary
-				if err := c.api("GET", "/issues/"+url.PathEscape(pk), nil, &parent); err != nil {
+				id, err := c.issueID(pk)
+				if err != nil {
 					return nil, err
 				}
-				body["parent_id"] = parent.ID
+				body["parent_id"] = id
+			}
+		}
+		if a.present("epic") {
+			if a.isNull("epic") {
+				body["epic_id"] = nil
+			} else {
+				ek, _ := a.str("epic")
+				id, err := c.epicID(b, ek)
+				if err != nil {
+					return nil, err
+				}
+				body["epic_id"] = id
+			}
+		}
+		for _, f := range []string{"start_date", "target_date"} {
+			if a.present(f) {
+				if a.isNull(f) {
+					body[f] = nil
+				} else {
+					body[f], _ = a.str(f)
+				}
 			}
 		}
 		if a.present("version") {
@@ -517,7 +598,7 @@ var toolRankIssue = tool{
 
 var toolDeleteIssue = tool{
 	Name: "delete_issue", Title: "Delete issue", Destructive: true,
-	Description: "Permanently deletes an issue including its subtasks, comments and attachments. Cannot be undone.",
+	Description: "Permanently deletes an issue including its subtasks, comments and attachments. Cannot be undone. Deleting an epic keeps its issues; they just leave the epic.",
 	Schema:      obj([]string{"issue_key"}, map[string]any{"issue_key": p("string", "Issue key, e.g. WEB-42")}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("issue_key")
@@ -533,7 +614,7 @@ var toolDeleteIssue = tool{
 
 var toolCloneIssue = tool{
 	Name: "clone_issue", Title: "Clone issue",
-	Description: "Creates a copy of an issue in the first lane: title, description, type, priority, estimate, version, labels, sprint and parent are copied; " +
+	Description: "Creates a copy of an issue in the first lane: title, description, type, priority, estimate, version, labels, sprint, parent, epic and roadmap dates are copied; " +
 		"assignee, comments, attachments, links and history are not. The copy is linked to the original (relates). Returns the new issue.",
 	Schema: obj([]string{"issue_key"}, map[string]any{
 		"issue_key": p("string", "Issue key, e.g. WEB-42"),

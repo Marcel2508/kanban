@@ -5,11 +5,11 @@ import { isTypingEvent, overlayOpen } from '../../lib/keyboard'
 
 /** Max delay between "g" and the second key of a go-to chord. */
 const CHORD_MS = 900
-const GO_TO: Record<string, 'board' | 'backlog' | 'settings'> = { b: 'board', l: 'backlog', s: 'settings' }
+const GO_TO: Record<string, 'board' | 'backlog' | 'roadmap' | 'settings'> = { b: 'board', l: 'backlog', r: 'roadmap', s: 'settings' }
 
 /**
  * App-wide keyboard shortcuts: ⌘/Ctrl+K search, C new issue, / filter, ? help,
- * G then B/L/S navigation. Single-key shortcuts never fire while typing or while a
+ * G then B/L/R/S navigation. Single-key shortcuts never fire while typing or while a
  * dialog/menu is open.
  */
 export function useGlobalShortcuts({ projectKey, onSearch, onHelp }: { projectKey: string | undefined; onSearch: () => void; onHelp: () => void }) {

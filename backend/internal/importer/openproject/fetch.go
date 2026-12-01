@@ -271,19 +271,35 @@ func (s *Source) Fetch(ctx context.Context, logf func(format string, args ...any
 	// statuses actually used, in board order
 	b.Statuses = boardStatuses(wps, statuses)
 
-	// hierarchy: OpenProject allows deep trees, Kanban one level of subtasks
+	// epics: the type named "Epic" is the epic type; its work packages carry the roadmap dates
+	epicTypeName := ""
+	for _, wp := range wps {
+		if isEpicType(wp.Links.Type.Title) {
+			epicTypeName = strings.TrimSpace(wp.Links.Type.Title)
+			break
+		}
+	}
+	if epicTypeName != "" {
+		b.IssueTypes = append(b.IssueTypes, importer.IssueType{Name: epicTypeName, IsEpic: true})
+	}
+	isEpic := func(id int64) bool { wp := imported[id]; return wp != nil && isEpicType(wp.Links.Type.Title) }
+
+	// hierarchy: OpenProject allows deep trees, Kanban has epics and one level of subtasks
 	parentOf := map[int64]int64{}
 	for _, wp := range wps {
 		if _, pid, ok := hrefID(wp.Links.Parent.Href); ok {
 			parentOf[wp.ID] = pid
 		}
 	}
-	flatParent, flatLinks, deep, missingParent := flattenHierarchy(parentOf, imported)
-	if deep > 0 {
-		warn("%d work packages are nested deeper than one level; they were linked as 'relates to' their parent instead of becoming subtasks", deep)
+	tree := flattenHierarchy(parentOf, imported, isEpic)
+	if tree.deep > 0 {
+		warn("%d work packages are nested deeper than one level below their epic; they were linked as 'relates to' their parent instead of becoming subtasks", tree.deep)
 	}
-	if missingParent > 0 {
-		warn("%d work packages have a parent that is not part of this import; they were imported without parent", missingParent)
+	if tree.nestedEpics > 0 {
+		warn("%d epics have a parent work package; epics cannot be subtasks, so they were linked as 'relates to' their parent", tree.nestedEpics)
+	}
+	if tree.missing > 0 {
+		warn("%d work packages have a parent that is not part of this import; they were imported without parent", tree.missing)
 	}
 
 	// issues
@@ -318,8 +334,14 @@ func (s *Source) Fetch(ctx context.Context, logf func(format string, args ...any
 		if c := strings.TrimSpace(wp.Links.Category.Title); c != "" && wp.Links.Category.Href != "" {
 			is.Labels = []string{c} // OpenProject categories become labels
 		}
-		if p, ok := flatParent[wp.ID]; ok {
+		if p, ok := tree.parent[wp.ID]; ok {
 			is.ParentID = idStr(p)
+		}
+		if e, ok := tree.epic[wp.ID]; ok {
+			is.EpicID = idStr(e)
+		}
+		if isEpic(wp.ID) {
+			is.StartDate, is.TargetDate = wp.StartDate, wp.DueDate
 		}
 		if _, vid, ok := hrefID(wp.Links.Version.Href); ok {
 			if asSprint[vid] {
@@ -384,7 +406,7 @@ func (s *Source) Fetch(ctx context.Context, logf func(format string, args ...any
 		rels = append(rels, ex.relations...)
 	}
 	links, outside := mapRelations(rels, imported)
-	links = append(links, flatLinks...)
+	links = append(links, tree.links...)
 	b.Links = dedupeLinks(links)
 	if outside > 0 {
 		warn("%d relations point to work packages outside this import and were skipped", outside)

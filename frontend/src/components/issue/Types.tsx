@@ -38,8 +38,10 @@ export function TypeIcon({ type, icon, color, title, keepSpace }: { type?: Issue
 }
 
 /** Issue type picker (panel, create dialog); "no type" is always offered (a type is optional). */
-export function TypePicker({ types, value, onChange, disabled, className = 'pill', caret = true }: {
+export function TypePicker({ types, value, onChange, disabled, className = 'pill', caret = true, noEpic = false }: {
   types: IssueType[]
+  /** leave out the epic type (the issue cannot become an epic, e.g. it has or is a subtask) */
+  noEpic?: boolean
   value: number | null
   onChange: (id: number | null) => void
   disabled?: boolean
@@ -55,7 +57,7 @@ export function TypePicker({ types, value, onChange, disabled, className = 'pill
       disabled={disabled}
       value={value ? String(value) : ''}
       options={[
-        ...types.map((x) => ({ value: String(x.id), label: x.name, icon: <TypeIcon type={x} /> })),
+        ...types.filter((x) => !(noEpic && x.is_epic && x.id !== value)).map((x) => ({ value: String(x.id), label: x.name, icon: <TypeIcon type={x} /> })),
         { value: '', label: t('type.none') },
       ]}
       onChange={(v) => onChange(v ? Number(v) : null)}

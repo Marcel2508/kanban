@@ -12,7 +12,7 @@ export function ActivityList({ activities }: { activities: Activity[] }) {
       {activities.map((a) => (
         <li key={a.id}>
           <Avatar id={a.user_id} name={a.user_name} size={22} />
-          <span><strong>{a.user_id == null ? t('act.automation') : a.user_name || '?'}</strong> {activityText(t, a)}</span>
+          <span><strong>{a.user_id == null ? t('act.automation') : a.user_name || '?'}</strong> {activityText(t, a, lang)}</span>
           <span className="muted small" title={formatDate(a.created_at, lang, true)}>{relativeTime(a.created_at, lang)}</span>
         </li>
       ))}

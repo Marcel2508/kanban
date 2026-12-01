@@ -170,24 +170,41 @@ func TestJiraCloudImport(t *testing.T) {
 		t.Error("missing multiple-versions warning")
 	}
 
-	// hierarchy: real subtask keeps parent, orphan loses it, epic children become relates links
+	// hierarchy: real subtask keeps parent, orphan loses it
 	if issueByKey(b, "ABC-4").ParentID != "10001" {
 		t.Error("ABC-4 should be a subtask of ABC-1")
 	}
 	if issueByKey(b, "ABC-5").ParentID != "" || !hasWarning(b, "parent outside the import") {
 		t.Error("orphaned subtask parent should be dropped with a warning")
 	}
-	if !hasWarning(b, "epic/parent") {
-		t.Errorf("missing epic warning: %v", b.Warnings)
+	// epics: the Epic type is the epic type; its children (parent field and legacy Epic Link)
+	// become members, only the epic carries the due date as target date
+	if len(b.IssueTypes) != 1 || b.IssueTypes[0] != (importer.IssueType{Name: "Epic", IsEpic: true}) {
+		t.Errorf("issue types: %+v", b.IssueTypes)
+	}
+	e6, i7 := issueByKey(b, "ABC-6"), issueByKey(b, "ABC-7")
+	if e6.Type != "Epic" || e6.TargetDate != "2026-12-31" || e6.StartDate != "2026-10-01" || e6.EpicID != "" {
+		t.Errorf("epic ABC-6: %+v", e6)
+	}
+	if i1.EpicID != "10006" || i1.ParentID != "" || i7.EpicID != "10006" || i7.TargetDate != "" {
+		t.Errorf("epic members: ABC-1 epic %q parent %q, ABC-7 epic %q target %q", i1.EpicID, i1.ParentID, i7.EpicID, i7.TargetDate)
+	}
+	if issueByKey(b, "ABC-4").EpicID != "" {
+		t.Error("subtasks follow their parent's epic")
+	}
+	for _, w := range []string{"neither the epic type", "Epic Link"} {
+		if hasWarning(b, w) {
+			t.Errorf("unexpected epic warning %q: %v", w, b.Warnings)
+		}
 	}
 
-	// links: deduplicated, correct direction, foreign issue skipped, epic relations
+	// links: deduplicated, correct direction, foreign issue skipped, no links for epic members
 	type lk struct{ typ, src, dst string }
 	got := map[lk]bool{}
 	for _, l := range b.Links {
 		got[lk{l.Type, l.SourceID, l.TargetID}] = true
 	}
-	want := []lk{{"blocks", "10001", "10002"}, {"duplicates", "10002", "10003"}, {"relates", "10001", "10006"}, {"relates", "10007", "10006"}}
+	want := []lk{{"blocks", "10001", "10002"}, {"duplicates", "10002", "10003"}}
 	for _, w := range want {
 		if !got[w] {
 			t.Errorf("missing link %+v in %+v", w, b.Links)
@@ -219,6 +236,74 @@ func TestJiraCloudImport(t *testing.T) {
 	}
 	if !hasWarning(b, "no visible e-mail") {
 		t.Error("missing hidden e-mail warning")
+	}
+}
+
+// Epic resolution: membership where Kanban's rules allow it, "relates" links and warnings elsewhere.
+func TestJiraEpicMapping(t *testing.T) {
+	s, err := NewSource(Config{BaseURL: "https://jira.example.com", Token: "x", Project: "ABC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.api, s.f.EpicLink = "3", "customfield_10014"
+	s.f.StartDate, s.f.TargetStart, s.f.TargetEnd = "customfield_10015", "customfield_20001", "customfield_20002"
+	m := newMapper(s, map[string]*statusInfo{}, nil)
+	epicT := `{"name":"Epic","subtask":false,"hierarchyLevel":1}`
+	for _, is := range []struct{ id, fields string }{
+		{"1", `"issuetype":` + epicT + `,"duedate":"2027-01-31","customfield_10015":"2026-11-01","customfield_20001":"2026-01-01","customfield_20002":"2028-01-01"`},
+		{"2", `"issuetype":{"name":"Feature","subtask":false,"hierarchyLevel":1}`},                       // a second epic type
+		{"3", `"issuetype":{"name":"Story"},"parent":{"id":"1","fields":{"issuetype":` + epicT + `}}`},   // member
+		{"4", `"issuetype":{"name":"Story"},"parent":{"id":"2"}`},                                        // child of the second epic type
+		{"5", `"issuetype":{"name":"Story"},"parent":{"id":"999","fields":{"issuetype":` + epicT + `}}`}, // epic not imported
+		{"6", `"issuetype":` + epicT + `,"customfield_10014":"ABC-1"`},                                   // epic of an epic
+		{"7", `"issuetype":{"name":"Sub-task","subtask":true},"parent":{"id":"3"},"customfield_10014":"ABC-1"`},
+		{"8", `"issuetype":{"name":"Story"},"customfield_10014":"ABC-404"`}, // epic outside the import
+		{"9", `"issuetype":{"name":"Story"},"customfield_10014":"ABC-2"`},   // Epic Link to the second epic type
+		{"10", `"issuetype":{"name":"Story"},"duedate":"2027-02-01","customfield_10015":"2027-01-01","parent":{"id":"3"}`},
+		{"11", `"issuetype":` + epicT + `,"customfield_10015":null,"customfield_20001":"2027-03-01","customfield_20002":"2027-06-30"`}, // Advanced Roadmaps dates only
+	} {
+		raw := json.RawMessage(`{"summary":"x",` + is.fields + `}`)
+		if err := m.addIssue(context.Background(), apiIssue{ID: is.id, Key: "ABC-" + is.id, Fields: raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := &importer.Bundle{}
+	m.finish(b)
+
+	if len(b.IssueTypes) != 1 || b.IssueTypes[0] != (importer.IssueType{Name: "Epic", IsEpic: true}) {
+		t.Fatalf("issue types: %+v", b.IssueTypes)
+	}
+	want := map[string]string{"1": "", "2": "", "3": "1", "4": "", "5": "999", "6": "", "7": "", "8": "", "9": "", "10": "", "11": ""}
+	for id, epic := range want {
+		if got := issueByKey(b, "ABC-"+id).EpicID; got != epic {
+			t.Errorf("ABC-%s epic = %q, want %q", id, got, epic)
+		}
+	}
+	e1, e11, i10 := issueByKey(b, "ABC-1"), issueByKey(b, "ABC-11"), issueByKey(b, "ABC-10")
+	if e1.StartDate != "2026-11-01" || e1.TargetDate != "2027-01-31" || e11.StartDate != "2027-03-01" || e11.TargetDate != "2027-06-30" {
+		t.Errorf("epic dates: ABC-1 %q–%q, ABC-11 %q–%q", e1.StartDate, e1.TargetDate, e11.StartDate, e11.TargetDate)
+	}
+	if i10.StartDate != "" || i10.TargetDate != "" || issueByKey(b, "ABC-7").ParentID != "3" {
+		t.Errorf("dates / subtask parent: %+v", b.Issues)
+	}
+	links := map[string]bool{}
+	for _, l := range b.Links {
+		links[l.Type+":"+l.SourceID+">"+l.TargetID] = true
+	}
+	for _, l := range []string{"relates:4>2", "relates:6>1", "relates:7>1", "relates:9>2", "relates:10>3"} {
+		if !links[l] {
+			t.Errorf("missing fallback link %s in %v", l, b.Links)
+		}
+	}
+	if len(b.Links) != 5 {
+		t.Errorf("links: %+v", b.Links)
+	}
+	warned := strings.Join(s.warnings, "\n")
+	for _, w := range []string{`epics (Epic, Feature) — only "Epic"`, "3 issues have a parent that is neither the epic type", "1 epics belong to another epic",
+		"1 sub-tasks have an Epic Link", "1 issues have an Epic Link to an epic that is not part of the import"} {
+		if !strings.Contains(warned, w) {
+			t.Errorf("missing warning %q in:\n%s", w, warned)
+		}
 	}
 }
 

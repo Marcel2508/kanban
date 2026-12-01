@@ -79,6 +79,26 @@ func TestImportJiraEndToEnd(t *testing.T) {
 	if len(b.Links) > 0 && rep.Counts["links"].Created == 0 {
 		t.Errorf("no links created, bundle has %d", len(b.Links))
 	}
+	// The Jira epic is an epic; its child (parent field) and the legacy Epic Link child are members.
+	checkJiraEpics := func() {
+		t.Helper()
+		epic, i1, i7 := f.issueKey("ABC-6"), f.issueKey("ABC-1"), f.issueKey("ABC-7")
+		if epic.TargetDate == nil || *epic.TargetDate != "2026-12-31" || len(epic.Children) != 2 {
+			t.Fatalf("epic ABC-6: %+v, children %+v", epic.IssueSummary, epic.Children)
+		}
+		if i1.EpicID == nil || *i1.EpicID != epic.ID || i7.EpicID == nil || *i7.EpicID != epic.ID || i7.TargetDate != nil {
+			t.Fatalf("members: ABC-1 %v, ABC-7 %v", i1.EpicID, i7.EpicID)
+		}
+		for _, ty := range f.projectTypes("ABC") {
+			if ty.IsEpic != (ty.Name == "Epic") || (ty.IsEpic && epic.TypeID != nil && *epic.TypeID != ty.ID) {
+				t.Fatalf("types: %+v", f.projectTypes("ABC"))
+			}
+		}
+	}
+	checkJiraEpics()
+	if rep.Counts["epics"].Created != 1 || rep.Counts["memberships"].Created != 2 {
+		t.Errorf("epic counts: %+v / %+v", rep.Counts["epics"], rep.Counts["memberships"])
+	}
 
 	// Second run with fresh source data: updates only, no duplicates.
 	b2 := fetchJira(t, fj)
@@ -86,7 +106,8 @@ func TestImportJiraEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"issues", "comments", "attachments", "links"} {
+	checkJiraEpics()
+	for _, kind := range []string{"issues", "epics", "memberships", "comments", "attachments", "links"} {
 		if c := rep2.Counts[kind]; c != nil && c.Created != 0 {
 			t.Errorf("re-run created %d %s", c.Created, kind)
 		}
@@ -110,6 +131,18 @@ func TestImportOpenProjectEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkImported(t, f, b, "OPX", rep)
+	// work package type "Epic" → epic type: 101 is an epic with dates, its child 102 a member, and
+	// 102's child 103 (a grandchild in OpenProject) a regular subtask
+	epic, member, sub := f.issueKey("OPX-101"), f.issueKey("OPX-102"), f.issueKey("OPX-103")
+	if epic.StartDate == nil || *epic.StartDate != "2026-10-01" || epic.TargetDate == nil || *epic.TargetDate != "2027-01-31" || epic.ParentID != nil {
+		t.Fatalf("epic: %+v", epic.IssueSummary)
+	}
+	if member.EpicID == nil || *member.EpicID != epic.ID || member.ParentID != nil || member.StartDate != nil {
+		t.Fatalf("member: %+v", member.IssueSummary)
+	}
+	if sub.ParentID == nil || *sub.ParentID != member.ID || sub.EpicID != nil {
+		t.Fatalf("subtask: %+v", sub.IssueSummary)
+	}
 
 	// Dry run against the existing project must not change anything.
 	b2, err := opSource(op).Fetch(context.Background(), nil)

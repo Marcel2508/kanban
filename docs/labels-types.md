@@ -11,6 +11,8 @@ The type says what kind of issue it is: Task, Bug, Story … It shows as a colou
 - One type is the **default**: new issues get it automatically. Deleting a type leaves its issues without a type.
 - An issue has exactly one type (or none). Change it with the first button below the title in the issue panel, or in the
   “New issue” dialog.
+- One type can be the **epic type** (tick **Epic**; never the default type). Its issues are epics: they collect other
+  issues and appear on the roadmap, see [epics-roadmap.md](epics-roadmap.md).
 
 ![Issue types in the project settings](screenshots/settings-types.png)
 

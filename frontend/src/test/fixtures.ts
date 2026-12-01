@@ -30,6 +30,12 @@ export function issue(p: Partial<Issue> = {}): Issue {
     version_id: null,
     label_ids: [],
     type_id: null,
+    epic_id: null,
+    epic_key: null,
+    start_date: null,
+    target_date: null,
+    child_count: 0,
+    child_done: 0,
     ...p,
   }
 }

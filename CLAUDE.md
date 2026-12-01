@@ -46,8 +46,9 @@ internal/app          wiring only: builds services, router (http.go: every route
                       SSE endpoints, MCP adapter, CLI, cleanup loop. Exposes RoutePatterns() for tests.
 internal/auth         login + limits, sessions (cookie), API tokens (Bearer), OIDC SSO, setup, user admin
 internal/projects     projects, lanes, members
-internal/planning     sprints, versions
-internal/issues       issues, ranking (drag & drop), search, comments + @mentions, attachments, links, activity
+internal/planning     sprints, versions, issue types (is_epic flag, adopt_links)
+internal/issues       issues, ranking (drag & drop), search, comments + @mentions, attachments, links, activity,
+                      epics (epics.go: membership, roadmap dates, type changes)
 internal/notify       notification fan-out: in-app inbox + e-mail (DE/EN templates), SMTP status/test mail
 internal/gitlab       per-project GitLab settings, webhook receiver, issue refs
 internal/settings     bootstrap Config (env) + admin settings (encrypted secrets) + effective values + theme
@@ -80,13 +81,15 @@ app/         App (login gate, routes, lazy pages), queryClient (401 handling), m
 api/         client.ts (api(), CSRF header, ApiError), queryKeys.ts (ALL React Query keys), types.ts,
              one module per resource (auth, tokens, users, projects, sprints, versions, issues)
 hooks/       queries, useInvalidate, useRun/useSubmit (mutation + toast + invalidate), useProjectEvents, …
-lib/         pure logic: ranking, filters, estimates, dates, lanes, keyboard (isTypingEvent), markdown, …
+lib/         pure logic: ranking, filters, estimates, dates, lanes, epics (epicIndex, effectiveTarget), keyboard
+             (isTypingEvent), markdown, …
 i18n/        de.ts, en.ts (en must have every de key), index.tsx
 components/  ui/ primitives, Picker/Select, Dialog (confirmDialog), Settings (PageTabs, SettingsSection,
              SettingsRow, SaveBar, SecretInput), issue/, issue-panel/, layout/, markdown/, sprint/
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
-features/    self-contained features (attachments viewer, editor, links, notifications, gitlab, oidc, settings, theme), each with
-             its own api.ts, i18n.ts, <name>.css, tests
+features/    self-contained features (attachments viewer, editor, links, notifications, gitlab, oidc, roadmap, settings,
+             theme), each with its own api.ts, i18n.ts, <name>.css, tests. roadmap/: epics timeline (pure date math in
+             scale.ts, rows in model.ts), mobile list, PDF = print view + browser print dialog (no PDF library)
 test/        fixtures + render helper (providers, fetch mock) for component tests
 ```
 
@@ -107,6 +110,9 @@ test/        fixtures + render helper (providers, fetch mock) for component test
   Developer-facing messages are English.
 - **Live updates:** publish via `realtime.Publisher` with the `realtime.Type*` constants; notifications go
   through the notify service (in-app row + e-mail to watchers/recipients).
+- **Epics:** at most one epic type per project, never the default type. Epics are never in an open sprint (a closed one
+  is history they keep), never a parent/subtask, never in an epic; only top-level non-epics have `epic_id` (subtasks follow their parent's epic);
+  `start_date`/`target_date` only on epics. Type changes must keep this (`internal/issues/epics.go`, `planning/types.go`).
 - **Activity log:** record field changes on issues; the panel renders them via i18n `act.*` / `field.*`.
 - **Inputs:** clean names/titles with `textx`, cap lengths, accept only http/https URLs, never render raw HTML
   (react-markdown without rehype-raw).

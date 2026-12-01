@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"kanban/internal/domain"
+	"net/url"
 )
 
 var toolWhoami = tool{
@@ -45,7 +46,7 @@ var toolListProjects = tool{
 
 var toolGetProject = tool{
 	Name: "get_project", Title: "Get project", ReadOnly: true,
-	Description: "Project details: workflow statuses (lanes, in board order), members with roles, sprints, versions, labels and issue types. Call this before creating or updating issues to learn valid status names and usernames.",
+	Description: "Project details: workflow statuses (lanes, in board order), members with roles, sprints, versions, labels, issue types (is_epic marks the epic type) and epics with status, dates, target version and progress. Call this before creating or updating issues to learn valid status names and usernames.",
 	Schema:      obj([]string{"project_key"}, map[string]any{"project_key": p("string", "Project key, e.g. WEB")}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("project_key")
@@ -82,13 +83,31 @@ var toolGetProject = tool{
 		for _, t := range b.Types {
 			types = append(types, typeView(*t))
 		}
-		return map[string]any{
+		var epics []map[string]any
+		if b.epicType() != nil {
+			// All epics, also those that keep a closed sprint as history.
+			var issues []domain.IssueSummary
+			if err := c.api("GET", "/projects/"+url.PathEscape(b.Project.Key)+"/issues?include_closed=1", nil, &issues); err != nil {
+				return nil, err
+			}
+			epics = []map[string]any{}
+			for _, i := range issues {
+				if b.isEpicType(i.TypeID) {
+					epics = append(epics, epicView(b, i))
+				}
+			}
+		}
+		out := map[string]any{
 			"versions": versions, "labels": labels, "issue_types": types,
 			"key": b.Project.Key, "name": b.Project.Name, "description": b.Project.Description,
 			"uses_sprints": b.Project.UseSprints, "your_role": b.Project.Role,
 			"estimation_unit": b.Project.Estimation,
 			"statuses":        lanes, "members": members, "sprints": sprints,
 			"url": c.b.AppURL() + "/p/" + b.Project.Key + "/board",
-		}, nil
+		}
+		if epics != nil {
+			out["epics"] = epics
+		}
+		return out, nil
 	},
 }

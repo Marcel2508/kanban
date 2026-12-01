@@ -62,6 +62,7 @@ kanban version
 | Issues | Title, description (as Markdown), status, priority, assignee, reporter, estimate, version, sprint, order, created and updated date |
 | Issue numbers | **are preserved**: `ABC-123` stays `ABC-123`. If a number is already taken in the target project (or the key differs), the issue is renumbered and **references in descriptions and comments are rewritten**. The report lists all changed keys. |
 | Subtasks | Subtasks (one level). Deeper hierarchies become “relates to” links. |
+| Epics | The source's epic type becomes the project's **epic type**, its issues become epics with their start / target date (roadmap), and the issues below an epic become **members of the epic** (not subtasks, not links). See [Epics](#epics). |
 | Comments | with author and date |
 | Attachments | downloaded and stored (the instance's upload limit applies); images embedded in text point to the new attachments |
 | Links | blocks / duplicate / relates |
@@ -70,6 +71,27 @@ kanban version
 | Labels | Labels of the project, matched by name; missing ones are created. |
 
 Every imported issue gets an “imported from …” entry with its original key in the history.
+
+### Epics
+
+A Kanban project has at most one epic type. Epics are never in a sprint, are never subtasks, have no
+subtasks and belong to no epic; only top-level issues belong to an epic (subtasks follow their
+parent's epic), and only epics carry a start and target date. The import applies these rules:
+
+| Situation | Result |
+|---|---|
+| New project, or the target project has no epic type yet | the source's epic type becomes the epic type (with `--into`, an existing type of the same name is marked; the report says so). It never becomes the default type: an existing type of that name that is the target project's default, or whose issues are subtasks or have subtasks, stays a normal type (warning). |
+| The target project's epic type has the same name (case-insensitive), or is the type an earlier run gave the source's epics (renamed since) | the source's epic type is mapped to it |
+| The target project has an epic type with another name | the source's epic type is imported as a **normal type**; its issues are no epics and memberships become “relates to” links (warning). If you later make it the epic type, these links can be turned into membership (Kanban offers it when you pick the epic type, see [epics-roadmap.md](epics-roadmap.md#turning-epics-on); API: `adopt_links`). |
+| Epic in an open sprint | imported without sprint (warning); a closed sprint is kept as history |
+| Subtask of an epic | becomes a top-level issue of the epic (warning) |
+| Epic below an epic, subtask with an epic of its own, “epic” that is not an epic | “relates to” link instead of membership (warning) |
+| Epic not part of the import | the issue is imported without epic (warning), unless an earlier run imported the epic into the same project |
+| Start date after the target date | the start date is dropped (warning); dates on issues that are not epics are ignored |
+
+The report counts epics (“of them epics”, included in “Issues”) and epic memberships (“Epic members”) —
+also in a dry run. When a re-run leaves issues that break these rules (for example because the source changed its
+hierarchy), Kanban corrects them and lists each correction with the number of issues as a warning.
 
 ## User mapping
 
@@ -96,11 +118,15 @@ An import can be **repeated any number of times**. Kanban remembers which source
 
 | Object | Behavior on the second run |
 |---|---|
-| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, type, labels, parent |
+| Issues | are **updated**: title, description, status, assignee, priority, estimate, sprint, version, type, labels, parent, epic membership, start / target date (a date the source no longer provides keeps its local value) |
 | Comments, attachments, links | only **new** ones are added; nothing is duplicated |
 | Project | a project created by an earlier run is reused automatically |
 
 This makes the import suitable for a transition period in which both systems run in parallel. Note: changes to these fields in Kanban are overwritten with the source's state.
+
+Types are matched **by name**, with one exception: if you renamed the epic type in Kanban after the first run, the
+next run recognises it (the issues an earlier run imported with the source's epic type now have the project's epic
+type) and maps the source's epic type to it, with a warning. The epics stay epics.
 
 ## Report
 
@@ -113,6 +139,8 @@ Users                   2         0         1
 Sprints                 4         0         0
 Versions                3         0         0
 Issues                212         0         0
+  of them epics         6         0         0
+Epic members           58         0         2
 Comments              530         0         0
 Attachments            87         0         2
 Links                  41         0         3
@@ -165,15 +193,24 @@ Only `issues[].external_id` and `issues[].title` are required; everything else i
   ],
   "versions": [ { "external_id": "v1", "name": "1.0", "release_date": "2026-12-01", "released": false } ],
   "labels": [ { "name": "ui", "color": "teal" } ],
-  "issue_types": [ { "name": "Story", "icon": "story", "color": "green", "is_default": true }, { "name": "Bug", "icon": "bug", "color": "red" } ],
+  "issue_types": [
+    { "name": "Story", "icon": "story", "color": "green", "is_default": true },
+    { "name": "Bug", "icon": "bug", "color": "red" },
+    { "name": "Epic", "icon": "epic", "color": "purple", "is_epic": true }
+  ],
   "issues": [
+    {
+      "external_id": "card-3", "key": "WEB-3", "number": 3,
+      "title": "Relaunch", "status_id": "todo", "type": "Epic",
+      "start_date": "2026-10-01", "target_date": "2026-12-15"
+    },
     {
       "external_id": "card-17", "key": "WEB-17", "number": 17,
       "title": "Redesign the home page",
       "description": "Markdown allowed. Image: ![Draft](attachment:att-1)",
       "status_id": "todo", "priority": "high", "type": "Story",
       "assignee_id": "u1", "reporter_id": "u1",
-      "parent_id": "", "sprint_id": "s1", "version_id": "v1",
+      "parent_id": "", "epic_id": "card-3", "sprint_id": "s1", "version_id": "v1",
       "estimate": 5, "labels": ["ui"], "rank": 1,
       "created_at": "2026-10-01T09:00:00Z", "updated_at": "2026-10-05T12:00:00Z",
       "comments": [ { "external_id": "c1", "author_id": "u1", "author_name": "Anna", "body": "Looks good", "created_at": "2026-10-02T10:00:00Z" } ],
@@ -193,7 +230,10 @@ Only `issues[].external_id` and `issues[].title` are required; everything else i
 | Timestamps | RFC 3339 (`2026-10-01T09:00:00Z`); date fields `YYYY-MM-DD` |
 | `attachments[].path` | relative to the JSON file (or absolute) |
 | `attachment:<external_id>` | usable as a link target in descriptions/comments; rewritten to the stored attachment on import |
-| `parent_id` | one level; deeper levels become “relates to” links |
+| `parent_id` | one level; deeper levels become “relates to” links; a subtask of an epic becomes a member of the epic |
+| `issue_types[].is_epic` | marks the epic type (one per project, never the default); see [Epics](#epics) |
+| `epic_id` | `external_id` of the epic this top-level issue belongs to (optional) |
+| `start_date`, `target_date` | `YYYY-MM-DD`, start ≤ target; epics only (roadmap) |
 | `labels`, `issue_types` | optional definitions with colour / icon (`export json` writes them). Existing labels and types of the target project keep their configuration; `is_default` applies to new projects. Issues may also name labels and types that are not listed |
 | colours | `blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray` |
 | `issue_types[].icon` | `task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore` |

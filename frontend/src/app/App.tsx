@@ -14,6 +14,7 @@ import BoardRoute from '../pages/board/BoardPage'
 const ProjectSettingsRoute = lazy(() => import('../pages/project-settings/ProjectSettingsPage'))
 const AdminPage = lazy(() => import('../pages/admin/AdminPage'))
 const ProfilePage = lazy(() => import('../pages/profile/ProfilePage'))
+const RoadmapRoute = lazy(() => import('../features/roadmap/RoadmapPage'))
 
 /** Auth gate (setup → login → app), document language/title, theme and routes. */
 export default function App() {
@@ -46,6 +47,7 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="p/:key/board" element={<BoardRoute />} />
           <Route path="p/:key/backlog" element={<BacklogRoute />} />
+          <Route path="p/:key/roadmap" element={<Lazy><RoadmapRoute /></Lazy>} />
           <Route path="p/:key/settings" element={<Lazy><ProjectSettingsRoute /></Lazy>} />
           <Route path="i/:issueKey" element={<IssueRedirect />} />
           <Route path="admin" element={<Lazy><AdminPage /></Lazy>} />

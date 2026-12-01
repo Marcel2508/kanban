@@ -5,11 +5,13 @@
 | Role | Can |
 |---|---|
 | **Admin** (global) | Everything: all projects, Administration (users, email, SSO, security, appearance) |
-| **Owner** (per project) | Project settings, lanes, issue types, members, GitLab integration; deleting versions, labels and other people's comments and attachments; everything a member can |
-| **Member** (per project) | Create, edit, duplicate, move, delete and comment on issues, upload attachments, plan and run sprints, create and edit versions, create and rename labels |
-| **Viewer** (per project) | Read only |
+| **Owner** (per project) | Project settings, lanes, issue types (including the epic type), members, GitLab integration; deleting versions, labels and other people's comments and attachments; everything a member can |
+| **Member** (per project) | Create, edit, duplicate, move, delete and comment on issues, upload attachments, plan and run sprints, plan epics on the roadmap, create and edit versions, create and rename labels |
+| **Viewer** (per project) | Read only (they can still export the roadmap as a PDF) |
 
 People only see projects they are a member of (admins see all). Other projects are not reachable, not even by ID.
+
+Epics, the roadmap and its PDF export are described in [epics-roadmap.md](epics-roadmap.md).
 
 ## Creating users
 

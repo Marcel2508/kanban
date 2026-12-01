@@ -71,6 +71,15 @@ func strFields(a args, body map[string]any, fields ...string) {
 	}
 }
 
+// boolFields copies the given boolean arguments into the request body.
+func boolFields(a args, body map[string]any, fields ...string) {
+	for _, f := range fields {
+		if v, ok := a[f].(bool); ok {
+			body[f] = v
+		}
+	}
+}
+
 var toolCreateLabel = tool{
 	Name: "create_label", Title: "Create label",
 	Description: "Creates a label in a project (members). Labels are also created automatically when create_issue / update_issue name an unknown one.",
@@ -153,6 +162,7 @@ var toolCreateIssueType = tool{
 		"icon":        iconSchema,
 		"color":       colorSchema,
 		"is_default":  p("boolean", "Make it the default type for new issues"),
+		"is_epic":     p("boolean", "Make it the project's epic type (only one per project; never the default type)"),
 	}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("project_key")
@@ -165,9 +175,7 @@ var toolCreateIssueType = tool{
 		}
 		body := map[string]any{"name": name}
 		strFields(a, body, "icon", "color")
-		if d, ok := a["is_default"].(bool); ok {
-			body["is_default"] = d
-		}
+		boolFields(a, body, "is_default", "is_epic")
 		var t domain.IssueType
 		if err := c.api("POST", projectPath(key, "/issue-types"), body, &t); err != nil {
 			return nil, err
@@ -178,7 +186,7 @@ var toolCreateIssueType = tool{
 
 var toolUpdateIssueType = tool{
 	Name: "update_issue_type", Title: "Update issue type",
-	Description: "Renames an issue type, changes its icon, colour or position, or makes it the default for new issues (project owners only).",
+	Description: "Renames an issue type, changes its icon, colour or position, or makes it the default for new issues or the project's epic type (project owners only).",
 	Schema: obj([]string{"project_key", "type"}, map[string]any{
 		"project_key": p("string", "Project key"),
 		"type":        p("string", "Current type name"),
@@ -187,6 +195,8 @@ var toolUpdateIssueType = tool{
 		"color":       colorSchema,
 		"position":    p("integer", "Order in pickers (ascending)"),
 		"is_default":  map[string]any{"type": "boolean", "enum": []bool{true}, "description": "true: make it the default type (to change the default, set it on another type)"},
+		"is_epic":     p("boolean", "true: make it the project's epic type (replaces the previous one, whose issues stop being epics); false: its issues stop being epics"),
+		"adopt_links": p("boolean", `With an epic type: turn "relates" links between its epics and top-level issues without epic into epic membership (e.g. after an import)`),
 	}),
 	Run: func(c *session, a args) (any, error) {
 		t, err := c.typeOf(a)
@@ -198,9 +208,7 @@ var toolUpdateIssueType = tool{
 		if a.present("position") {
 			body["position"] = a.int("position", t.Position)
 		}
-		if d, ok := a["is_default"].(bool); ok {
-			body["is_default"] = d
-		}
+		boolFields(a, body, "is_default", "is_epic", "adopt_links")
 		if len(body) == 0 {
 			return nil, errors.New("nothing to update")
 		}
@@ -236,5 +244,5 @@ func labelView(l domain.Label) map[string]any {
 }
 
 func typeView(t domain.IssueType) map[string]any {
-	return map[string]any{"name": t.Name, "icon": t.Icon, "color": t.Color, "is_default": t.IsDefault}
+	return map[string]any{"name": t.Name, "icon": t.Icon, "color": t.Color, "is_default": t.IsDefault, "is_epic": t.IsEpic}
 }

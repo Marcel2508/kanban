@@ -75,7 +75,10 @@ If everything looks right, run the same command without `--dry-run`. A second ru
 | Priority | Highest/Blocker/Critical → Highest, High/Major → High, Medium → Medium, Low/Minor → Low, Lowest/Trivial → Lowest (German names too; renamed priorities by their default position 1–5) |
 | Assignee, reporter | Assignee, reporter (matched by email, otherwise username) |
 | Sub-tasks | Subtasks (without an issue type of their own) |
-| Epics / parent issues (not sub-tasks) | “Relates to” link to the epic (Kanban has only one subtask level) |
+| Epic issue type (hierarchy level 1 on Cloud, the type named “Epic” on Server/DC, or the type of an issue an *Epic Link* points to) | The project's **epic type** |
+| Epics | Epics; the epic's *Start date* becomes its start date and its *due date* its target date. Without them, Advanced Roadmaps' *Target start* / *Target end* are used. The fields are found by name/type (also German “Startdatum”); dates on issues that are not epics are ignored |
+| Children of an epic (*Parent* on Cloud, *Epic Link* on Server/DC and older Cloud projects) | **Members of the epic** |
+| Other parents (not sub-tasks, not the epic type, e.g. an initiative above an epic) | “Relates to” link to the parent (Kanban has epics and one subtask level) |
 | Sprints (active, future, closed) | Sprints with goal and dates; an issue lands in its active or next sprint |
 | Fix versions | Versions; with several fix versions the first one counts |
 | Story points | Estimate in story points; without story points: original estimate in hours |
@@ -94,6 +97,13 @@ watchers, votes, change history, permission schemes, dashboards and filters.
 ## Known limitations
 
 - Sub-tasks whose parent issue is excluded by `--jql`/`--since` are imported as regular issues (with a warning).
+- Epics: a Kanban project has one epic type. If several Jira types are epics (hierarchy level 1), the one named “Epic”
+  (otherwise the first by name) becomes the epic type; the others are normal types and the children of their issues
+  get “relates to” links. Epics below an epic and sub-tasks with an *Epic Link* of their own also become “relates to”
+  links (sub-tasks follow their parent's epic). All of these are reported as warnings; see also
+  [Epics](import.md#epics) for the rules in the target project.
+- Children whose epic is excluded by `--jql`/`--since` keep their epic if an earlier run imported it (Cloud, *Parent*
+  field); otherwise they are imported without epic, with a warning.
 - Embedded images and files are linked to the imported attachment by file name; if the file is not an attachment of the
   issue (or `--no-attachments` is used), a reference “📎 filename” remains.
 - Formatting without a Markdown equivalent (colors, underline, macros) is lost; the text is kept.

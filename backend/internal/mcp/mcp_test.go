@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"kanban/internal/domain"
 	"strings"
 	"testing"
 )
@@ -293,6 +294,96 @@ func TestCreateIssueBody(t *testing.T) {
 		if b[k] != v {
 			t.Errorf("%s = %v, want %v", k, b[k], v)
 		}
+	}
+}
+
+func TestEpicArgs(t *testing.T) {
+	// Without an epic type, an epic reference says so before anything is sent.
+	f := newFake(t)
+	srv := New(f)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"list_issues", map[string]any{"project_key": "WEB", "epic": "WEB-1"}},
+		{"create_issue", map[string]any{"project_key": "WEB", "title": "x", "epic": "WEB-1"}},
+		{"update_issue", map[string]any{"issue_key": "WEB-2", "epic": "WEB-1"}},
+	} {
+		if _, isErr, text := call(t, srv, c.tool, c.args); !isErr || !strings.Contains(text, "has no epic type") {
+			t.Fatalf("%s without epic type: %v %s", c.tool, isErr, text)
+		}
+	}
+	if len(f.mutations()) != 0 {
+		t.Fatalf("sent: %v", f.mutations())
+	}
+
+	// WEB-1 is an epic.
+	f = newFake(t)
+	f.bundle.Types = []*domain.IssueType{{ID: 30, Name: "Task", IsDefault: true}, {ID: 31, Name: "Epic", IsEpic: true}}
+	f.issues[0].TypeID = i64(31)
+	srv = New(f)
+	if _, isErr, text := call(t, srv, "create_issue", map[string]any{"project_key": "WEB", "title": "New", "epic": "WEB-1", "start_date": "", "target_date": "2027-01-31"}); isErr {
+		t.Fatal(text)
+	}
+	b := f.mutations()[0].Body
+	if b["epic_id"] != 101.0 || b["target_date"] != "2027-01-31" {
+		t.Fatalf("create body: %v", b)
+	}
+	if _, ok := b["start_date"]; ok {
+		t.Fatal("empty start_date sent on create")
+	}
+	if _, isErr, text := call(t, srv, "update_issue", map[string]any{"issue_key": "WEB-2", "epic": "none", "start_date": nil, "target_date": "2027-02-28"}); isErr {
+		t.Fatal(text)
+	}
+	b = f.mutations()[1].Body
+	if v, ok := b["epic_id"]; !ok || v != nil {
+		t.Fatalf("epic not cleared: %v", b)
+	}
+	if v, ok := b["start_date"]; !ok || v != nil || b["target_date"] != "2027-02-28" {
+		t.Fatalf("dates: %v", b)
+	}
+	if _, isErr, text := call(t, srv, "update_issue", map[string]any{"issue_key": "WEB-2", "epic": "WEB-99"}); !isErr || !strings.Contains(text, "not found") {
+		t.Fatalf("unknown epic: %v %s", isErr, text)
+	}
+	if _, isErr, text := call(t, srv, "update_issue", map[string]any{"issue_key": "WEB-4", "epic": "WEB-2"}); !isErr || !strings.Contains(text, `WEB-2 is not an epic (epics are the issues of type "Epic"`) {
+		t.Fatalf("not an epic: %v %s", isErr, text)
+	}
+	if _, isErr, text := call(t, srv, "list_issues", map[string]any{"project_key": "WEB", "epic": "WEB-3"}); !isErr || !strings.Contains(text, "WEB-3 is not an epic") {
+		t.Fatalf("epic filter with a non-epic: %v %s", isErr, text)
+	}
+	// "none" on create means no epic and no dates.
+	n := len(f.mutations())
+	if _, isErr, text := call(t, srv, "create_issue", map[string]any{"project_key": "WEB", "title": "Loose", "epic": "none", "target_date": "none"}); isErr {
+		t.Fatal(text)
+	}
+	b = f.mutations()[n].Body
+	if _, ok := b["epic_id"]; ok {
+		t.Fatalf("epic sent for none: %v", b)
+	}
+	if _, ok := b["target_date"]; ok {
+		t.Fatalf("target_date sent for none: %v", b)
+	}
+
+	// get_project lists the epics (closed sprints included) with version and progress.
+	res, isErr, text := call(t, srv, "get_project", map[string]any{"project_key": "WEB"})
+	if isErr {
+		t.Fatal(text)
+	}
+	epics, _ := res["epics"].([]any)
+	if len(epics) != 1 {
+		t.Fatalf("epics = %v", res["epics"])
+	}
+	if e := epics[0].(map[string]any); e["key"] != "WEB-1" || e["version"] != "1.0" || e["status"] != "To Do" || e["done"] != false || e["progress"] != "0/0 issues done" {
+		t.Fatalf("epic = %v", e)
+	}
+	closed := false
+	for _, r := range f.log {
+		if r.Method == "GET" && r.Path == "/api/projects/WEB/issues" && r.Query == "include_closed=1" {
+			closed = true
+		}
+	}
+	if !closed {
+		t.Fatal("get_project did not ask for epics in closed sprints")
 	}
 }
 

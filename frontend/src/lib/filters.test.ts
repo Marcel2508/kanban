@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issue, member, version } from '../test/fixtures'
-import { applyFilter, emptyFilter, isFiltered, parseFilter, sanitizeFilter, type Filter } from './filters'
+import { applyFilter, dropMissingEpic, emptyFilter, isFiltered, parseFilter, sanitizeFilter, type Filter } from './filters'
 
 describe('applyFilter', () => {
   const me = 7
@@ -100,5 +100,32 @@ describe('sanitizeFilter', () => {
   })
   it('drops removed members and deleted versions', () => {
     expect(sanitizeFilter({ ...emptyFilter, assignee: '8', version: '4' }, members, versions)).toEqual(emptyFilter)
+  })
+})
+
+describe('epic filter', () => {
+  const inEpic = issue({ id: 1, epic_id: 10 })
+  const sub = issue({ id: 2, parent_id: 1 })
+  const loose = issue({ id: 3 })
+  const epicOf = (i: { epic_id: number | null; parent_id: number | null }) => (i.parent_id === 1 ? 10 : i.epic_id)
+  it('keeps issues of one epic (subtasks via the context) or those without', () => {
+    expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: '10' }, 1, { epicOf }).map((i) => i.id)).toEqual([1, 2])
+    expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: 'none' }, 1, { epicOf }).map((i) => i.id)).toEqual([3])
+    // the epic itself is listed with its issues (board and backlog show it only with "Show epics")
+    expect(applyFilter([issue({ id: 10 }), issue({ id: 11 }), inEpic], { ...emptyFilter, epic: '10' }, 1, { epicOf }).map((i) => i.id)).toEqual([10, 1])
+    // without a context the issue's own epic counts
+    expect(applyFilter([inEpic, sub, loose], { ...emptyFilter, epic: '10' }, 1).map((i) => i.id)).toEqual([1])
+  })
+  it('counts as filtered, and is dropped without an epic type', () => {
+    expect(isFiltered({ ...emptyFilter, epic: '10' })).toBe(true)
+    expect(isFiltered({ ...emptyFilter, showEpics: true })).toBe(true)
+    expect(sanitizeFilter({ ...emptyFilter, epic: '10', showEpics: true }, [], [], [], [], [])).toEqual(emptyFilter)
+  })
+  it('drops an epic that no longer exists', () => {
+    const f = { ...emptyFilter, epic: '10', showEpics: true }
+    expect(dropMissingEpic(f, [{ id: 10 }])).toBe(f)
+    expect(dropMissingEpic(f, [{ id: 11 }])).toEqual({ ...f, epic: 'all' })
+    const none = { ...emptyFilter, epic: 'none' }
+    expect(dropMissingEpic(none, [])).toBe(none)
   })
 })

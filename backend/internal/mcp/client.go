@@ -120,6 +120,36 @@ func (c *session) apiFile(id int64, max int64) (data []byte, total int64, filena
 	return nil, 0, "", fmt.Errorf("%s (%s)", e.Message, e.Error)
 }
 
+// issueID resolves an issue key to its id (the REST API checks access and, where the id is
+// used, that it belongs to the right project).
+func (c *session) issueID(key string) (int64, error) {
+	var is domain.IssueSummary
+	if err := c.api("GET", "/issues/"+url.PathEscape(strings.TrimSpace(key)), nil, &is); err != nil {
+		return 0, err
+	}
+	return is.ID, nil
+}
+
+// epicID resolves the key of an epic of project b to its id (epics kept in a closed sprint
+// included), with a readable error when the project has no epic type or the issue is no epic of it.
+func (c *session) epicID(b *projectBundle, key string) (int64, error) {
+	et := b.epicType()
+	if et == nil {
+		return 0, fmt.Errorf("project %s has no epic type (a project owner can set one: update_issue_type with is_epic true)", b.Project.Key)
+	}
+	var is domain.IssueSummary
+	if err := c.api("GET", "/issues/"+url.PathEscape(strings.TrimSpace(key)), nil, &is); err != nil {
+		return 0, err
+	}
+	if !strings.EqualFold(projectOfIssue(is.Key), b.Project.Key) {
+		return 0, fmt.Errorf("%s is not in project %s; an issue's epic must be in the same project", is.Key, b.Project.Key)
+	}
+	if !b.isEpicType(is.TypeID) {
+		return 0, fmt.Errorf("%s is not an epic (epics are the issues of type %q; get_project lists them)", is.Key, et.Name)
+	}
+	return is.ID, nil
+}
+
 // labelIDs resolves label names of project b; unknown names are created on the fly. Only names
 // count here (no ids): an unknown label "42" is created rather than taken for label id 42.
 func (c *session) labelIDs(b *projectBundle, names []string) ([]int64, error) {

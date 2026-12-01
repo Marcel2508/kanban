@@ -5,7 +5,7 @@
     {
       "_type": "WorkPackage", "id": 101, "lockVersion": 3, "subject": "Startseite neu gestalten",
       "description": { "format": "markdown", "raw": "Konzept von <mention class=\"mention\" data-id=\"4\" data-type=\"user\" data-text=\"@Ben Berger\">@Ben Berger</mention>, siehe <mention class=\"mention\" data-id=\"102\" data-type=\"work_package\" data-text=\"#102\">#102</mention>.<br>Zweite Zeile\n\n<figure class=\"image\"><img src=\"/api/v3/attachments/501/content\" alt=\"Entwurf\"></figure>\n\n```html\n<br> bleibt im Code\n```", "html": "" },
-      "storyPoints": null, "estimatedTime": null,
+      "storyPoints": null, "estimatedTime": null, "startDate": "2026-10-01", "dueDate": "2027-01-31",
       "createdAt": "2026-10-01T08:00:00Z", "updatedAt": "2026-11-20T10:00:00Z",
       "_links": {
         "self": { "href": "/api/v3/work_packages/101", "title": "Startseite neu gestalten" },
@@ -23,7 +23,7 @@
     {
       "_type": "WorkPackage", "id": 102, "lockVersion": 1, "subject": "Hero-Bereich umsetzen",
       "description": { "format": "markdown", "raw": "- [ ] Bilder\n- [x] Text" },
-      "storyPoints": 5, "estimatedTime": "PT6H30M",
+      "storyPoints": 5, "estimatedTime": "PT6H30M", "startDate": "2026-11-15", "dueDate": "2026-11-30",
       "createdAt": "2026-10-02T08:00:00Z", "updatedAt": "2026-11-21T10:00:00Z",
       "_links": {
         "type": { "href": "/api/v3/types/2", "title": "Feature" },

@@ -10,7 +10,7 @@ import { FilterBar } from '../../components/issue/FilterBar'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
 import { QuickAdd } from '../../components/issue/QuickAdd'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
-import { useIssueFilter } from '../../components/issue/useIssueFilter'
+import { useDropMissingEpic, useIssueFilter } from '../../components/issue/useIssueFilter'
 import { SprintMeta } from '../../components/sprint/SprintMeta'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../../components/sprint/joinActiveSprint'
 import { Empty, IconPlus, IconSub, ListSkeleton, toast } from '../../components/ui'
@@ -18,6 +18,7 @@ import { useBlockedMap } from '../../features/links/hooks'
 import { useInvalidate, useIssues, useIssuesWithClosed, useMeData, useMoveIssue, useProject, useProjectEvents, useRun, type MoveArgs } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { sumEstimates } from '../../lib/estimates'
+import { epicIndex } from '../../lib/epics'
 import { applyFilter, isFiltered } from '../../lib/filters'
 import { localRank } from '../../lib/ranking'
 import { doneLaneIds } from '../../lib/lanes'
@@ -79,21 +80,25 @@ function Backlog() {
     return new Set((issues.data ?? []).filter((i) => i.sprint_id !== null && closed.has(i.sprint_id)).map((i) => i.id))
   }, [data?.sprints, issues.data])
   // Subtasks are listed under their parent (indented, when expanded), never as rows of their own.
-  const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null), [issues.data])
+  const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
+  useDropMissingEpic(filter, setFilter, issues.data && data && (!includeDone || withClosed.data) ? epics.epics : undefined)
+  // Epics are listed only on request (they never join a sprint; the roadmap is their place).
+  const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null && (filter.showEpics || !epics.isEpic(i))), [issues.data, filter.showEpics, epics])
   const subs = useMemo(() => subtasksByParent(issues.data ?? []), [issues.data])
   // Filters (other than the default "open" status) also search subtasks: a hit shows up under its
   // parent, which is listed even if it doesn't match itself. Done subtasks count unless the status filter says otherwise.
+  // The epic alone doesn't search subtasks (they inherit their parent's, so every one would match and unfold), nor does "Show epics".
   const subHits = useMemo(() => {
-    if (!isFiltered({ ...filter, status: 'open' })) return new Set<number>()
+    if (!isFiltered({ ...filter, status: 'open', epic: 'all', showEpics: false })) return new Set<number>()
     const subFilter = (filter.status ?? 'open') === 'open' ? { ...filter, status: 'all' } : filter
     const all = (issues.data ?? []).filter((i) => i.parent_id !== null)
-    return new Set(applyFilter(all, subFilter, me.user.id, { doneLanes, blocked }).map((i) => i.id))
-  }, [issues.data, filter, me.user.id, doneLanes, blocked])
+    return new Set(applyFilter(all, subFilter, me.user.id, { doneLanes, blocked, epicOf: epics.epicOf }).map((i) => i.id))
+  }, [issues.data, filter, me.user.id, doneLanes, blocked, epics])
   const visible = useMemo(() => {
-    const own = new Set(applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked }).map((i) => i.id))
+    const own = new Set(applyFilter(topLevel, filter, me.user.id, { doneLanes, blocked, epicOf: epics.epicOf }).map((i) => i.id))
     const parents = new Set((issues.data ?? []).filter((i) => subHits.has(i.id)).map((i) => i.parent_id))
     return topLevel.filter((i) => own.has(i.id) || parents.has(i.id))
-  }, [topLevel, issues.data, filter, me.user.id, doneLanes, blocked, subHits])
+  }, [topLevel, issues.data, filter, me.user.id, doneLanes, blocked, subHits, epics])
   const sections = useMemo(() => buildSections(visible, openSprints, doneLanes, useSprints, includeDone), [visible, openSprints, doneLanes, useSprints, includeDone])
   // "x of y" counts what the sections show, with and without the other filters.
   const countRows = (m: Map<string, Issue[]>) => [...m.values()].reduce((n, l) => n + l.length, 0)
@@ -137,14 +142,16 @@ function Backlog() {
       return
     }
     const sprint = useSprints ? sectionSprintId(destId) : undefined
+    if (sprint != null && epics.isEpic(issue)) return toast(t('err.epic_sprint'), 'err') // epics never join a sprint (shown with "Show epics")
     const joining = sprint === undefined ? null : joinsActiveSprint(openSprints, issue.sprint_id, sprint)
     if (drop.kind === 'detach') {
       // A subtask dragged out of its parent's block becomes an issue of its own there. It shows at
       // the drop position right away (only here) and goes back if the dialog is cancelled.
       const parentKey = issue.parent_key ?? ''
-      setDetaching({ id: issue.id, parentId: issue.parent_id!, rank: localRank(issues.data ?? [], issue, drop.prev, drop.next), sprint })
+      const epic = epics.epicOf(issue)
+      setDetaching({ id: issue.id, parentId: issue.parent_id!, rank: localRank(issues.data ?? [], issue, drop.prev, drop.next), sprint, epic })
       if (!(await confirmDetach(t, issue.key, parentKey, joining))) return setDetaching(null)
-      const res = await run(() => detachSubtask(issue.key, parentKey, sprint))
+      const res = await run(() => detachSubtask(issue.key, parentKey, sprint, epic))
       if (res.ok) {
         toast(t('issue.detached', { key: issue.key }))
         try {
@@ -153,6 +160,8 @@ function Backlog() {
           onError(e)
         }
         invalidate.issueChanged(projectKey, issue.key, parentKey)
+        const epicKey = epics.epicFor.get(issue.id)?.key
+        if (epicKey) invalidate.issue(epicKey) // a new direct member
         await qc.refetchQueries({ queryKey: issuesKey, exact: true })
       }
       setDetaching(null)
@@ -184,7 +193,7 @@ function Backlog() {
     setCollapsed(n)
   }
 
-  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone, pinned, expanded, onExpand: expand }
+  const common = { blocked, lanes: data.lanes, members: data.members, versions: data.versions, labels: data.labels, types: data.issue_types, estimation: data.project.estimation, onOpen: open, canEdit, muteDone: includeDone, pinned, expanded, onExpand: expand, epics: epics.epicFor }
 
   return (
     <div className="page page-backlog">
@@ -207,7 +216,7 @@ function Backlog() {
 
       {!useSprints && <p className="muted small hint-line">{t('backlog.noSprintsHint')}</p>}
 
-      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} lanes={data.lanes} shown={shown} total={total} />
+      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} lanes={data.lanes} shown={shown} total={total} />
 
       <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
         <div className="backlog">
@@ -309,6 +318,8 @@ interface Detaching {
   rank: number
   /** new sprint, undefined: unchanged */
   sprint: number | null | undefined
+  /** the parent's epic, which the issue keeps */
+  epic: number | null
 }
 
 /** The issue list as if the subtask were already detached (and its parent had one subtask less). */
@@ -317,7 +328,7 @@ function withDetached(list: Issue[], d: Detaching, doneLanes: Set<number>): Issu
   const stillSub = sub?.parent_id === d.parentId
   const done = !!sub && doneLanes.has(sub.lane_id)
   return list.map((i) => {
-    if (i.id === d.id) return { ...i, parent_id: null, parent_key: null, rank: d.rank, sprint_id: d.sprint === undefined ? i.sprint_id : d.sprint }
+    if (i.id === d.id) return { ...i, parent_id: null, parent_key: null, rank: d.rank, sprint_id: d.sprint === undefined ? i.sprint_id : d.sprint, epic_id: d.epic ?? i.epic_id }
     if (stillSub && i.id === d.parentId) return { ...i, subtask_count: i.subtask_count - 1, subtask_done: i.subtask_done - (done ? 1 : 0) }
     return i
   })

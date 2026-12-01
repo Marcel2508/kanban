@@ -2,6 +2,7 @@ package jsonfile
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"io"
 	"os"
@@ -115,6 +116,41 @@ func TestDecodeErrors(t *testing.T) {
 	}
 	if b, err := Decode(strings.NewReader(`{"source":"trello","issues":[]}`)); err != nil || b.Source != "trello" {
 		t.Errorf("explicit source: %v %+v", err, b)
+	}
+}
+
+func TestDecodeEpics(t *testing.T) {
+	b, err := Decode(strings.NewReader(`{
+	  "issue_types": [{"name": "Story", "is_default": true}, {"name": "Epic", "icon": "epic", "is_epic": true}],
+	  "issues": [
+	    {"external_id": "e", "title": "Epic", "type": "Epic", "start_date": "2027-01-01", "target_date": "2027-03-31"},
+	    {"external_id": "s", "title": "Story", "type": "Story", "epic_id": "e"},
+	    {"external_id": "x", "title": "Lost", "epic_id": "gone"}
+	  ]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.IssueTypes) != 2 || b.IssueTypes[0].IsEpic || !b.IssueTypes[1].IsEpic {
+		t.Errorf("types: %+v", b.IssueTypes)
+	}
+	if e := b.Issues[0]; e.StartDate != "2027-01-01" || e.TargetDate != "2027-03-31" || e.EpicID != "" {
+		t.Errorf("epic: %+v", e)
+	}
+	if b.Issues[1].EpicID != "e" {
+		t.Errorf("member: %+v", b.Issues[1])
+	}
+	if !strings.Contains(strings.Join(b.Warnings, "\n"), "issue x references unknown epic gone") || len(b.Warnings) != 1 {
+		t.Errorf("warnings: %v", b.Warnings)
+	}
+	// the new fields are optional and left out when empty (older files and tools stay valid)
+	out, _ := json.Marshal(importer.Issue{ExternalID: "1"})
+	for _, k := range []string{"epic_id", "start_date", "target_date"} {
+		if strings.Contains(string(out), k) {
+			t.Errorf("%s written for an issue without it: %s", k, out)
+		}
+	}
+	if out, _ := json.Marshal(importer.IssueType{Name: "Task"}); strings.Contains(string(out), "is_epic") {
+		t.Errorf("is_epic written for a normal type: %s", out)
 	}
 }
 

@@ -2,12 +2,12 @@
 
 import type { Activity } from '../../api'
 import { linkActivityText } from '../../features/links/activity'
-import type { T, TKey } from '../../i18n'
+import { formatDate, type Lang, type T, type TKey } from '../../i18n'
 
 type ActivityLike = Pick<Activity, 'action' | 'field' | 'old_value' | 'new_value'>
 
 /** Sentence fragment after the actor's name, e.g. "changed the status from “To do” to “Done”". */
-export function activityText(t: T, a: ActivityLike): string {
+export function activityText(t: T, a: ActivityLike, lang: Lang = 'en'): string {
   const linkText = linkActivityText(t, a)
   if (linkText) return linkText
   const v = a.new_value || a.old_value
@@ -24,7 +24,8 @@ export function activityText(t: T, a: ActivityLike): string {
       return t(`act.${a.action}`, { v })
     case 'updated': {
       const f = t(`field.${a.field}` as TKey)
-      const tr = (x: string) => (a.field === 'priority' && x ? t(`prio.${x}` as TKey) : x)
+      const isDate = a.field === 'start_date' || a.field === 'target_date'
+      const tr = (x: string) => (a.field === 'priority' && x ? t(`prio.${x}` as TKey) : isDate && x ? formatDate(x, lang) : x)
       const o = tr(a.old_value)
       const n = tr(a.new_value)
       if (a.field === 'description' || (!o && !n)) return t('act.updated', { f })

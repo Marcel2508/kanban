@@ -23,6 +23,11 @@ type agentIssue struct {
 	Version     *string  `json:"version,omitempty"`
 	Labels      []string `json:"labels,omitempty"`
 	Parent      *string  `json:"parent,omitempty"`
+	Epic        *string  `json:"epic,omitempty"` // key of the issue's epic
+	IsEpic      bool     `json:"is_epic,omitempty"`
+	StartDate   *string  `json:"start_date,omitempty"` // epics only
+	TargetDate  *string  `json:"target_date,omitempty"`
+	Progress    string   `json:"progress,omitempty"` // an epic's issues done
 	Subtasks    string   `json:"subtasks,omitempty"`
 	Comments    int      `json:"comments,omitempty"`
 	Attachments int      `json:"attachments,omitempty"`
@@ -36,6 +41,7 @@ func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
 		Key: i.Key, Title: i.Title, Priority: i.Priority, Estimate: i.Estimate,
 		Assignee: b.username(i.AssigneeID), Reporter: b.username(i.ReporterID),
 		Sprint: b.sprintName(i.SprintID), Version: b.versionName(i.VersionID), Parent: i.ParentKey,
+		Epic: i.EpicKey, StartDate: i.StartDate, TargetDate: i.TargetDate,
 		Labels: b.labelNames(i.LabelIDs), Type: b.typeName(i.TypeID),
 		Comments: i.CommentCount, Attachments: i.AttachmentCount,
 		UpdatedAt: i.UpdatedAt, URL: c.b.AppURL() + "/i/" + i.Key,
@@ -46,7 +52,26 @@ func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
 	if i.SubtaskCount > 0 {
 		v.Subtasks = fmt.Sprintf("%d/%d done", i.SubtaskDone, i.SubtaskCount)
 	}
+	if b.isEpicType(i.TypeID) {
+		v.IsEpic = true
+		v.Progress = epicProgress(i)
+	}
 	return v
+}
+
+func epicProgress(i domain.IssueSummary) string {
+	return fmt.Sprintf("%d/%d issues done", i.ChildDone, i.ChildCount)
+}
+
+// epicView is the compact form of an epic in get_project.
+func epicView(b *projectBundle, i domain.IssueSummary) map[string]any {
+	status, done := "", false
+	if l := b.laneByID(i.LaneID); l != nil {
+		status, done = l.Name, l.IsDone
+	}
+	return map[string]any{"key": i.Key, "title": i.Title, "status": status, "done": done,
+		"start_date": i.StartDate, "target_date": i.TargetDate, "version": b.versionName(i.VersionID),
+		"progress": epicProgress(i)}
 }
 
 // linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints).
@@ -169,11 +194,12 @@ func (c *session) issueView(key string) (any, error) {
 	}
 	view := c.view(b, d.IssueSummary)
 	links := []map[string]any{}
-	if lc, err := c.linkContext(b); err == nil {
+	lc, lcErr := c.linkContext(b)
+	if lcErr == nil {
 		view.BlockedBy = lc.blockedBy(d.ID)
 		links = lc.linksOf(d.ID)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"issue":          view,
 		"links":          links,
 		"description":    d.Description,
@@ -182,5 +208,23 @@ func (c *session) issueView(key string) (any, error) {
 		"attachments":    atts,
 		"recent_history": history,
 		"your_role":      d.Role,
-	}, nil
+	}
+	if d.EpicKey != nil {
+		epic := map[string]any{"key": *d.EpicKey}
+		if lcErr == nil && d.EpicID != nil {
+			if e, ok := lc.issues[*d.EpicID]; ok {
+				epic["title"] = e.Title
+			}
+		}
+		out["epic"] = epic
+	}
+	if view.IsEpic {
+		children := make([]map[string]any, 0, len(d.Children))
+		for _, ch := range d.Children {
+			cv := c.view(b, ch)
+			children = append(children, map[string]any{"key": cv.Key, "title": cv.Title, "status": cv.Status, "done": cv.Done})
+		}
+		out["children"] = children
+	}
+	return out, nil
 }

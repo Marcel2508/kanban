@@ -31,9 +31,9 @@ type mapper struct {
 	users   map[string]*importer.User
 	sprints map[string]*importer.Sprint
 	issues  []importer.Issue
-	rank    map[string]string // issue id → lexorank
-	byKey   map[string]string // key → id
-	epicFor map[string]string // child id → epic key (legacy Epic Link)
+	rank    map[string]string     // issue id → lexorank
+	byKey   map[string]string     // key → id
+	info    map[string]*issueInfo // issue id → hierarchy data, resolved in finish
 	links   []importer.Link
 	linkSet map[string]bool
 
@@ -42,15 +42,27 @@ type mapper struct {
 
 	unknownPriorities map[string]bool
 	multiVersions     int
-	epicChildren      int
+	otherParents      int // parent is neither the epic nor a sub-task parent
+	nestedEpics       int // epic below an epic
+	subtaskEpics      int // sub-task with an Epic Link of its own
+	epicOutside       int // Epic Link to an epic that is not imported
 	droppedParents    int
+}
+
+// issueInfo is what the epic resolution in finish needs to know about an issue.
+type issueInfo struct {
+	typ        apiIssueType
+	parentID   string        // parent of a non-sub-task (Cloud: epic or higher level)
+	parentType *apiIssueType // the parent's type, if Jira sent it with the parent
+	epicKey    string        // legacy "Epic Link" custom field
+	start, due string        // an epic's start / target date (YYYY-MM-DD, may be empty)
 }
 
 func newMapper(s *Source, statuses map[string]*statusInfo, versions []importer.Version) *mapper {
 	m := &mapper{
 		s: s, statuses: statuses, versions: map[string]bool{},
 		users: map[string]*importer.User{}, sprints: map[string]*importer.Sprint{}, rank: map[string]string{},
-		byKey: map[string]string{}, epicFor: map[string]string{}, linkSet: map[string]bool{},
+		byKey: map[string]string{}, info: map[string]*issueInfo{}, linkSet: map[string]bool{},
 		rawSP: map[string]*float64{}, rawTime: map[string]*float64{}, unknownPriorities: map[string]bool{},
 	}
 	for _, v := range versions {
@@ -183,21 +195,40 @@ func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {
 		out.Title = is.Key
 	}
 
-	// hierarchy: only real subtasks become subtasks; epics / other parents become "relates" links
+	// hierarchy: only real subtasks become subtasks; epic children (parent or legacy Epic Link)
+	// and other parents are resolved in finish, once all issue types are known
+	inf := &issueInfo{typ: f.IssueType, due: f.DueDate}
+	// dates: "Start date" (else Advanced Roadmaps' "Target start"), due date (else "Target end")
+	date := func(id string) string {
+		var v *string
+		if id != "" && json.Unmarshal(custom[id], &v) == nil && v != nil {
+			return normalizeDate(*v)
+		}
+		return ""
+	}
+	if inf.start = date(m.s.f.StartDate); inf.start == "" {
+		inf.start = date(m.s.f.TargetStart)
+	}
+	if normalizeDate(inf.due) == "" {
+		inf.due = date(m.s.f.TargetEnd)
+	}
 	if f.Parent != nil && f.Parent.ID != "" {
 		if f.IssueType.Subtask {
 			out.ParentID = f.Parent.ID
 		} else {
-			m.addLink("relates", is.ID, f.Parent.ID)
-			m.epicChildren++
+			inf.parentID = f.Parent.ID
+			if f.Parent.Fields != nil {
+				inf.parentType = f.Parent.Fields.IssueType
+			}
 		}
 	}
 	if m.s.f.EpicLink != "" {
 		var epicKey string
 		if json.Unmarshal(custom[m.s.f.EpicLink], &epicKey) == nil && epicKey != "" {
-			m.epicFor[is.ID] = epicKey
+			inf.epicKey = epicKey
 		}
 	}
+	m.info[is.ID] = inf
 
 	// versions
 	if len(f.FixVersions) > 0 {
@@ -287,22 +318,103 @@ func (m *mapper) addLink(typ, src, dst string) {
 	m.links = append(m.links, importer.Link{Type: typ, SourceID: src, TargetID: dst})
 }
 
+// resolveEpics picks the epic type and turns the children of epics (Cloud: parent; Server / older
+// Cloud: the "Epic Link" field) into epic membership. A Kanban project has one epic type, epics
+// cannot belong to an epic and sub-tasks follow their parent's epic: those relations become
+// "relates" links instead (as do parents of other levels).
+func (m *mapper) resolveEpics(b *importer.Bundle) {
+	// Epic types: hierarchy level 1 / named "Epic", plus whatever an Epic Link points to (that
+	// field only accepts epics, whatever their localized type name).
+	names := map[string]bool{}
+	for _, inf := range m.info {
+		if inf.typ.isEpic() {
+			names[inf.typ.Name] = true
+		}
+		if inf.parentType != nil && inf.parentType.isEpic() {
+			names[inf.parentType.Name] = true
+		}
+		if id, ok := m.byKey[inf.epicKey]; ok && !m.info[id].typ.Subtask {
+			names[m.info[id].typ.Name] = true
+		}
+	}
+	epicType := ""
+	if len(names) > 0 {
+		sorted := make([]string, 0, len(names))
+		for n := range names {
+			sorted = append(sorted, n)
+		}
+		sort.Strings(sorted)
+		epicType = sorted[0]
+		for _, n := range sorted {
+			if strings.EqualFold(n, "epic") {
+				epicType = n
+				break
+			}
+		}
+		if len(sorted) > 1 {
+			m.s.warnf("several Jira issue types are epics (%s) — only %q becomes the epic type; the others are imported as normal types and their children as \"relates\" links",
+				strings.Join(sorted, ", "), epicType)
+		}
+		b.IssueTypes = append(b.IssueTypes, importer.IssueType{Name: epicType, IsEpic: true})
+	}
+	isEpicType := func(t *apiIssueType) bool { return t != nil && !t.Subtask && epicType != "" && t.Name == epicType }
+	typeOf := func(id string, sent *apiIssueType) *apiIssueType {
+		if inf, ok := m.info[id]; ok {
+			return &inf.typ
+		}
+		return sent // not imported: what Jira sent along with the parent (Cloud only)
+	}
+
+	for i := range m.issues {
+		is := &m.issues[i]
+		inf := m.info[is.ExternalID]
+		epic := isEpicType(&inf.typ)
+		if epic {
+			is.StartDate, is.TargetDate = inf.start, normalizeDate(inf.due)
+		}
+		if inf.parentID != "" {
+			switch pt := typeOf(inf.parentID, inf.parentType); {
+			case isEpicType(pt) && !epic:
+				// also when the epic is not part of this import: the writer finds it if an
+				// earlier run imported it, and reports it otherwise
+				is.EpicID = inf.parentID
+			case isEpicType(pt):
+				m.addLink("relates", is.ExternalID, inf.parentID)
+				m.nestedEpics++
+			default:
+				m.addLink("relates", is.ExternalID, inf.parentID)
+				m.otherParents++
+			}
+		}
+		if inf.epicKey == "" || is.EpicID != "" {
+			continue
+		}
+		eid, ok := m.byKey[inf.epicKey]
+		switch {
+		case !ok:
+			m.epicOutside++
+		case !isEpicType(typeOf(eid, nil)): // an epic of a second epic type
+			m.addLink("relates", is.ExternalID, eid)
+			m.otherParents++
+		case epic:
+			m.addLink("relates", is.ExternalID, eid)
+			m.nestedEpics++
+		case inf.typ.Subtask:
+			m.addLink("relates", is.ExternalID, eid)
+			m.subtaskEpics++
+		default:
+			is.EpicID = eid
+		}
+	}
+}
+
 func (m *mapper) finish(b *importer.Bundle) {
 	present := map[string]bool{}
 	for _, is := range m.issues {
 		present[is.ExternalID] = true
 	}
 
-	// legacy Epic Link → relates link to the epic (when the epic is part of the import)
-	for child, epicKey := range m.epicFor {
-		if epicID, ok := m.byKey[epicKey]; ok {
-			before := len(m.links)
-			m.addLink("relates", child, epicID)
-			if len(m.links) > before {
-				m.epicChildren++
-			}
-		}
-	}
+	m.resolveEpics(b)
 
 	// estimation unit: story points win, else original estimates in hours
 	unit := "points"
@@ -410,8 +522,17 @@ func (m *mapper) finish(b *importer.Bundle) {
 	if m.multiVersions > 0 {
 		m.s.warnf("%d issues have several fix versions — only the first one is imported", m.multiVersions)
 	}
-	if m.epicChildren > 0 {
-		m.s.warnf("%d issues belong to an epic/parent that is not a sub-task parent — imported as \"relates\" links (only one subtask level is supported)", m.epicChildren)
+	if m.otherParents > 0 {
+		m.s.warnf("%d issues have a parent that is neither the epic type nor a sub-task parent — imported as \"relates\" links (Kanban has epics and one subtask level)", m.otherParents)
+	}
+	if m.nestedEpics > 0 {
+		m.s.warnf("%d epics belong to another epic — epics cannot be nested, imported as \"relates\" links", m.nestedEpics)
+	}
+	if m.subtaskEpics > 0 {
+		m.s.warnf("%d sub-tasks have an Epic Link of their own — sub-tasks follow their parent's epic, imported as \"relates\" links", m.subtaskEpics)
+	}
+	if m.epicOutside > 0 {
+		m.s.warnf("%d issues have an Epic Link to an epic that is not part of the import — imported without epic", m.epicOutside)
 	}
 	if m.droppedParents > 0 {
 		m.s.warnf("%d sub-tasks reference a parent outside the import (filter) — imported as normal issues", m.droppedParents)

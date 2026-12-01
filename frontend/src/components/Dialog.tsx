@@ -5,6 +5,8 @@ interface DialogRequest {
   title: string
   message?: string
   confirmLabel?: string
+  /** label of the button that answers "no" (default: Cancel) */
+  cancelLabel?: string
   danger?: boolean
   /** when set, the user must type this exact text to enable the confirm button */
   expect?: string
@@ -79,7 +81,7 @@ export function DialogHost() {
           </div>
         </div>
         <div className="dialog-actions">
-          <button className="btn" onClick={() => done(false)}>{t('app.cancel')}</button>
+          <button className="btn" onClick={() => done(false)}>{req.cancelLabel ?? t('app.cancel')}</button>
           <button ref={okRef} className={`btn ${req.danger ? 'btn-danger' : 'btn-primary'}`} disabled={blocked} onClick={() => done(true)}>
             {req.confirmLabel ?? t('app.yes')}
           </button>
