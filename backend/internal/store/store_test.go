@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func open(t *testing.T) (*DB, string) {
@@ -139,5 +140,39 @@ func TestContainsWordFunction(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("contains_word(%v, %q) = %d, want %d", c.text, c.query, got, c.want)
 		}
+	}
+}
+
+// A panic inside Tx must not leave the transaction (and its write lock) open.
+func TestTxRollsBackOnPanic(t *testing.T) {
+	db, _ := open(t)
+	func() {
+		defer func() { _ = recover() }()
+		_ = db.Tx(func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`INSERT INTO app_settings (key, value) VALUES ('panic-test', 'x')`); err != nil {
+				t.Fatal(err)
+			}
+			panic("boom")
+		})
+	}()
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM app_settings WHERE key = 'panic-test'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rolled back? n=%d err=%v", n, err)
+	}
+	// The write lock is free again: a new write transaction starts at once.
+	done := make(chan error, 1)
+	go func() {
+		done <- db.Tx(func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO app_settings (key, value) VALUES ('after', 'y')`)
+			return err
+		})
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("write blocked after a panicking transaction")
 	}
 }

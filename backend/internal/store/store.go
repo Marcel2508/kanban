@@ -432,14 +432,15 @@ type Querier interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// Tx runs fn inside a transaction and commits it when fn returns nil; otherwise it rolls back.
+// Tx runs fn inside a transaction and commits it when fn returns nil; otherwise (also when fn
+// panics) it rolls back, so the connection and the write lock are never left behind.
 func (db *DB) Tx(fn func(tx *sql.Tx) error) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback() // no-op after Commit
 	if err := fn(tx); err != nil {
-		tx.Rollback()
 		return err
 	}
 	return tx.Commit()

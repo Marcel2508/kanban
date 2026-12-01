@@ -371,7 +371,10 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 	if !svc.emailDomainAllowed(id.email) {
 		return 0, "sso_domain", nil
 	}
-	issuer := svc.Site.SSO().Issuer
+	// Read the settings before the transaction: inside it they would need a second pool connection
+	// while holding the write lock.
+	sso := svc.Site.SSO()
+	issuer := sso.Issuer
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return 0, "", err
@@ -388,7 +391,7 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 		return 0, "", err
 	default:
 		uid = 0
-		if id.email != "" && id.emailVerified && svc.Site.SSO().LinkByEmail {
+		if id.email != "" && id.emailVerified && sso.LinkByEmail {
 			var linked sql.NullString
 			err = tx.QueryRow(`SELECT id, is_active, oidc_subject FROM users WHERE email = ?`, id.email).Scan(&uid, &active, &linked)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -407,7 +410,7 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 			}
 		}
 		if uid == 0 {
-			if !svc.Site.SSO().AutoCreate {
+			if !sso.AutoCreate {
 				return 0, "sso_not_allowed", nil
 			}
 			if id.email == "" {
@@ -451,7 +454,7 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 	if !active {
 		return 0, "sso_inactive", nil
 	}
-	if g := svc.Site.SSO().AdminGroup; g != "" && slices.Contains(id.groups, g) {
+	if g := sso.AdminGroup; g != "" && slices.Contains(id.groups, g) {
 		if _, err := tx.Exec(`UPDATE users SET is_admin = 1 WHERE id = ?`, uid); err != nil {
 			return 0, "", err
 		}
