@@ -131,7 +131,7 @@ func (w *importWriter) rewriteKeys(s string) string {
 	})
 }
 
-// attachmentRefRe matches the adapter convention `attachment:<ImportAttachment.ExternalID>` in Markdown.
+// attachmentRefRe matches the adapter convention `attachment:<importer.Attachment.ExternalID>` in Markdown.
 var attachmentRefRe = regexp.MustCompile(`attachment:([^\s)\]"'<>]+)`)
 
 // attachmentLinkRe matches a whole Markdown link or image to an attachment reference:

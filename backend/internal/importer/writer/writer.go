@@ -3,8 +3,7 @@
 // back into a bundle (the JSON exchange format).
 package writer
 
-// Import writer: turns an *ImportBundle (from any source adapter) into projects, lanes, users,
-// sprints, versions, issues, comments, attachments and links.
+// How the import works:
 //
 // - External IDs are recorded in import_map, so re-running an import updates instead of duplicating.
 // - Writes happen in short transactions (batches) so a running server stays responsive.
@@ -167,7 +166,7 @@ type importWriter struct {
 
 	touchedIssues   map[int64]bool // issues whose description may need attachment ref rewriting
 	createdComments []int64
-	attachments     map[string]localAttachment // ImportAttachment external id → stored attachment
+	attachments     map[string]localAttachment // importer.Attachment external id → stored attachment
 }
 
 // localAttachment is an imported (or earlier imported) attachment that `attachment:<id>`
