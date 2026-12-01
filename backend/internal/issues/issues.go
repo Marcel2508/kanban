@@ -167,7 +167,8 @@ func AddWatcher(q store.Querier, issueID, userID int64) error {
 	return err
 }
 
-func eqPtr(a, b *int64) bool {
+// eqPtr reports whether two optional values are equal (both nil or both set to the same value).
+func eqPtr[T comparable](a, b *T) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
@@ -241,8 +242,6 @@ func checkParent(q store.Querier, pid, issueID, parentID int64) (*int64, error) 
 	}
 	return store.NullInt(sprint), nil
 }
-
-// ---------- ranking ----------
 
 // ---------- create ----------
 
@@ -599,14 +598,105 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	}
 	defer tx.Rollback()
 
-	var notes []notify.Notification
-	sets := []string{}
-	args := []any{}
-	set := func(col string, v any) {
-		sets = append(sets, col+" = ?")
-		args = append(args, v)
+	p := &issuePatch{tx: tx, issue: s, userID: u.ID}
+	if err := p.applyText(raw); err != nil {
+		return err
 	}
+	newType, err := p.applyVersionAndType(raw)
+	if err != nil {
+		return err
+	}
+	// The epic rules come before parent and sprint: they drop the keys an epic must not change.
+	if err := p.applyEpicFields(raw, newType); err != nil {
+		return err
+	}
+	if err := p.applyLabels(raw); err != nil {
+		return err
+	}
+	if err := p.applyEstimate(raw); err != nil {
+		return err
+	}
+	if err := p.applyLane(raw); err != nil {
+		return err
+	}
+	if _, ok := raw["assignee_id"]; ok {
+		if err := p.applyAssignee(newAssignee); err != nil {
+			return err
+		}
+	}
+	if err := p.applyParentAndSprint(raw); err != nil {
+		return err
+	}
+	if err := p.save(); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if p.changed() {
+		svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: s.Key, ActorID: u.ID})
+		for _, n := range p.notes {
+			svc.Notifier.Notify(n)
+		}
+	}
+	ns, err := IssueByID(svc.DB, s.ID)
+	if err != nil {
+		return err
+	}
+	d, err := svc.issueDetail(ns, role)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, d)
+	return nil
+}
 
+// issuePatch collects the column changes of one update (inside its transaction), records each
+// change in the issue's history and gathers the notifications to send after the commit.
+type issuePatch struct {
+	tx     store.Querier
+	issue  *domain.IssueSummary
+	userID int64
+	sets   []string
+	args   []any
+	// touched: something outside the issue's row changed (its labels), so updated_at moves too.
+	touched bool
+	notes   []notify.Notification
+}
+
+// set changes a column without a history entry.
+func (p *issuePatch) set(col string, v any) {
+	p.sets = append(p.sets, col+" = ?")
+	p.args = append(p.args, v)
+}
+
+// record adds a history entry: field changed from oldV to newV.
+func (p *issuePatch) record(field, oldV, newV string) error {
+	return AddActivity(p.tx, p.issue.ID, p.userID, "updated", field, oldV, newV)
+}
+
+// change sets a column and records the change of field.
+func (p *issuePatch) change(col string, v any, field, oldV, newV string) error {
+	p.set(col, v)
+	return p.record(field, oldV, newV)
+}
+
+// changed reports whether the update changes anything.
+func (p *issuePatch) changed() bool { return len(p.sets) > 0 || p.touched }
+
+// save writes the changed columns and moves updated_at (nothing when nothing changed).
+func (p *issuePatch) save() error {
+	if !p.changed() {
+		return nil
+	}
+	p.set("updated_at", store.Now())
+	_, err := p.tx.Exec(`UPDATE issues SET `+strings.Join(p.sets, ", ")+` WHERE id = ?`, append(p.args, p.issue.ID)...)
+	return err
+}
+
+// applyText handles title, description and priority.
+func (p *issuePatch) applyText(raw map[string]json.RawMessage) error {
+	s := p.issue
 	if v, ok := raw["title"]; ok {
 		var t string
 		if json.Unmarshal(v, &t) != nil || strings.TrimSpace(t) == "" {
@@ -614,8 +704,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		}
 		t = textx.CleanTitle(t)
 		if t != s.Title {
-			set("title", t)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "title", s.Title, t); err != nil {
+			if err := p.change("title", t, "title", s.Title, t); err != nil {
 				return err
 			}
 		}
@@ -628,8 +717,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		if err := textx.TooLong(d, textx.MaxDescription, "description"); err != nil {
 			return err
 		}
-		set("description", d)
-		if err := AddActivity(tx, s.ID, u.ID, "updated", "description", "", ""); err != nil {
+		if err := p.change("description", d, "description", "", ""); err != nil {
 			return err
 		}
 	}
@@ -639,24 +727,28 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			return httpx.BadRequest("invalid priority")
 		}
 		if pr != s.Priority {
-			set("priority", pr)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "priority", s.Priority, pr); err != nil {
+			if err := p.change("priority", pr, "priority", s.Priority, pr); err != nil {
 				return err
 			}
 		}
 	}
+	return nil
+}
+
+// applyVersionAndType handles version and type; it returns the issue's type after the update.
+func (p *issuePatch) applyVersionAndType(raw map[string]json.RawMessage) (*int64, error) {
+	s, tx := p.issue, p.tx
 	if v, ok := raw["version_id"]; ok {
 		vid, err := httpx.NullableInt(v)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !eqPtr(vid, s.VersionID) {
 			if err := planning.CheckVersion(tx, s.ProjectID, vid); err != nil {
-				return err
+				return nil, err
 			}
-			set("version_id", vid)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "version", planning.VersionName(tx, s.VersionID), planning.VersionName(tx, vid)); err != nil {
-				return err
+			if err := p.change("version_id", vid, "version", planning.VersionName(tx, s.VersionID), planning.VersionName(tx, vid)); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -664,89 +756,111 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if v, ok := raw["type_id"]; ok {
 		tid, err := httpx.NullableInt(v)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !eqPtr(tid, s.TypeID) {
 			if err := planning.CheckType(tx, s.ProjectID, tid); err != nil {
-				return err
+				return nil, err
 			}
-			set("type_id", tid)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "type", planning.TypeName(tx, s.TypeID), planning.TypeName(tx, tid)); err != nil {
-				return err
+			if err := p.change("type_id", tid, "type", planning.TypeName(tx, s.TypeID), planning.TypeName(tx, tid)); err != nil {
+				return nil, err
 			}
 			newType = tid
 		}
 	}
-	if err := svc.applyEpicFields(tx, s, u.ID, raw, newType, set); err != nil {
+	return newType, nil
+}
+
+func (p *issuePatch) applyLabels(raw map[string]json.RawMessage) error {
+	v, ok := raw["label_ids"]
+	if !ok {
+		return nil
+	}
+	s, tx := p.issue, p.tx
+	var ids []int64
+	if json.Unmarshal(v, &ids) != nil {
+		return httpx.BadRequest("label_ids must be a list of label ids")
+	}
+	ids, err := planning.CheckLabels(tx, s.ProjectID, ids)
+	if err != nil {
 		return err
 	}
-	touched := false
-	if v, ok := raw["label_ids"]; ok {
-		var ids []int64
-		if json.Unmarshal(v, &ids) != nil {
-			return httpx.BadRequest("label_ids must be a list of label ids")
-		}
-		ids, err := planning.CheckLabels(tx, s.ProjectID, ids)
-		if err != nil {
-			return err
-		}
-		if !slices.Equal(ids, s.LabelIDs) {
-			if err := setLabels(tx, s.ID, ids); err != nil {
-				return err
-			}
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "labels", planning.LabelNames(tx, s.LabelIDs), planning.LabelNames(tx, ids)); err != nil {
-				return err
-			}
-			touched = true
-		}
+	if slices.Equal(ids, s.LabelIDs) {
+		return nil
 	}
-	if v, ok := raw["estimate"]; ok {
-		var est *float64
-		if json.Unmarshal(v, &est) != nil {
-			return httpx.BadRequest("estimate must be a number or null")
-		}
-		if err := ValidEstimate(est); err != nil {
-			return err
-		}
-		if !eqFloatPtr(est, s.Estimate) {
-			set("estimate", est)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "estimate", fmtEstimate(s.Estimate), fmtEstimate(est)); err != nil {
-				return err
-			}
-		}
+	if err := setLabels(tx, s.ID, ids); err != nil {
+		return err
 	}
-	if v, ok := raw["lane_id"]; ok {
-		var l int64
-		if json.Unmarshal(v, &l) != nil {
-			return httpx.BadRequest("invalid lane")
-		}
-		if l != s.LaneID {
-			if err := projects.CheckLane(tx, s.ProjectID, l); err != nil {
-				return err
-			}
-			set("lane_id", l)
-			oldN, newN := projects.LaneName(tx, s.LaneID), projects.LaneName(tx, l)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "lane", oldN, newN); err != nil {
-				return err
-			}
-			notes = append(notes, notify.Notification{Kind: "status", IssueID: s.ID, ActorID: u.ID, Detail: oldN + " → " + newN})
-		}
+	p.touched = true
+	return p.record("labels", planning.LabelNames(tx, s.LabelIDs), planning.LabelNames(tx, ids))
+}
+
+func (p *issuePatch) applyEstimate(raw map[string]json.RawMessage) error {
+	v, ok := raw["estimate"]
+	if !ok {
+		return nil
 	}
-	if _, ok := raw["assignee_id"]; ok {
-		as := newAssignee
-		if !eqPtr(as, s.AssigneeID) {
-			set("assignee_id", as)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "assignee", access.UserName(tx, s.AssigneeID), access.UserName(tx, as)); err != nil {
-				return err
-			}
-			if as != nil {
-				if err := AddWatcher(tx, s.ID, *as); err != nil {
-					return err
-				}
-				notes = append(notes, notify.Notification{Kind: "assigned", IssueID: s.ID, ActorID: u.ID, Recipients: []int64{*as}})
-			}
-		}
+	var est *float64
+	if json.Unmarshal(v, &est) != nil {
+		return httpx.BadRequest("estimate must be a number or null")
 	}
+	if err := ValidEstimate(est); err != nil {
+		return err
+	}
+	if eqPtr(est, p.issue.Estimate) {
+		return nil
+	}
+	return p.change("estimate", est, "estimate", fmtEstimate(p.issue.Estimate), fmtEstimate(est))
+}
+
+// applyLane moves the issue to another lane; its watchers hear about the status change.
+func (p *issuePatch) applyLane(raw map[string]json.RawMessage) error {
+	v, ok := raw["lane_id"]
+	if !ok {
+		return nil
+	}
+	s, tx := p.issue, p.tx
+	var l int64
+	if json.Unmarshal(v, &l) != nil {
+		return httpx.BadRequest("invalid lane")
+	}
+	if l == s.LaneID {
+		return nil
+	}
+	if err := projects.CheckLane(tx, s.ProjectID, l); err != nil {
+		return err
+	}
+	oldN, newN := projects.LaneName(tx, s.LaneID), projects.LaneName(tx, l)
+	if err := p.change("lane_id", l, "lane", oldN, newN); err != nil {
+		return err
+	}
+	p.notes = append(p.notes, notify.Notification{Kind: "status", IssueID: s.ID, ActorID: p.userID, Detail: oldN + " → " + newN})
+	return nil
+}
+
+// applyAssignee sets the (already checked) assignee, who starts watching and gets notified.
+func (p *issuePatch) applyAssignee(as *int64) error {
+	s, tx := p.issue, p.tx
+	if eqPtr(as, s.AssigneeID) {
+		return nil
+	}
+	if err := p.change("assignee_id", as, "assignee", access.UserName(tx, s.AssigneeID), access.UserName(tx, as)); err != nil {
+		return err
+	}
+	if as == nil {
+		return nil
+	}
+	if err := AddWatcher(tx, s.ID, *as); err != nil {
+		return err
+	}
+	p.notes = append(p.notes, notify.Notification{Kind: "assigned", IssueID: s.ID, ActorID: p.userID, Recipients: []int64{*as}})
+	return nil
+}
+
+// applyParentAndSprint handles parent and sprint together: a subtask follows its parent's sprint
+// (and epic), and the issue's subtasks follow its new sprint.
+func (p *issuePatch) applyParentAndSprint(raw map[string]json.RawMessage) error {
+	s, tx := p.issue, p.tx
 	newSprint := s.SprintID
 	sprintChanged := false
 	effectiveParent := s.ParentID
@@ -766,14 +880,12 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 					newSprint, sprintChanged = ps, true
 				}
 			}
-			set("parent_id", pid)
-			if err := AddActivity(tx, s.ID, u.ID, "updated", "parent", issueKeyOf(tx, s.ParentID), issueKeyOf(tx, pid)); err != nil {
+			if err := p.change("parent_id", pid, "parent", issueKeyOf(tx, s.ParentID), issueKeyOf(tx, pid)); err != nil {
 				return err
 			}
 			// A subtask belongs to its parent's epic, not to one of its own.
 			if pid != nil && s.EpicID != nil && raw["epic_id"] == nil {
-				set("epic_id", nil)
-				if err := AddActivity(tx, s.ID, u.ID, "updated", "epic", issueKeyOf(tx, s.EpicID), ""); err != nil {
+				if err := p.change("epic_id", nil, "epic", issueKeyOf(tx, s.EpicID), ""); err != nil {
 					return err
 				}
 			}
@@ -785,8 +897,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 					return err
 				}
 				if pe.Valid {
-					set("epic_id", pe.Int64)
-					if err := AddActivity(tx, s.ID, u.ID, "updated", "epic", "", issueKeyOf(tx, &pe.Int64)); err != nil {
+					if err := p.change("epic_id", pe.Int64, "epic", "", issueKeyOf(tx, &pe.Int64)); err != nil {
 						return err
 					}
 				}
@@ -808,46 +919,17 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			newSprint, sprintChanged = sp, true
 		}
 	}
-	if sprintChanged {
-		set("sprint_id", newSprint)
-		if err := AddActivity(tx, s.ID, u.ID, "updated", "sprint", sprintName(tx, s.SprintID), sprintName(tx, newSprint)); err != nil {
-			return err
-		}
-		// Subtasks follow their parent.
-		if _, err := tx.Exec(`UPDATE issues SET sprint_id = ? WHERE parent_id = ?`, newSprint, s.ID); err != nil {
-			return err
-		}
+	if !sprintChanged {
+		return nil
 	}
-
-	if len(sets) > 0 || touched {
-		set("updated_at", store.Now())
-		args = append(args, s.ID)
-		if _, err := tx.Exec(`UPDATE issues SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(); err != nil {
+	if err := p.change("sprint_id", newSprint, "sprint", sprintName(tx, s.SprintID), sprintName(tx, newSprint)); err != nil {
 		return err
 	}
-	if len(sets) > 0 {
-		svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: s.Key, ActorID: u.ID})
-		for _, n := range notes {
-			svc.Notifier.Notify(n)
-		}
-	}
-	ns, err := IssueByID(svc.DB, s.ID)
-	if err != nil {
-		return err
-	}
-	d, err := svc.issueDetail(ns, role)
-	if err != nil {
-		return err
-	}
-	httpx.WriteJSON(w, 200, d)
-	return nil
+	// Subtasks follow their parent.
+	_, err := tx.Exec(`UPDATE issues SET sprint_id = ? WHERE parent_id = ?`, newSprint, s.ID)
+	return err
 }
 
-// moveIssue handles drag & drop: optional lane change, optional sprint change, new rank.
 // Move serves POST /api/issues/{key}/move (drag & drop: lane, sprint and rank).
 func (svc *Service) Move(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	s, role, err := svc.ForUser(u, r.PathValue("key"))
@@ -1021,13 +1103,6 @@ func ValidEstimate(v *float64) error {
 	}
 	*v = math.Round(*v*100) / 100
 	return nil
-}
-
-func eqFloatPtr(a, b *float64) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
 }
 
 func fmtEstimate(v *float64) string {

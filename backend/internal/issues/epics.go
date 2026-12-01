@@ -6,7 +6,6 @@ import (
 	"errors"
 	"time"
 
-	"kanban/internal/domain"
 	"kanban/internal/httpx"
 	"kanban/internal/planning"
 	"kanban/internal/store"
@@ -76,13 +75,6 @@ func checkDateOrder(start, target *string) error {
 	return nil
 }
 
-func eqStrPtr(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
-}
-
 func strOrEmpty(p *string) string {
 	if p == nil {
 		return ""
@@ -121,7 +113,8 @@ func releaseChildren(q store.Querier, epicID, userID int64, epicKey string) erro
 // applyEpicFields handles the epic side of an update (in the transaction, before parent and sprint):
 // becoming or ceasing to be an epic, epic membership and the roadmap dates. It removes the keys of
 // raw that an epic must not change (parent, sprint, epic), so the generic code leaves them alone.
-func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, userID int64, raw map[string]json.RawMessage, newType *int64, set func(string, any)) error {
+func (p *issuePatch) applyEpicFields(raw map[string]json.RawMessage, newType *int64) error {
+	tx, s, userID := p.tx, p.issue, p.userID
 	wasEpic, err := planning.IsEpicType(tx, s.TypeID)
 	if err != nil {
 		return err
@@ -137,14 +130,12 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 				return err
 			}
 			if s.StartDate != nil {
-				set("start_date", nil)
-				if err := AddActivity(tx, s.ID, userID, "updated", "start_date", *s.StartDate, ""); err != nil {
+				if err := p.change("start_date", nil, "start_date", *s.StartDate, ""); err != nil {
 					return err
 				}
 			}
 			if s.TargetDate != nil {
-				set("target_date", nil)
-				if err := AddActivity(tx, s.ID, userID, "updated", "target_date", *s.TargetDate, ""); err != nil {
+				if err := p.change("target_date", nil, "target_date", *s.TargetDate, ""); err != nil {
 					return err
 				}
 			}
@@ -190,8 +181,7 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 				return err
 			}
 		}
-		set("epic_id", eid)
-		return AddActivity(tx, s.ID, userID, "updated", "epic", issueKeyOf(tx, s.EpicID), issueKeyOf(tx, eid))
+		return p.change("epic_id", eid, "epic", issueKeyOf(tx, s.EpicID), issueKeyOf(tx, eid))
 	}
 
 	// An epic: no parent, no sprint, no epic.
@@ -212,20 +202,17 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 			return errEpicParent
 		}
 		if s.ParentID != nil {
-			set("parent_id", nil)
-			if err := AddActivity(tx, s.ID, userID, "updated", "parent", issueKeyOf(tx, s.ParentID), ""); err != nil {
+			if err := p.change("parent_id", nil, "parent", issueKeyOf(tx, s.ParentID), ""); err != nil {
 				return err
 			}
 		}
 		if s.SprintID != nil && !sprintClosed(tx, *s.SprintID) { // a closed sprint is history and stays
-			set("sprint_id", nil)
-			if err := AddActivity(tx, s.ID, userID, "updated", "sprint", sprintName(tx, s.SprintID), ""); err != nil {
+			if err := p.change("sprint_id", nil, "sprint", sprintName(tx, s.SprintID), ""); err != nil {
 				return err
 			}
 		}
 		if s.EpicID != nil {
-			set("epic_id", nil)
-			if err := AddActivity(tx, s.ID, userID, "updated", "epic", issueKeyOf(tx, s.EpicID), ""); err != nil {
+			if err := p.change("epic_id", nil, "epic", issueKeyOf(tx, s.EpicID), ""); err != nil {
 				return err
 			}
 		}
@@ -248,15 +235,13 @@ func (svc *Service) applyEpicFields(tx store.Querier, s *domain.IssueSummary, us
 	if err := checkDateOrder(newStart, newTarget); err != nil {
 		return err
 	}
-	if !eqStrPtr(newStart, start) {
-		set("start_date", newStart)
-		if err := AddActivity(tx, s.ID, userID, "updated", "start_date", strOrEmpty(start), strOrEmpty(newStart)); err != nil {
+	if !eqPtr(newStart, start) {
+		if err := p.change("start_date", newStart, "start_date", strOrEmpty(start), strOrEmpty(newStart)); err != nil {
 			return err
 		}
 	}
-	if !eqStrPtr(newTarget, target) {
-		set("target_date", newTarget)
-		if err := AddActivity(tx, s.ID, userID, "updated", "target_date", strOrEmpty(target), strOrEmpty(newTarget)); err != nil {
+	if !eqPtr(newTarget, target) {
+		if err := p.change("target_date", newTarget, "target_date", strOrEmpty(target), strOrEmpty(newTarget)); err != nil {
 			return err
 		}
 	}
