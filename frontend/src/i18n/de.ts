@@ -300,6 +300,7 @@ export const de = {
   'issue.detachConfirm': 'Loslösen',
   'backlog.showSubtasks': 'Unteraufgaben anzeigen',
   'backlog.hideSubtasks': 'Unteraufgaben ausblenden',
+  'backlog.toggleSection': 'Abschnitt auf- oder zuklappen',
   'issue.unwatch': 'Nicht mehr beobachten',
   'issue.watching': 'Du beobachtest dieses Ticket',
   'issue.deleteConfirm': '{key} und alle Subtickets werden endgültig gelöscht.',

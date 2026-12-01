@@ -55,6 +55,7 @@ function SubtaskAdd({ projectKey, parentId, onAdded }: { projectKey: string; par
     <input
       className="input input-sm subtask-add"
       placeholder={`+ ${t('issue.addSubtask')}`}
+      aria-label={t('issue.addSubtask')}
       value={title}
       onChange={(e) => setTitle(e.target.value)}
       onKeyDown={(e) => {

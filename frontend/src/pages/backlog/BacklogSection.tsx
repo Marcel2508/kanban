@@ -56,7 +56,7 @@ export function BacklogSection(props: Props) {
   return (
     <section className={`bl-section ${props.active ? 'is-active' : ''}`}>
       <div className="bl-head">
-        <button className={`icon-btn chevron ${props.collapsed ? 'closed' : ''}`} onClick={props.onToggle} aria-expanded={!props.collapsed}><IconChevron /></button>
+        <button className={`icon-btn chevron ${props.collapsed ? 'closed' : ''}`} onClick={props.onToggle} aria-expanded={!props.collapsed} aria-label={t('backlog.toggleSection')} title={t('backlog.toggleSection')}><IconChevron /></button>
         {props.title}
         {props.count !== undefined && <span className="muted small">{props.count === 1 ? t('version.oneIssue') : t('backlog.issues', { n: props.count })}</span>}
         {sum > 0 && <span className="section-sum" title={t('est.sum')}>· {formatEstimate(sum, props.estimation)}</span>}
@@ -97,8 +97,11 @@ export function BacklogSection(props: Props) {
                         <PriorityIcon p={issue.priority} />
                         <TypeIcon type={typeOf(props.types, issue.type_id)} keepSpace={props.types.length > 0} />
                         <span className="issue-key">{issue.key}</span>
-                        <span className="bl-title">{issue.title}</span>
-                        {!sub && <EpicChip epic={props.epics?.get(issue.id)} type={props.types.find((x) => x.is_epic)} />}
+                        {/* title + epic: one line on wide screens, stacked on phones so the epic never squeezes the title */}
+                        <span className="bl-main">
+                          <span className="bl-title">{issue.title}</span>
+                          {!sub && <EpicChip epic={props.epics?.get(issue.id)} type={props.types.find((x) => x.is_epic)} />}
+                        </span>
                         <BlockedBadge blockedBy={props.blocked?.get(issue.id)} />
                         <LabelChips labels={props.labels} ids={issue.label_ids} max={3} />
                         <VersionChip version={props.versions.find((v) => v.id === issue.version_id)} />

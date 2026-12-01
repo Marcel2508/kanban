@@ -295,6 +295,7 @@ export const en: Record<keyof typeof de, string> = {
   'issue.detachConfirm': 'Detach',
   'backlog.showSubtasks': 'Show subtasks',
   'backlog.hideSubtasks': 'Hide subtasks',
+  'backlog.toggleSection': 'Expand or collapse section',
   'issue.unwatch': 'Stop watching',
   'issue.watching': 'You are watching this issue',
   'issue.deleteConfirm': '{key} and all its subtasks will be permanently deleted.',

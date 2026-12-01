@@ -40,9 +40,21 @@ describe('backlog with epics', () => {
     await screen.findByText('Payment page')
     expect(rowTitles(container)).toEqual(['Payment page', 'Imprint'])
     expect(container.querySelector('.bl-row .epic-chip')?.textContent).toBe('Checkout relaunch')
+    // title and epic share one box: on phones it stacks them instead of squeezing the title
+    expect(container.querySelector('.bl-row .bl-main .bl-title + .epic-chip')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('option', { name: /Show epics/ }))
     expect(rowTitles(container)).toEqual(['Payment page', 'Imprint', 'Checkout relaunch'])
+  })
+
+  it('names the section toggle and the quick-add field for screen readers', async () => {
+    setup()
+    await screen.findByText('Payment page')
+    const toggle = screen.getByRole('button', { name: 'Expand or collapse section' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('textbox', { name: 'Type a title, press Enter to create' })).not.toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('"Show epics" and the epic filter do not unfold every subtask', async () => {

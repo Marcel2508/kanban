@@ -29,6 +29,7 @@ export function QuickAdd({ projectKey, defaults, onDone, autoFocus }: {
       className="input input-sm quick-add"
       autoFocus={autoFocus}
       placeholder={t('issue.quickAddPlaceholder')}
+      aria-label={t('issue.quickAddPlaceholder')}
       value={title}
       disabled={busy}
       onChange={(e) => setTitle(e.target.value)}
