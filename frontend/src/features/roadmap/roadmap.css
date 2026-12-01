@@ -43,6 +43,7 @@
 .rm-mini b { display: block; height: 100%; background: var(--tone-done); }
 
 .rm-scroll { overflow-x: auto; overflow-y: hidden; min-width: 0; }
+@media (pointer: fine) { .rm-time { cursor: grab; user-select: none; } }
 .rm-time { position: relative; }
 .rm-head { position: relative; z-index: 1; background: var(--bg-sunken); border-bottom: 1px solid var(--border); }
 .rm-months { position: relative; }

@@ -109,6 +109,37 @@ describe('roadmap page', () => {
     expect(JSON.parse(String(patch.init?.body))).toEqual({ target_date: '2027-02-01' })
   })
 
+  it('grabbing an empty spot pans the timeline sideways; a bar still moves the epic', async () => {
+    const { container, calls } = setup()
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    const scroll = container.querySelector<HTMLElement>('.rm-scroll')!
+    scroll.scrollLeft = 200
+    const row = container.querySelector('.rm-row')!
+    fireEvent.pointerDown(row, { clientX: 400, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 402 }) // jitter is no pan
+    expect(scroll.scrollLeft).toBe(200)
+    fireEvent.pointerMove(window, { clientX: 280 })
+    expect(scroll.scrollLeft).toBe(320)
+    expect(container.querySelector('.rm')!.className).toContain('is-dragging')
+    fireEvent.pointerUp(window)
+    expect(container.querySelector('.rm')!.className).not.toContain('is-dragging')
+    // the click after a pan opens nothing (here: no new-release popover)
+    fireEvent.click(container.querySelector('.rm-rel')!)
+    expect(container.ownerDocument.querySelector('.rm-pop')).toBeNull()
+    // touch scrolls natively, no pan by script
+    fireEvent.pointerDown(row, { clientX: 400, button: 0, pointerType: 'touch' })
+    fireEvent.pointerMove(window, { clientX: 200 })
+    fireEvent.pointerUp(window)
+    expect(scroll.scrollLeft).toBe(320)
+    // grabbing a bar moves the epic, not the view
+    const b = container.querySelector('.rm-bar[data-epic="WEB-18"]')!
+    fireEvent.pointerDown(b, { clientX: 300, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 300 - 4.8 * 9 })
+    fireEvent.pointerUp(window)
+    expect(scroll.scrollLeft).toBe(320)
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
+  })
+
   it('dragging a bar moves start and target together', async () => {
     const { container, calls } = setup()
     await screen.findByRole('heading', { name: 'Roadmap' })

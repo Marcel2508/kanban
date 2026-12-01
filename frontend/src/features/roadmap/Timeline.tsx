@@ -177,6 +177,41 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
   const click = (key: string) => {
     if (!suppressClick.current) onOpen(key)
   }
+
+  // Grab-to-pan: dragging an empty spot of the timeline with the mouse scrolls it sideways (touch
+  // scrolls natively). Bars, milestones and flags that can be dragged stop the event in startDrag.
+  const [panning, setPanning] = useState(false)
+  const startPan = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scrollRef.current
+    if (!el || e.pointerType !== 'mouse' || e.button !== 0 || dragRef.current) return
+    const x0 = e.clientX
+    const left0 = el.scrollLeft
+    let moved = false
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      if (!moved && Math.abs(dx) <= 3) return
+      if (!moved) {
+        moved = true
+        setPanning(true)
+        setHover(null)
+        setPop(null)
+      }
+      el.scrollLeft = left0 - dx
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      if (!moved) return
+      setPanning(false)
+      // the click that follows must not open an epic or the release popover
+      suppressClick.current = true
+      window.setTimeout(() => { suppressClick.current = false }, 0)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
   /** Ignores clicks until the pointer is released (the click right after the release included). */
   const suppressClickUntilRelease = () => {
     suppressClick.current = true
@@ -212,7 +247,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
 
   return (
     <>
-      <div className={`rm lc-${epicType.color} ${drag?.moved ? 'is-dragging' : ''}`} ref={gridRef}>
+      <div className={`rm lc-${epicType.color} ${drag?.moved || panning ? 'is-dragging' : ''}`} ref={gridRef}>
         <div className="rm-side">
           <div className="rm-side-head" style={{ height: HEAD_H }}>{t('roadmap.epics')} <span>· {rows.length}</span></div>
           {rows.map((r) => (
@@ -224,7 +259,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
           {rows.length === 0 && <div className="rm-side-empty" style={{ height: ROW_H }} />}
         </div>
 
-        <div className="rm-scroll" ref={scrollRef} onScroll={updateView}>
+        <div className="rm-scroll" ref={scrollRef} onScroll={updateView} onPointerDown={startPan}>
           <div className="rm-time" ref={timeRef} style={{ width }}>
             <div className="rm-head">
               <div className="rm-months" style={{ height: MONTHS_H }}>

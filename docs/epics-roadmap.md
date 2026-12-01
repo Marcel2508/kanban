@@ -100,7 +100,8 @@ the epic in the side panel. Filters: **Status** (open + done, or open only) and 
 without version).
 
 **Zoom.** **Months**, **Quarters** or **Year**; the choice is remembered on the device. **Today** scrolls back to
-today.
+today. To scroll sideways, grab an empty spot of the timeline with the mouse and drag (or use the scrollbar / a
+swipe on touch screens).
 
 **Planning by drag & drop** (members and owners, with a mouse; on touch screens a swipe scrolls the timeline, and
 dates are changed in the epic's panel):
