@@ -11,6 +11,7 @@ import { Avatar, IconInbox } from '../../components/ui'
 import { markRead, useNotifications, useUnreadCount, type NotificationItem } from './api'
 import { markdownPreview } from './preview'
 import './notifications.css'
+import { issueHere } from '../../lib/issueLink'
 
 /** Page size and maximum of the "load more" list. */
 const PAGE = 30
@@ -120,11 +121,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
       markRead({ ids: sameIssue }).then(refresh).catch(() => {})
     }
     onClose()
-    if (location.pathname.startsWith(`/p/${it.project_key}/`)) {
-      navigate({ pathname: location.pathname, search: `?issue=${encodeURIComponent(it.issue_key)}` })
-    } else {
-      navigate(`/i/${encodeURIComponent(it.issue_key)}`)
-    }
+    navigate(issueHere(location.pathname, location.search, it.issue_key) ?? `/i/${encodeURIComponent(it.issue_key)}`)
   }
 
   const items = list.data?.items ?? []

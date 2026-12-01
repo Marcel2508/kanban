@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from '@testing-library/react'
+import { useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SearchHit } from '../../api'
 import { issue } from '../../test/fixtures'
 import { mockFetch, renderWithProviders } from '../../test/render'
 import { SearchModal } from './SearchModal'
+
+function Where() {
+  const l = useLocation()
+  return <div data-testid="where">{l.pathname + l.search}</div>
+}
 
 const hit = (p: Partial<SearchHit>): SearchHit => ({
   ...issue(p), project_name: 'Website', status: 'To Do', status_tone: 'todo', type_name: null, type_icon: null, type_color: null,
@@ -25,14 +31,34 @@ describe('search dialog', () => {
     vi.stubGlobal('fetch', f.fn)
     renderWithProviders(<SearchModal onClose={() => {}} />)
     fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'refund' } })
-    const first = (await screen.findByText('Refund button')).closest('button')!
+    const first = (await screen.findByText(/button/)).closest('button')!
     expect(first.querySelector('.type-icon')?.getAttribute('title')).toBe('Bug')
     expect(first.textContent).toContain('In Progress')
-    expect(first.textContent).toContain('Bug · Website · ⚡ Payments')
+    expect(first.querySelector('.search-meta')?.textContent).toBe('⚡ Payments') // type = icon; one project: no project name
+    expect(first.querySelector('mark')?.textContent).toBe('Refund')
     expect(first.querySelector('.avatar')?.getAttribute('title')).toBe('Mia Meyer')
     const second = screen.getByText('Copy').closest('button')!
     expect(second.className).toContain('done')
-    expect(second.querySelector('.search-snippet')?.textContent).toBe('… the refund wording …')
+    expect(second.querySelector('.search-meta')?.textContent).toBe('… the refund wording …')
+    expect(second.querySelector('.search-snippet mark')?.textContent).toBe('refund')
     expect(second.querySelector('.avatar')).toBeNull()
+  })
+
+  it('names the project when the hits come from several projects; opens a hit over the current page', async () => {
+    const f = mockFetch({
+      'GET /api/search?q=refund': [
+        hit({ id: 1, key: 'WEB-1', title: 'Refund button', type_name: 'Bug' }),
+        hit({ id: 2, project_id: 2, key: 'OPS-4', title: 'Refund job', project_name: 'Operations' }),
+      ],
+    })
+    vi.stubGlobal('fetch', f.fn)
+    const onClose = vi.fn()
+    renderWithProviders(<><SearchModal onClose={onClose} /><Where /></>, { route: '/p/WEB/backlog?q=x' })
+    fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'refund' } })
+    const first = (await screen.findByText(/button/)).closest('button')!
+    expect(first.querySelector('.search-meta')?.textContent).toBe('Website')
+    fireEvent.click(first)
+    expect(screen.getByTestId('where').textContent).toBe('/p/WEB/backlog?q=x&issue=WEB-1')
+    expect(onClose).toHaveBeenCalled()
   })
 })
