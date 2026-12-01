@@ -1377,7 +1377,11 @@ func TestSecEventStreamRequiresAccess(t *testing.T) {
 	} {
 		for _, p := range []string{"/api/projects/WEB/events", "/api/events?project=WEB"} {
 			if name == "query token" {
-				p += map[bool]string{true: "&", false: "?"}[strings.Contains(p, "?")] + "token=" + s.beaToken
+				sep := "?"
+				if strings.Contains(p, "?") {
+					sep = "&"
+				}
+				p += sep + "token=" + s.beaToken
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			req, _ := http.NewRequestWithContext(ctx, "GET", s.srv.URL+p, nil)

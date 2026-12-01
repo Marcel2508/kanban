@@ -270,6 +270,8 @@ func (svc *Service) PostSetup(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
+	// Read before the transaction: inside it, the settings lookup would need a second pool connection.
+	appURLConfigured := svc.Site.AppURLConfigured()
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
@@ -286,7 +288,7 @@ func (svc *Service) PostSetup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if in.AppURL != "" && !svc.Site.AppURLConfigured() {
+	if in.AppURL != "" && !appURLConfigured {
 		if origin, err := settings.NormalizeOrigin(in.AppURL); err == nil {
 			if err := settings.Set(tx, settings.KeyAppURL, origin); err != nil {
 				return err

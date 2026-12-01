@@ -126,13 +126,10 @@ func TestCombinedEventStream(t *testing.T) {
 		}
 		close(events)
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for subscriberCount(f.app.hub, f.pid) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("stream never subscribed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	vic := f.uid["vic"]
+	waitFor(t, "stream subscribed", func() bool {
+		return subscriberCount(f.app.hub, f.pid) == 1 && f.app.hub.UserSubscriberCount(vic) == 1
+	})
 
 	// A project event and a personal notification (the viewer is mentioned) arrive on the same stream.
 	is := f.createIssue(f.member, map[string]any{"title": "live"})
@@ -150,13 +147,91 @@ func TestCombinedEventStream(t *testing.T) {
 			t.Fatalf("missing events, seen %v", seen)
 		}
 	}
-	// Disconnecting releases the project subscription and the stream slot.
+	// Disconnecting releases both subscriptions.
 	cancel()
-	deadline = time.Now().Add(2 * time.Second)
-	for subscriberCount(f.app.hub, f.pid) != 0 {
+	waitFor(t, "subscriptions released", func() bool {
+		return subscriberCount(f.app.hub, f.pid) == 0 && f.app.hub.UserSubscriberCount(vic) == 0
+	})
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !ok() {
 		if time.Now().After(deadline) {
-			t.Fatal("subscriber not removed after disconnect")
+			t.Fatalf("timed out: %s", what)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// Losing access to the project ends only the project part of a combined stream: the page is told
+// (project_deleted) and the personal events keep coming. Without ?project, only personal events come.
+func TestCombinedStreamOutlivesTheProject(t *testing.T) {
+	old := streamPing
+	streamPing = 50 * time.Millisecond
+	defer func() { streamPing = old }()
+	f := newFixture(t)
+	vic := f.uid["vic"]
+
+	open := func(path string) (<-chan realtime.Event, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(context.Background())
+		req, _ := http.NewRequestWithContext(ctx, "GET", f.srv.URL+path, nil)
+		res, err := f.viewer.hc.Do(req)
+		if err != nil || res.StatusCode != 200 {
+			cancel()
+			t.Fatalf("%s: %v %v", path, err, res)
+		}
+		events := make(chan realtime.Event, 16)
+		go func() {
+			defer res.Body.Close()
+			sc := bufio.NewScanner(res.Body)
+			for sc.Scan() {
+				if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+					var e realtime.Event
+					if json.Unmarshal([]byte(data), &e) == nil {
+						events <- e
+					}
+				}
+			}
+			close(events)
+		}()
+		return events, cancel
+	}
+
+	personalOnly, cancelA := open("/api/events?project=")
+	defer cancelA()
+	events, cancelB := open("/api/events?project=WEB")
+	defer cancelB()
+	waitFor(t, "streams subscribed", func() bool {
+		return subscriberCount(f.app.hub, f.pid) == 1 && f.app.hub.UserSubscriberCount(vic) == 2
+	})
+	f.createIssue(f.member, map[string]any{"title": "only for the project stream"})
+	select {
+	case e := <-personalOnly:
+		t.Fatalf("personal-only stream got a project event: %+v", e)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if e := <-events; e.Type != "issue" {
+		t.Fatalf("project stream event = %+v", e)
+	}
+
+	// vic loses WEB: the next ping drops the project part, the stream stays open.
+	f.owner.must("DELETE", "/api/projects/WEB/members/"+itoa(vic), nil, 200, nil)
+	// (the removal itself is a "project" event; the ping then finds the project gone)
+	timeout := time.After(3 * time.Second)
+	for gone := false; !gone; {
+		select {
+		case e, ok := <-events:
+			if !ok {
+				t.Fatal("stream closed instead of dropping the project")
+			}
+			gone = e.Type == "project_deleted"
+		case <-timeout:
+			t.Fatal("no project_deleted after losing the project")
+		}
+	}
+	waitFor(t, "project part released, personal part kept", func() bool {
+		return subscriberCount(f.app.hub, f.pid) == 0 && f.app.hub.UserSubscriberCount(vic) == 2
+	})
 }

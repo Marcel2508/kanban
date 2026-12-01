@@ -155,10 +155,6 @@ func TestTxRollsBackOnPanic(t *testing.T) {
 			panic("boom")
 		})
 	}()
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM app_settings WHERE key = 'panic-test'`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("rolled back? n=%d err=%v", n, err)
-	}
 	// The write lock is free again: a new write transaction starts at once.
 	done := make(chan error, 1)
 	go func() {
@@ -174,5 +170,10 @@ func TestTxRollsBackOnPanic(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("write blocked after a panicking transaction")
+	}
+	// and the panicking transaction's write was rolled back (checked after its connection is free)
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM app_settings WHERE key = 'panic-test'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rolled back? n=%d err=%v", n, err)
 	}
 }

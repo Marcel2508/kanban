@@ -58,7 +58,12 @@ export function useNotificationStream(appName: string) {
 
   useEffect(() => {
     const refresh = () => qc.invalidateQueries({ queryKey: qk.notifications })
-    return subscribeEvents({ onEvent: (e) => { if (e.type === 'notification') refresh() }, onOpen: refresh })
+    return subscribeEvents({
+      onEvent: (e) => {
+        if (e.type === 'notification') refresh()
+      },
+      onOpen: refresh, // catch up after (re)connecting
+    })
   }, [qc])
 
   useEffect(() => {

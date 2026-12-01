@@ -44,8 +44,11 @@ func (a *App) userEvents(w http.ResponseWriter, r *http.Request, u *domain.User)
 	return a.stream(w, r, u, true, 0)
 }
 
+// streamPing is how often a stream pings and re-validates the caller (shorter in tests).
+var streamPing = 25 * time.Second
+
 // stream writes the personal events (personal) and/or a project's events (pid > 0) until the client
-// goes away. Every 25 s it pings and re-validates the session (and the project membership).
+// goes away. Every streamPing it pings and re-validates the session (and the project membership).
 func (a *App) stream(w http.ResponseWriter, r *http.Request, u *domain.User, personal bool, pid int64) error {
 	if !a.hub.Acquire(u.ID) {
 		return httpx.NewError(429, "too_many_streams", "too many open event streams")
@@ -79,7 +82,7 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u *domain.User, per
 		fmt.Fprintf(w, "data: %s\n\n", b)
 		return rc.Flush() == nil
 	}
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(streamPing)
 	defer ping.Stop()
 	for {
 		select {
@@ -94,8 +97,18 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u *domain.User, per
 				return nil
 			}
 		case <-ping.C:
-			if !a.stillAllowed(r, u.ID, pid) {
+			session, project := a.stillAllowed(r, u.ID, pid)
+			if !session || (!project && !personal) {
 				return nil
+			}
+			if !project {
+				// The project is gone for this user (removed, deleted): keep the personal events and
+				// tell the page, which leaves the project like on project_deleted.
+				a.hub.Unsubscribe(pid, projectCh)
+				projectCh, pid = nil, 0
+				if !send(realtime.Event{Type: realtime.TypeProjectDeleted}) {
+					return nil
+				}
 			}
 			fmt.Fprint(w, ": ping\n\n")
 			if rc.Flush() != nil {
@@ -105,16 +118,17 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u *domain.User, per
 	}
 }
 
-// stillAllowed re-validates a long-lived stream: the session/token must still be valid (not logged
-// out, revoked or expired) and belong to the same active user, and the project (pid > 0) still visible.
-func (a *App) stillAllowed(r *http.Request, uid, pid int64) bool {
+// stillAllowed re-validates a long-lived stream: session reports whether the session/token is still
+// valid (not logged out, revoked or expired) and belongs to the same active user; project whether the
+// project (pid > 0) is still visible to them (always true without a project).
+func (a *App) stillAllowed(r *http.Request, uid, pid int64) (session, project bool) {
 	u, err := a.auth.CurrentUser(r)
 	if err != nil || u == nil || u.ID != uid {
-		return false
+		return false, false
 	}
 	if pid == 0 {
-		return true
+		return true, true
 	}
 	role, err := a.authz.Role(u, pid)
-	return err == nil && role != ""
+	return true, err == nil && role != ""
 }

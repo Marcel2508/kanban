@@ -3,11 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { qk } from '../api'
 import { subscribeEvents, type StreamEvent } from '../lib/eventStream'
 
-interface ProjectEvent {
-  type: 'issue' | 'issue_deleted' | 'project' | 'project_deleted'
-  issue_key?: string
-}
-
 /**
  * Live updates of a project (the tab's shared event stream, lib/eventStream): refetch whatever changed.
  * `onProjectDeleted` is called when the project disappears (e.g. to navigate away).
@@ -19,8 +14,8 @@ export function useProjectEvents(key: string | undefined, onProjectDeleted?: () 
 
   useEffect(() => {
     if (!key) return
-    const onEvent = (raw: StreamEvent) => {
-      const e = raw as ProjectEvent
+    // project events: issue, issue_deleted, project, project_deleted
+    const onEvent = (e: StreamEvent) => {
       switch (e.type) {
         case 'issue':
         case 'issue_deleted':

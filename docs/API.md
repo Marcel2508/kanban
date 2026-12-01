@@ -127,7 +127,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | DELETE | `/projects/{key}` | Delete a project with all its issues and attachments (admin) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
-| GET | `/events?project=KEY` | Server-Sent Events, one stream per client: personal events (`{"type":"notification"}`) and, with `project`, that project's live updates (`issue`, `issue_deleted`, `project`, `project_deleted`). 404 for a project you can't see |
+| GET | `/events?project=KEY` | Server-Sent Events, one stream per client: personal events (`{"type":"notification"}`) and, with `project`, that project's live updates (`issue`, `issue_deleted`, `project`, `project_deleted`). 404 for a project you can't see; losing access while connected sends `project_deleted` and keeps the personal events |
 | GET | `/projects/{key}/events` | Server-Sent Events for one project's live updates (older; prefer `/events`) |
 
 ### Issues
