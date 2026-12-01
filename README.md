@@ -128,7 +128,9 @@ Passwords and secrets (SMTP, OIDC) are stored **encrypted** in the database. The
 The container speaks HTTP on port 8080; your proxy (Caddy, Traefik, nginx) handles TLS.
 Afterwards set the **public address** to `https://…` in the admin menu and enable “Runs behind a reverse proxy” under **Security**.
 For live updates the proxy must not buffer Server-Sent Events. Kanban sends `X-Accel-Buffering: no`, which nginx
-honours; other proxies may need buffering turned off for `/api/…/events`.
+honours; other proxies may need buffering turned off for `/api/events` (and the older `/api/…/events`).
+Prefer a proxy that speaks HTTP/2 to browsers: over HTTP/1.1 a browser opens at most 6 connections per host across
+all tabs, and each open tab keeps one for live updates (hidden tabs close theirs).
 
 ### Backup
 

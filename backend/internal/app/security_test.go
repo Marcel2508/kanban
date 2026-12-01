@@ -61,6 +61,7 @@ var protectedRoutes = []string{
 	"GET /api/notifications",
 	"POST /api/notifications/read",
 	"GET /api/me/events",
+	"GET /api/events",
 	"GET /api/projects/{key}/gitlab",
 	"PUT /api/projects/{key}/gitlab",
 	"POST /api/projects/{key}/gitlab/secret",
@@ -1374,25 +1375,26 @@ func TestSecEventStreamRequiresAccess(t *testing.T) {
 		"outsider":    {"Cookie": cookieOf(t, s.outsider)},
 		"query token": nil,
 	} {
-		p := "/api/projects/WEB/events"
-		if name == "query token" {
-			p += "?token=" + s.beaToken
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		req, _ := http.NewRequestWithContext(ctx, "GET", s.srv.URL+p, nil)
-		for k, v := range hdr {
-			req.Header.Set(k, v)
-		}
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
+		for _, p := range []string{"/api/projects/WEB/events", "/api/events?project=WEB"} {
+			if name == "query token" {
+				p += map[bool]string{true: "&", false: "?"}[strings.Contains(p, "?")] + "token=" + s.beaToken
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			req, _ := http.NewRequestWithContext(ctx, "GET", s.srv.URL+p, nil)
+			for k, v := range hdr {
+				req.Header.Set(k, v)
+			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				cancel()
+				t.Fatalf("%s: %v", name, err)
+			}
+			if res.StatusCode == 200 || strings.Contains(res.Header.Get("Content-Type"), "event-stream") {
+				t.Errorf("%s opened WEB event stream (%d)", name, res.StatusCode)
+			}
+			res.Body.Close()
 			cancel()
-			t.Fatalf("%s: %v", name, err)
 		}
-		if res.StatusCode == 200 || strings.Contains(res.Header.Get("Content-Type"), "event-stream") {
-			t.Errorf("%s opened WEB event stream (%d)", name, res.StatusCode)
-		}
-		res.Body.Close()
-		cancel()
 	}
 }
 

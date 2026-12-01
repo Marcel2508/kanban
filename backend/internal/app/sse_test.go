@@ -91,3 +91,72 @@ func TestProjectEventsStream(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// One stream per tab: /api/events carries the personal events and, with ?project, the project's.
+func TestCombinedEventStream(t *testing.T) {
+	f := newFixture(t)
+	if code, _ := f.client().do("GET", "/api/events", nil); code != 401 {
+		t.Fatalf("anonymous: %d", code)
+	}
+	if code, _ := f.outsider.do("GET", "/api/events?project=WEB", nil); code != 404 {
+		t.Fatalf("outsider: %d", code)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", f.srv.URL+"/api/events?project=web", nil)
+	res, err := f.viewer.hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("events: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	events := make(chan realtime.Event, 16)
+	go func() {
+		sc := bufio.NewScanner(res.Body)
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				var e realtime.Event
+				if json.Unmarshal([]byte(data), &e) == nil {
+					events <- e
+				}
+			}
+		}
+		close(events)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for subscriberCount(f.app.hub, f.pid) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("stream never subscribed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// A project event and a personal notification (the viewer is mentioned) arrive on the same stream.
+	is := f.createIssue(f.member, map[string]any{"title": "live"})
+	f.member.must("POST", "/api/issues/"+is.Key+"/comments", map[string]any{"body": "hi @vic"}, 201, nil)
+	seen := map[string]bool{}
+	timeout := time.After(5 * time.Second)
+	for !seen["issue"] || !seen["notification"] {
+		select {
+		case e, ok := <-events:
+			if !ok {
+				t.Fatalf("stream closed, seen %v", seen)
+			}
+			seen[e.Type] = true
+		case <-timeout:
+			t.Fatalf("missing events, seen %v", seen)
+		}
+	}
+	// Disconnecting releases the project subscription and the stream slot.
+	cancel()
+	deadline = time.Now().Add(2 * time.Second)
+	for subscriberCount(f.app.hub, f.pid) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("subscriber not removed after disconnect")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

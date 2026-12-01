@@ -224,6 +224,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /api/notifications", a.authed(a.notify.List))
 	m.HandleFunc("POST /api/notifications/read", a.authed(a.notify.MarkRead))
 	m.HandleFunc("GET /api/me/events", a.authed(a.userEvents))
+	m.HandleFunc("GET /api/events", a.authed(a.events))
 
 	// GitLab integration
 	m.HandleFunc("GET /api/projects/{key}/gitlab", a.authed(a.gitlab.GetSettings))

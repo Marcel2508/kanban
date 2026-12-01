@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, post, qk } from '../../api'
+import { subscribeEvents } from '../../lib/eventStream'
 
 export interface NotificationItem {
   id: number
@@ -48,7 +49,7 @@ export function markRead(body: { ids: number[] } | { all: true }) {
 }
 
 /**
- * Personal live stream (/api/me/events): refetch notifications whenever the server
+ * Personal live events (the tab's shared stream, lib/eventStream): refetch notifications whenever the server
  * signals a change. Mount once (Layout). Also reflects the unread count in the tab title.
  */
 export function useNotificationStream(appName: string) {
@@ -56,18 +57,8 @@ export function useNotificationStream(appName: string) {
   const unread = useUnreadCount()
 
   useEffect(() => {
-    const es = new EventSource('/api/me/events')
     const refresh = () => qc.invalidateQueries({ queryKey: qk.notifications })
-    es.onmessage = (msg) => {
-      try {
-        if ((JSON.parse(msg.data) as { type?: string }).type === 'notification') refresh()
-      } catch {
-        /* ignore malformed */
-      }
-    }
-    // EventSource reconnects by itself; catch up on anything missed meanwhile.
-    es.onopen = refresh
-    return () => es.close()
+    return subscribeEvents({ onEvent: (e) => { if (e.type === 'notification') refresh() }, onOpen: refresh })
   }, [qc])
 
   useEffect(() => {

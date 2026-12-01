@@ -127,7 +127,8 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | DELETE | `/projects/{key}` | Delete a project with all its issues and attachments (admin) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
-| GET | `/projects/{key}/events` | Server-Sent Events for live updates |
+| GET | `/events?project=KEY` | Server-Sent Events, one stream per client: personal events (`{"type":"notification"}`) and, with `project`, that project's live updates (`issue`, `issue_deleted`, `project`, `project_deleted`). 404 for a project you can't see |
+| GET | `/projects/{key}/events` | Server-Sent Events for one project's live updates (older; prefer `/events`) |
 
 ### Issues
 
@@ -179,7 +180,7 @@ Epics are always listed, also when they kept a closed sprint (other issues of cl
 |---|---|---|
 | GET | `/notifications` | In-app notifications, newest first: `{unread, items, has_more}` (`?unread=1`, `?before=<id>`, `?limit=` 1–100, default 50) |
 | POST | `/notifications/read` | Mark as read: `{"ids":[…]}` (up to 500) or `{"all":true}`; returns `{unread}` |
-| GET | `/me/events` | Per-user Server-Sent Events (new notifications) |
+| GET | `/me/events` | Per-user Server-Sent Events (new notifications; older, prefer `/events`) |
 | GET · PUT | `/projects/{key}/gitlab` | GitLab integration settings (read: members, write: owner) |
 | POST | `/projects/{key}/gitlab/secret` | Generate a new webhook secret (owner; returned once) |
 | POST | `/webhooks/gitlab/{key}` | GitLab webhook receiver (authenticated with `X-Gitlab-Token`) |

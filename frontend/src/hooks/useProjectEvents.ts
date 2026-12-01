@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { qk } from '../api'
+import { subscribeEvents, type StreamEvent } from '../lib/eventStream'
 
 interface ProjectEvent {
   type: 'issue' | 'issue_deleted' | 'project' | 'project_deleted'
@@ -8,7 +9,7 @@ interface ProjectEvent {
 }
 
 /**
- * Live updates via Server-Sent Events (/api/projects/{key}/events): refetch whatever changed.
+ * Live updates of a project (the tab's shared event stream, lib/eventStream): refetch whatever changed.
  * `onProjectDeleted` is called when the project disappears (e.g. to navigate away).
  */
 export function useProjectEvents(key: string | undefined, onProjectDeleted?: () => void) {
@@ -18,14 +19,8 @@ export function useProjectEvents(key: string | undefined, onProjectDeleted?: () 
 
   useEffect(() => {
     if (!key) return
-    const es = new EventSource(`/api/projects/${encodeURIComponent(key)}/events`)
-    es.onmessage = (msg) => {
-      let e: ProjectEvent
-      try {
-        e = JSON.parse(msg.data as string) as ProjectEvent
-      } catch {
-        return // ignore malformed events
-      }
+    const onEvent = (raw: StreamEvent) => {
+      const e = raw as ProjectEvent
       switch (e.type) {
         case 'issue':
         case 'issue_deleted':
@@ -48,8 +43,7 @@ export function useProjectEvents(key: string | undefined, onProjectDeleted?: () 
           break
       }
     }
-    // EventSource reconnects by itself; refetch on (re)open to catch up on missed events.
-    es.onopen = () => qc.invalidateQueries({ queryKey: qk.issues(key) })
-    return () => es.close()
+    // On every (re)connect (also when a hidden tab is shown again) catch up on missed events.
+    return subscribeEvents({ project: key, onEvent, onOpen: () => qc.invalidateQueries({ queryKey: qk.issues(key) }) })
   }, [key, qc])
 }

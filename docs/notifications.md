@@ -51,6 +51,6 @@ see [configuration.md](configuration.md)). So that busy issues don't fill the in
 |---|---|---|
 | GET | `/api/notifications?limit=50&before=<id>&unread=1` | `{unread, items[], has_more}`; `items`: `id, kind, issue_key, issue_title, project_key, actor_id, actor_name, detail, read, created_at` (newest first, `limit` max. 100) |
 | POST | `/api/notifications/read` | `{"ids":[1,2]}` or `{"all":true}`; responds with `{unread}` |
-| GET | `/api/me/events` | Server-Sent Events for the current user: `{"type":"notification"}` on every change |
+| GET | `/api/events` | Server-Sent Events for the current user: `{"type":"notification"}` on every change (with `?project=KEY` also that project's live updates; `/api/me/events` is the older personal-only stream) |
 
 `kind` is `assigned`, `status`, `comment` or `mention` (GitLab lane changes arrive as `status`). Clients should render unknown kinds generically, as newer versions may add some.

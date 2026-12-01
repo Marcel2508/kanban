@@ -216,8 +216,11 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
 - SQLite runs with `_txlock=immediate` and a pool of 8: inside a transaction use the tx (`store.Querier`), never the
   DB handle, or you can stall/deadlock.
 - The frontend is embedded at compile time (`backend/web/dist`, filled by `make web`); `go run` without it serves no UI.
-- Long-lived SSE streams (`/api/projects/{key}/events`, `/api/me/events`) keep connections open: headless browser
-  tooling must not wait for network idle / the load event.
+- Live updates: ONE Server-Sent Events stream per tab, `/api/events?project=KEY` (personal + project events), shared
+  in the frontend via `lib/eventStream.ts` (`subscribeEvents`); hidden tabs close it. Never open another EventSource:
+  browsers allow 6 HTTP/1.1 connections per host across all tabs, and two streams per tab made requests hang with 3
+  tabs. The old `/api/projects/{key}/events` and `/api/me/events` remain for other clients. Long-lived streams keep
+  connections open: headless browser tooling must not wait for network idle / the load event.
 - OIDC and import adapters are tested against in-process fakes (`oidc_test.go`, `jiratest`, `optest`).
 - "Behind a reverse proxy" (Admin → Security) only when a proxy really sets X-Forwarded-For; set `SETUP_TOKEN` for
   internet-facing installs.
