@@ -642,6 +642,21 @@ func TestSearchHitsCarryWhatTheListShows(t *testing.T) {
 	if len(ep) != 1 || !ep[0].IsEpic || ep[0].EpicTitle != nil {
 		t.Fatalf("epic hit = %+v", ep)
 	}
+
+	// SQLite's LIKE folds ASCII only: "ärger" matched the description, not the title "Ärger …", so the hit
+	// carries the description snippet (Markdown markers removed).
+	f.createIssue(f.member, map[string]any{"title": "Ärger im Checkout", "description": "## Notes\n\n- **viel ärger** mit Zahlungen"})
+	var uml []domain.SearchHit
+	f.member.must("GET", "/api/search?q=%C3%A4rger", nil, 200, &uml)
+	if len(uml) != 1 || uml[0].Snippet != "Notes viel ärger mit Zahlungen" {
+		t.Fatalf("umlaut hit = %+v", uml)
+	}
+	// One character is too short, also when it takes two bytes.
+	var short []domain.SearchHit
+	f.member.must("GET", "/api/search?q=%C3%A4", nil, 200, &short)
+	if len(short) != 0 {
+		t.Fatalf("one-rune query = %+v", short)
+	}
 }
 
 func (f *fixture) issuesOf(hits []domain.SearchHit) []domain.IssueSummary {

@@ -9,7 +9,7 @@ import { SearchModal } from './SearchModal'
 
 function Where() {
   const l = useLocation()
-  return <div data-testid="where">{l.pathname + l.search}</div>
+  return <div data-testid="where" data-state={JSON.stringify(l.state)}>{l.pathname + l.search}</div>
 }
 
 const hit = (p: Partial<SearchHit>): SearchHit => ({
@@ -40,7 +40,7 @@ describe('search dialog', () => {
     expect(first.querySelector('.avatar')?.getAttribute('title')).toBe('Mia Meyer')
     // the icons (type, status, priority, assignee) are spelled out for screen readers
     expect(first.getAttribute('role')).toBe('option')
-    expect(first.getAttribute('aria-label')).toBe('WEB-1 Refund button, In Progress, Bug, Medium, Mia Meyer, ⚡ Payments')
+    expect(first.getAttribute('aria-label')).toBe('WEB-1 Refund button, In Progress, Bug, Medium, Mia Meyer, Epic: Payments')
     const second = screen.getByText('Copy').closest('button')!
     expect(second.className).toContain('done')
     expect(second.querySelector('.search-meta')?.textContent).toBe('WEB-2')
@@ -65,7 +65,11 @@ describe('search dialog', () => {
     expect(first.querySelector('.search-project')?.textContent).toBe('Website')
     fireEvent.click(first)
     expect(screen.getByTestId('where').textContent).toBe('/p/WEB/backlog?q=x&issue=WEB-1')
+    // pushed like any panel, so closing it goes back instead of leaving a dead history entry
+    expect(screen.getByTestId('where').dataset.state).toBe('{"panel":1}')
     expect(onClose).toHaveBeenCalled()
+    fireEvent.click(screen.getAllByRole('option')[1]!) // another project: via /i/KEY
+    expect(screen.getByTestId('where').textContent).toBe('/i/OPS-4')
   })
 
   it('moves the selection with the arrow keys (combobox + listbox), opens it with Enter, closes on Escape', async () => {
@@ -91,5 +95,40 @@ describe('search dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a selection when the arrow keys come before the hits', async () => {
+    const f = mockFetch({ 'GET /api/search?q=refund': [hit({ id: 1, key: 'WEB-1', title: 'Refund button' })] })
+    vi.stubGlobal('fetch', f.fn)
+    const onClose = vi.fn()
+    renderWithProviders(<><SearchModal onClose={onClose} /><Where /></>, { route: '/p/WEB/board' })
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'refund' } })
+    fireEvent.keyDown(input, { key: 'ArrowDown' }) // no hits yet
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await screen.findByText(/button/)
+    expect(screen.getByRole('option').getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('where').textContent).toBe('/p/WEB/board?issue=WEB-1')
+  })
+
+  it('highlights every match, also where lower-casing changes the length; says when nothing matched', async () => {
+    const f = mockFetch({
+      'GET /api/search?q=ab': [hit({ id: 1, key: 'WEB-1', title: 'ab AB xab' }), hit({ id: 2, key: 'WEB-2', title: 'İstanbul ab' })],
+      'GET /api/search?q=zz': [],
+    })
+    vi.stubGlobal('fetch', f.fn)
+    renderWithProviders(<SearchModal onClose={() => {}} />)
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'ab' } })
+    const first = (await screen.findAllByRole('option'))[0]!.querySelector('.search-title')!
+    expect([...first.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['ab', 'AB', 'ab'])
+    expect(first.textContent).toBe('ab AB xab')
+    // "İ".toLowerCase() has two characters: no misplaced marks, the text stays intact
+    expect(screen.getByText('İstanbul ab').querySelector('mark')).toBeNull()
+    fireEvent.change(input, { target: { value: 'zz' } })
+    expect((await screen.findByRole('status')).textContent).toBe('No results')
+    expect(screen.queryByRole('listbox')).toBeNull() // a listbox may only hold options
   })
 })

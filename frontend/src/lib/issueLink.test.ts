@@ -12,5 +12,11 @@ describe('issueHere', () => {
     expect(issueHere('/p/WEBSHOP/backlog', '', 'WEB-12')).toBeNull()
     expect(issueHere('/admin', '', 'WEB-12')).toBeNull()
     expect(issueHere('/p/WEB/board', '', 'nokey')).toBeNull()
+    expect(issueHere('/p/NOKE/board', '', 'nokey')).toBeNull() // no dash: not a key
+    expect(issueHere('/p/WEB/board', '', '-1')).toBeNull()
+  })
+  it('decodes the project segment and survives a malformed one', () => {
+    expect(issueHere('/p/%57EB/board', '', 'WEB-1')).toBe('/p/%57EB/board?issue=WEB-1')
+    expect(issueHere('/p/%E0%A4%A/board', '', 'WEB-1')).toBeNull()
   })
 })

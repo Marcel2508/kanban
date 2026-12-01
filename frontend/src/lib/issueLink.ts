@@ -4,10 +4,19 @@
  * roadmap stays in the background; otherwise null (go to /i/KEY, which opens it on the project's board).
  */
 export function issueHere(pathname: string, search: string, issueKey: string): string | null {
-  const project = issueKey.slice(0, issueKey.lastIndexOf('-')).toUpperCase()
+  const dash = issueKey.lastIndexOf('-')
   const m = /^\/p\/([^/]+)(\/|$)/.exec(pathname)
-  if (!project || !m || decodeURIComponent(m[1]!).toUpperCase() !== project) return null
+  if (dash < 1 || !m || segment(m[1]!).toUpperCase() !== issueKey.slice(0, dash).toUpperCase()) return null
   const params = new URLSearchParams(search)
   params.set('issue', issueKey)
   return `${pathname}?${params}`
+}
+
+/** A decoded path segment; a malformed one (stray "%") stays as it is instead of throwing. */
+function segment(s: string): string {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
 }

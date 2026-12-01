@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { qk, type Lang } from '../../api'
-import { useRun } from '../../hooks'
+import { useOpenIssue, useRun } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT, type TKey } from '../../i18n'
 import { startOfDay } from '../../lib/dates'
 import { isMobileLayout } from '../../lib/viewport'
@@ -11,7 +10,6 @@ import { Avatar, IconInbox } from '../../components/ui'
 import { markRead, useNotifications, useUnreadCount, type NotificationItem } from './api'
 import { markdownPreview } from './preview'
 import './notifications.css'
-import { issueHere } from '../../lib/issueLink'
 
 /** Page size and maximum of the "load more" list. */
 const PAGE = 30
@@ -58,8 +56,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
   const lang = useLang()
   const qc = useQueryClient()
   const run = useRun()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const openIssue = useOpenIssue()
   const [limit, setLimit] = useState(PAGE)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const list = useNotifications(limit, unreadOnly)
@@ -121,7 +118,7 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
       markRead({ ids: sameIssue }).then(refresh).catch(() => {})
     }
     onClose()
-    navigate(issueHere(location.pathname, location.search, it.issue_key) ?? `/i/${encodeURIComponent(it.issue_key)}`)
+    openIssue(it.issue_key)
   }
 
   const items = list.data?.items ?? []

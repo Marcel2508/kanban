@@ -134,7 +134,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET | `/projects/{key}/links` | All issue links of a project |
 | POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |
 | GET | `/issues/{KEY-n}/refs` | GitLab merge requests and commits referencing the issue |
-| GET | `/search?q=…&project=KEY&epic=KEY&limit=N` | Search (title, description or exact key; at least 2 characters). `epic`: only issues of that epic, subtasks counted with their parent (`invalid_epic` if it is no epic, 404 if not visible), or `none` for issues without epic (epics excluded). `limit` 1–100, default 30. Each hit is an issue plus `project_name`, `status` (lane name), `status_tone` (`todo`/`active`/`done`), `type_name`/`type_icon`/`type_color`, `is_epic`, `assignee_name`, `epic_title` (for subtasks: the parent's epic) and, when only the description matched, `snippet` |
+| GET | `/search?q=…&project=KEY&epic=KEY&limit=N` | Search (title, description or exact key; at least 2 characters). `epic`: only issues of that epic, subtasks counted with their parent (`invalid_epic` if it is no epic, 404 if not visible), or `none` for issues without epic (epics excluded). `limit` 1–100, default 30. Each hit is an issue plus `project_name`, `status` (lane name), `status_tone` (`todo`/`active`/`done`), `type_name`/`type_icon`/`type_color`, `is_epic`, `assignee_name`, `epic_title` (for subtasks: the parent's epic) and, when only the description matched, `snippet` (about 120 characters around the match as plain text: Markdown markers removed, whitespace collapsed). Text matching ignores case for ASCII letters only (SQLite `LIKE`) |
 
 ### Epics
 

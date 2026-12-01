@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
 import type { SearchHit } from '../../api'
 import { TypeIcon } from '../issue/Types'
-import { useSearch } from '../../hooks'
+import { useOpenIssue, useSearch } from '../../hooks'
 import { useT } from '../../i18n'
-import { issueHere } from '../../lib/issueLink'
 import { Avatar, IconSearch, Modal, PriorityIcon, StatusDot } from '../ui'
 
 /** Debounce for search-as-you-type. */
@@ -13,8 +11,7 @@ const DEBOUNCE_MS = 160
 /** ⌘/Ctrl+K issue search across all visible projects (arrow keys + Enter). */
 export function SearchModal({ onClose }: { onClose: () => void }) {
   const t = useT()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const openIssue = useOpenIssue()
   const [q, setQ] = useState('')
   const [debounced, setDebounced] = useState('')
   const [sel, setSel] = useState(0)
@@ -30,11 +27,13 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
   const manyProjects = new Set(items.map((i) => i.project_id)).size > 1
   const go = (i: SearchHit) => {
     onClose()
-    navigate(issueHere(location.pathname, location.search, i.key) ?? `/i/${i.key}`)
+    openIssue(i.key)
   }
   const listId = 'search-hits'
   const optionId = (i: SearchHit) => `search-hit-${i.id}`
-  const active = items[sel]
+  // sel may point past the hits (arrow keys before they arrived, a shorter refetch): clamp it.
+  const cur = Math.max(0, Math.min(sel, items.length - 1))
+  const active = items[cur]
   // Keep the keyboard selection in view (the list scrolls; jsdom has no scrollIntoView).
   useEffect(() => {
     if (active) document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' })
@@ -58,44 +57,48 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
           placeholder={t('app.search')}
           onChange={(e) => { setQ(e.target.value); setSel(0) }}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, items.length - 1)) }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)) }
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(Math.max(0, Math.min(cur + 1, items.length - 1))) }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(cur - 1, 0)) }
             if (e.key === 'Enter' && active) go(active)
             // A search query is cheap to retype: Escape closes the dialog right away (elsewhere it only leaves the field).
             if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); onClose() }
           }}
         />
       </div>
-      <div className="search-results" id={listId} role="listbox" aria-label={t('app.search')}>
-        {debounced.length >= 2 && res.isSuccess && items.length === 0 && <div className="muted pad">{t('app.noResults')}</div>}
-        {items.map((i, idx) => (
-          <button
-            key={i.id}
-            id={optionId(i)}
-            type="button"
-            role="option"
-            aria-selected={idx === sel}
-            aria-label={label(i)}
-            tabIndex={-1}
-            className={`search-item ${idx === sel ? 'sel' : ''} ${i.status_tone === 'done' ? 'done' : ''}`}
-            // mousemove, not mouseenter: rows scrolled under a resting pointer must not steal the keyboard selection
-            onMouseMove={() => idx !== sel && setSel(idx)}
-            onClick={() => go(i)}
-          >
-            <span className="search-icons" aria-hidden>
-              <TypeIcon icon={i.type_icon ?? undefined} color={i.type_color ?? undefined} title={i.type_name ?? undefined} keepSpace />
-              <PriorityIcon p={i.priority} />
-            </span>
-            <span className="search-title"><Marked text={i.title} q={debounced} /></span>
-            <span className="search-side" aria-hidden>
-              <span className="search-status" title={i.status}><StatusDot tone={i.status_tone} /><span>{i.status}</span></span>
-              {i.assignee_name ? <Avatar id={i.assignee_id} name={i.assignee_name} size={22} /> : <span className="search-noassignee" />}
-            </span>
-            <SearchMeta hit={i} q={debounced} project={manyProjects} />
-            {i.snippet && <span className="search-snippet"><Marked text={i.snippet} q={debounced} /></span>}
-          </button>
-        ))}
-      </div>
+      {debounced.length >= 2 && res.isSuccess && items.length === 0 ? (
+        // outside the listbox (it may only hold options); announced as a status
+        <div className="search-results"><div className="muted pad" role="status">{t('app.noResults')}</div></div>
+      ) : (
+        <div className="search-results" id={listId} role="listbox" aria-label={t('app.search')}>
+          {items.map((i, idx) => (
+            <button
+              key={i.id}
+              id={optionId(i)}
+              type="button"
+              role="option"
+              aria-selected={idx === cur}
+              aria-label={label(i)}
+              tabIndex={-1}
+              className={`search-item ${idx === cur ? 'sel' : ''} ${i.status_tone === 'done' ? 'done' : ''}`}
+              // mousemove, not mouseenter: rows scrolled under a resting pointer must not steal the keyboard selection
+              onMouseMove={() => idx !== cur && setSel(idx)}
+              onClick={() => go(i)}
+            >
+              <span className="search-icons" aria-hidden>
+                <TypeIcon icon={i.type_icon ?? undefined} color={i.type_color ?? undefined} title={i.type_name ?? undefined} keepSpace />
+                <PriorityIcon p={i.priority} />
+              </span>
+              <span className="search-title"><Marked text={i.title} q={debounced} /></span>
+              <span className="search-side" aria-hidden>
+                <span className="search-status" title={i.status}><StatusDot tone={i.status_tone} /><span>{i.status}</span></span>
+                {i.assignee_name ? <Avatar id={i.assignee_id} name={i.assignee_name} size={22} /> : <span className="search-noassignee" />}
+              </span>
+              <SearchMeta hit={i} q={debounced} project={manyProjects} />
+              {i.snippet && <span className="search-snippet"><Marked text={i.snippet} q={debounced} /></span>}
+            </button>
+          ))}
+        </div>
+      )}
     </Modal>
   )
 
@@ -103,7 +106,8 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
   function label(i: SearchHit) {
     return [
       `${i.key} ${i.title}`, i.status, i.type_name, t(`prio.${i.priority}`), i.assignee_name ?? t('issue.unassigned'),
-      i.epic_title ? `⚡ ${i.epic_title}` : i.parent_key ? `↳ ${i.parent_key}` : null, manyProjects ? i.project_name : null, i.snippet,
+      i.epic_title ? `${t('issue.epic')}: ${i.epic_title}` : i.parent_key ? `${t('issue.parent')}: ${i.parent_key}` : null,
+      manyProjects ? i.project_name : null, i.snippet,
     ].filter(Boolean).join(', ')
   }
 }
@@ -121,10 +125,11 @@ function SearchMeta({ hit, q, project }: { hit: SearchHit; q: string; project: b
   )
 }
 
-/** The text with every occurrence of q highlighted. */
+/** The text with every occurrence of q highlighted (case-insensitive, no overlaps). */
 function Marked({ text, q }: { text: string; q: string }) {
-  if (q.length < 2) return <>{text}</>
   const lower = text.toLowerCase()
+  // Offsets in lower must be offsets in text: a few characters (e.g. "İ") grow when lower-cased.
+  if (q.length < 2 || lower.length !== text.length) return <>{text}</>
   const needle = q.toLowerCase()
   const out: ReactNode[] = []
   let from = 0
