@@ -4,7 +4,7 @@
 .notif-bell-sidebar { margin-left: auto; }
 .notif-badge {
   position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: 999px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700;
+  border-radius: 999px; background: var(--danger-fill); color: #fff; font-size: 10px; font-weight: 700;
   line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--sidebar); pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
