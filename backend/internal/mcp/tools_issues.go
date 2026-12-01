@@ -8,6 +8,7 @@ import (
 	"kanban/internal/domain"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -202,11 +203,13 @@ var toolGetIssue = tool{
 
 var toolSearchIssues = tool{
 	Name: "search_issues", Title: "Search issues", ReadOnly: true,
-	Description: "Full-text search in titles and descriptions (or an exact issue key) across all accessible projects. Returns up to 30 hits, most recently updated first. " +
-		"Each hit shows its epic; to list the issues of an epic, use list_issues with epic (and text for a title filter).",
+	Description: "Full-text search in titles and descriptions (or an exact issue key) across all accessible projects. Returns up to 30 hits (limit: up to 100), most recently updated first. " +
+		"Each hit shows its epic; epic narrows the search to one epic's issues (subtasks included) or to issues without epic.",
 	Schema: obj([]string{"query"}, map[string]any{
 		"query":       p("string", "Search text (min. 2 characters) or issue key"),
 		"project_key": p("string", "Restrict to one project"),
+		"epic":        p("string", `Only issues of this epic (issue key, e.g. WEB-7; subtasks count with their parent), or "none" for issues without epic (epics themselves excluded)`),
+		"limit":       p("integer", "Maximum number of hits, 1–100 (default 30)"),
 	}),
 	Run: func(c *session, a args) (any, error) {
 		q, err := a.req("query")
@@ -216,6 +219,12 @@ var toolSearchIssues = tool{
 		path := "/search?q=" + url.QueryEscape(q)
 		if pk, ok := a.str("project_key"); ok && pk != "" {
 			path += "&project=" + url.QueryEscape(pk)
+		}
+		if ek, ok := a.str("epic"); ok && ek != "" {
+			path += "&epic=" + url.QueryEscape(ek)
+		}
+		if n := a.int("limit", 0); n != 0 {
+			path += "&limit=" + strconv.Itoa(n)
 		}
 		var hits []domain.IssueSummary
 		if err := c.api("GET", path, nil, &hits); err != nil {

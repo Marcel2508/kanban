@@ -578,6 +578,25 @@ func TestMCPEpics(t *testing.T) {
 		e["start_date"] != "2027-02-01" || e["target_date"] != "2027-04-30" || e["progress"] != "1/2 issues done" {
 		t.Fatalf("epic in get_project = %v", e)
 	}
+
+	// search_issues narrows to an epic (subtasks count with their parent) or to issues without epic.
+	var sr struct {
+		Issues []issueOut `json:"issues"`
+	}
+	m.ok("search_issues", map[string]any{"query": "Sub", "epic": "web-1"}, &sr)
+	if len(sr.Issues) != 1 || sr.Issues[0].Key != "WEB-5" {
+		t.Fatalf("search in epic = %+v", sr.Issues)
+	}
+	m.ok("search_issues", map[string]any{"query": "Sub", "epic": "none"}, &sr)
+	if len(sr.Issues) != 0 {
+		t.Fatalf("subtask of an epic member without epic = %+v", sr.Issues)
+	}
+	m.ok("search_issues", map[string]any{"query": "Loose", "epic": "none", "limit": 5}, &sr)
+	if len(sr.Issues) != 1 || sr.Issues[0].Key != "WEB-4" {
+		t.Fatalf("search without epic = %+v", sr.Issues)
+	}
+	m.fails("search_issues", map[string]any{"query": "Sub", "epic": "WEB-4"}, "invalid_epic")
+	m.fails("search_issues", map[string]any{"query": "Sub", "limit": 500}, "limit")
 }
 
 // TestMCPEpicTypeAndRoadmap covers the rest of what the roadmap UI does, by name: the epic type with

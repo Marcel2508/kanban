@@ -1011,7 +1011,9 @@ func (svc *Service) Unwatch(w http.ResponseWriter, r *http.Request, u *domain.Us
 
 // ---------- search ----------
 
-// Search serves GET /api/search?q=…&project=KEY across visible projects.
+// Search serves GET /api/search?q=…&project=KEY&epic=KEY|none&limit=N across visible projects. epic
+// narrows the hits to one epic's issues (subtasks count with their parent) or, with "none", to issues
+// without epic (epics themselves excluded); limit is 1–100 (default 30).
 func (svc *Service) Search(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len(q) < 2 {
@@ -1029,7 +1031,32 @@ func (svc *Service) Search(w http.ResponseWriter, r *http.Request, u *domain.Use
 		where += ` AND p.key = ?`
 		args = append(args, strings.ToUpper(pk))
 	}
-	res, err := queryIssues(svc.DB, where+` ORDER BY (p.key || '-' || i.number) = ? COLLATE NOCASE DESC, i.updated_at DESC LIMIT 30`, append(args, q)...)
+	// An issue's epic: its own, or (subtasks) its parent's.
+	const epicOf = `COALESCE(i.epic_id, (SELECT pi.epic_id FROM issues pi WHERE pi.id = i.parent_id))`
+	switch ek := strings.TrimSpace(r.URL.Query().Get("epic")); {
+	case ek == "":
+	case strings.EqualFold(ek, "none"):
+		where += ` AND ` + epicOf + ` IS NULL AND NOT EXISTS (SELECT 1 FROM issue_types t WHERE t.id = i.type_id AND t.is_epic = 1)`
+	default:
+		e, _, err := svc.ForUser(u, ek) // 404 for unknown issues and projects the caller can't see
+		if err != nil {
+			return err
+		}
+		if err := checkEpic(svc.DB, e.ProjectID, e.ID); err != nil {
+			return err
+		}
+		where += ` AND ` + epicOf + ` = ?`
+		args = append(args, e.ID)
+	}
+	limit := 30
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			return httpx.NewError(400, "validation", "limit must be between 1 and 100")
+		}
+		limit = n
+	}
+	res, err := queryIssues(svc.DB, where+` ORDER BY (p.key || '-' || i.number) = ? COLLATE NOCASE DESC, i.updated_at DESC LIMIT ?`, append(args, q, limit)...)
 	if err != nil {
 		return err
 	}

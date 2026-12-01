@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"kanban/internal/domain"
@@ -533,5 +534,75 @@ func TestAdoptEpicLinksStaysInTheProject(t *testing.T) {
 	f.admin.must("GET", "/api/issues/"+ops.Key, nil, 200, &d)
 	if d.EpicID != nil {
 		t.Fatal("an issue of another project joined the epic")
+	}
+}
+
+func TestSearchByEpic(t *testing.T) {
+	f := newFixture(t)
+	et := f.epicType()
+	epic := f.createIssue(f.member, map[string]any{"title": "Checkout relaunch", "type_id": et.ID})
+	other := f.createIssue(f.member, map[string]any{"title": "Checkout search", "type_id": et.ID})
+	a := f.createIssue(f.member, map[string]any{"title": "Checkout button", "epic_id": epic.ID})
+	sub := f.createIssue(f.member, map[string]any{"title": "Checkout button colour", "parent_id": a.ID})
+	f.createIssue(f.member, map[string]any{"title": "Checkout footer", "epic_id": other.ID})
+	free := f.createIssue(f.member, map[string]any{"title": "Checkout copy"})
+
+	search := func(query string) []string {
+		t.Helper()
+		var hits []domain.IssueSummary
+		f.member.must("GET", "/api/search?q=checkout"+query, nil, 200, &hits)
+		return keysOf(hits)
+	}
+	same := func(got []string, want ...string) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		set := map[string]bool{}
+		for _, k := range got {
+			set[k] = true
+		}
+		for _, k := range want {
+			if !set[k] {
+				return false
+			}
+		}
+		return true
+	}
+	if got := search(""); len(got) != 6 {
+		t.Fatalf("unfiltered: %v", got)
+	}
+	// One epic: its issues and their subtasks, not the epic itself.
+	if got := search("&epic=" + epic.Key); !same(got, a.Key, sub.Key) {
+		t.Fatalf("epic %s: %v", epic.Key, got)
+	}
+	if got := search("&epic=" + strings.ToLower(epic.Key) + "&project=WEB"); !same(got, a.Key, sub.Key) {
+		t.Fatalf("lower-case key: %v", got)
+	}
+	// Without epic: no epics, no members, no subtasks of members.
+	if got := search("&epic=none"); !same(got, free.Key) {
+		t.Fatalf("epic=none: %v", got)
+	}
+	if got := search("&limit=2"); len(got) != 2 {
+		t.Fatalf("limit: %v", got)
+	}
+	for _, q := range []string{"&limit=0", "&limit=101", "&limit=x"} {
+		if code, _ := f.member.do("GET", "/api/search?q=checkout"+q, nil); code != 400 {
+			t.Fatalf("%s: %d", q, code)
+		}
+	}
+	if code, data := f.member.do("GET", "/api/search?q=checkout&epic="+a.Key, nil); code != 400 || errCode(data) != "invalid_epic" {
+		t.Fatalf("plain issue as epic: %d %s", code, data)
+	}
+	if code, _ := f.member.do("GET", "/api/search?q=checkout&epic=WEB-99999", nil); code != 404 {
+		t.Fatalf("unknown epic: %d", code)
+	}
+	// An epic of a project the caller can't see is not found.
+	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
+	var opsType domain.IssueType
+	f.admin.must("POST", "/api/projects/OPS/issue-types", map[string]any{"name": "Epic", "is_epic": true}, 201, &opsType)
+	var opsEpic domain.IssueSummary
+	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "Checkout ops", "type_id": opsType.ID}, 201, &opsEpic)
+	if code, _ := f.member.do("GET", "/api/search?q=checkout&epic="+opsEpic.Key, nil); code != 404 {
+		t.Fatalf("foreign epic: %d", code)
 	}
 }
