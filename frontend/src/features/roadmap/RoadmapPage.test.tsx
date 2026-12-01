@@ -220,9 +220,9 @@ describe('roadmap page', () => {
     fireEvent.click(container.querySelector('.rm-rel')!, { clientX: 0 })
     const form = screen.getByRole('form', { name: 'New release' })
     // jsdom has no layout: the click lands on the first day of the range
-    expect(within(form).getByRole('button', { name: /^Release date/ }).textContent).toBe('01/10/2026')
+    expect((within(form).getByRole('combobox', { name: 'Release date' }) as HTMLInputElement).value).toBe('01/10/2026')
     // picking another day in the calendar keeps the popover open
-    fireEvent.click(within(form).getByRole('button', { name: /^Release date/ }))
+    fireEvent.click(within(form).getByRole('combobox', { name: 'Release date' }))
     fireEvent.pointerDown(screen.getByRole('gridcell', { name: 'Friday, 2 October 2026' }))
     fireEvent.click(screen.getByRole('gridcell', { name: 'Friday, 2 October 2026' }))
     expect(screen.getByRole('form', { name: 'New release' })).toBeTruthy()

@@ -388,15 +388,23 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .picker-trigger.w-wide { min-width: 260px !important; }
 
 /* date picker */
-.date-trigger { gap: 7px; }
+.date-trigger { gap: 7px; cursor: text; }
 .date-trigger > svg { color: var(--muted); flex-shrink: 0; }
-.date-trigger.as-input { font-variant-numeric: tabular-nums; }
-.inline-form .date-trigger.as-input { min-width: 180px; }
+.date-trigger.disabled { cursor: default; }
+.date-trigger.invalid, .date-trigger.invalid:hover { border-color: var(--danger) !important; }
+.date-text { border: 0; outline: 0; background: transparent; padding: 0; margin: 0; font: inherit; color: inherit; min-width: 0; font-variant-numeric: tabular-nums; }
+.date-text::placeholder { color: var(--faint); }
+.date-text[readonly] { caret-color: transparent; cursor: pointer; }
+.date-text:disabled { color: inherit; -webkit-text-fill-color: currentColor; }
+.date-trigger.as-input .date-text, .date-trigger.full .date-text { flex: 1; width: 100%; }
+.date-trigger:focus-within:not(.pill):not(.full) { border-color: var(--accent-line); }
+.date-trigger.pill:focus-within, .date-trigger.full:focus-within { background: var(--bg-hover); }
+.inline-form .date-trigger.as-input { min-width: 170px; }
+@media (pointer: coarse) { .date-text { font-size: 16px; } }
 .datepicker { position: fixed; z-index: 80; box-sizing: border-box; padding: 12px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 10px; }
-.dp-type { width: 100%; }
-.dp-type.invalid { border-color: var(--danger, #dc2626); }
 .dp-head { display: flex; align-items: center; justify-content: space-between; }
 .dp-month { font-weight: 600; font-size: 14px; text-transform: capitalize; }
+
 .dp-grid { display: flex; flex-direction: column; gap: 2px; }
 .dp-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dp-wd { text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); padding: 2px 0 4px; text-transform: uppercase; letter-spacing: .02em; }
@@ -407,6 +415,7 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .dp-day { position: relative; }
 .dp-day.today { color: var(--accent-text); font-weight: 700; }
 .dp-day.today::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.dp-day.hint { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .dp-day.sel, .dp-day.sel:hover { background: var(--accent); color: #fff; font-weight: 600; }
 .dp-day:disabled { color: var(--faint); opacity: .45; cursor: default; text-decoration: line-through; }
 .dp-foot { display: flex; justify-content: space-between; }

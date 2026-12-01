@@ -80,8 +80,8 @@ describe('epic panel', () => {
     expect(props.queryByText('Parent')).toBeNull()
     expect(props.getByText('Target version')).toBeTruthy()
     expect(props.getByText('8 SP from 3 issues')).toBeTruthy()
-    const target = props.getByRole('button', { name: /^Target date/ })
-    expect(target.textContent).toBe('31/03/2027')
+    const target = props.getByRole('combobox', { name: 'Target date' }) as HTMLInputElement
+    expect(target.value).toBe('31/03/2027')
     pickDate(target, '30.4.2027')
     expect(update).toHaveBeenCalledWith({ target_date: '2027-04-30' })
     await userEvent.setup().click(props.getByRole('button', { name: 'Remove date: Start' }))
@@ -92,25 +92,24 @@ describe('epic panel', () => {
     // like the panel's update: the error is shown as a toast, the promise resolves, the issue is unchanged
     const update = vi.fn(async () => {})
     const { container } = renderWithProviders(<PropertyList issue={epic} data={data} canEdit update={update} />)
-    const start = within(container.querySelector('.props') as HTMLElement).getByRole('button', { name: /^Start/ })
+    const start = within(container.querySelector('.props') as HTMLElement).getByRole('combobox', { name: 'Start' }) as HTMLInputElement
     pickDate(start, '2027-02-01')
+    fireEvent.blur(start) // Enter, then leaving the field: one request
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(start.textContent).toBe('10/01/2027')
+    expect(start.value).toBe('10/01/2027')
   })
 
   it('refuses an impossible typed date and removes the date from the calendar', () => {
     const update = vi.fn()
     const { container } = renderWithProviders(<PropertyList issue={epic} data={data} canEdit update={update} />)
-    const target = within(container.querySelector('.props') as HTMLElement).getByRole('button', { name: /^Target date/ })
+    const target = within(container.querySelector('.props') as HTMLElement).getByRole('combobox', { name: 'Target date' }) as HTMLInputElement
     pickDate(target, '31.2.2027')
     expect(update).not.toHaveBeenCalled()
-    expect(screen.getByRole('textbox', { name: 'Type a date' }).getAttribute('aria-invalid')).toBe('true')
-    // before the start (10 Jan 2027) is not allowed either; the calendar stays open
-    const typed = screen.getByRole('textbox', { name: 'Type a date' })
-    fireEvent.change(typed, { target: { value: '1.1.2027' } })
-    fireEvent.keyDown(typed, { key: 'Enter' })
+    expect(target.value).toBe('31/03/2027')
+    // before the start (10 Jan 2027) is not allowed either
+    pickDate(target, '1.1.2027')
     expect(update).not.toHaveBeenCalled()
-    expect(typed.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.click(target)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(update).toHaveBeenCalledWith({ target_date: null })
   })
@@ -168,7 +167,7 @@ describe('epic panel', () => {
     const sprintData = projectData({ project: project({ use_sprints: true }), issue_types: [TASK, EPIC], lanes: LANES })
     const { unmount } = renderWithProviders(<CreateIssueModal data={sprintData} defaults={{ sprint_id: 5, type_id: 7 }} onClose={() => {}} />)
     await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Search')
-    pickDate(screen.getByRole('button', { name: 'Target date' }), '2027-03-31')
+    pickDate(screen.getByRole('combobox', { name: 'Target date' }), '2027-03-31')
     await user.click(screen.getByRole('button', { name: /Create issue/ }))
     // an epic is estimated by its issues
     expect(screen.queryByRole('button', { name: 'Estimate' })).toBeNull()
