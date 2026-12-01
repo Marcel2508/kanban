@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import type { Issue } from '../../api'
+import type { SearchHit } from '../../api'
+import { TypeIcon } from '../issue/Types'
 import { useSearch } from '../../hooks'
 import { useT } from '../../i18n'
-import { IconSearch, Modal, PriorityIcon } from '../ui'
+import { Avatar, IconSearch, Modal, PriorityIcon, StatusDot } from '../ui'
 
 /** Debounce for search-as-you-type. */
 const DEBOUNCE_MS = 160
@@ -23,7 +24,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
   useEffect(() => inputRef.current?.focus(), [])
   const res = useSearch(debounced)
   const items = res.data ?? []
-  const go = (i: Issue) => {
+  const go = (i: SearchHit) => {
     onClose()
     navigate(`/i/${i.key}`)
   }
@@ -50,13 +51,32 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
       <div className="search-results">
         {debounced.length >= 2 && res.isSuccess && items.length === 0 && <div className="muted pad">{t('app.noResults')}</div>}
         {items.map((i, idx) => (
-          <button key={i.id} className={`search-item ${idx === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(idx)} onClick={() => go(i)}>
-            <PriorityIcon p={i.priority} />
-            <span className="issue-key">{i.key}</span>
-            <span className="search-title">{i.title}</span>
+          <button key={i.id} className={`search-item ${idx === sel ? 'sel' : ''} ${i.status_tone === 'done' ? 'done' : ''}`} onMouseEnter={() => setSel(idx)} onClick={() => go(i)}>
+            <TypeIcon icon={i.type_icon ?? undefined} color={i.type_color ?? undefined} title={i.type_name ?? undefined} keepSpace />
+            <span className="search-main">
+              <span className="search-line">
+                <span className="issue-key">{i.key}</span>
+                <span className="search-title">{i.title}</span>
+              </span>
+              <SearchMeta hit={i} />
+              {i.snippet && <span className="search-snippet">{i.snippet}</span>}
+            </span>
+            <span className="search-side">
+              <PriorityIcon p={i.priority} />
+              <span className="search-status" title={i.status}><StatusDot tone={i.status_tone} /><span>{i.status}</span></span>
+              {i.assignee_name ? <Avatar id={i.assignee_id} name={i.assignee_name} size={20} /> : <span className="search-noassignee" aria-hidden />}
+            </span>
           </button>
         ))}
       </div>
     </Modal>
+  )
+}
+
+/** Second line of a hit: type, project, and epic or parent. */
+function SearchMeta({ hit }: { hit: SearchHit }) {
+  const parts = [hit.type_name, hit.project_name, hit.epic_title ? `⚡ ${hit.epic_title}` : hit.parent_key ? `↳ ${hit.parent_key}` : null].filter(Boolean)
+  return (
+    <span className="search-meta">{parts.join(' · ')}</span>
   )
 }

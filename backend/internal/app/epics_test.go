@@ -606,3 +606,48 @@ func TestSearchByEpic(t *testing.T) {
 		t.Fatalf("foreign epic: %d", code)
 	}
 }
+
+func TestSearchHitsCarryWhatTheListShows(t *testing.T) {
+	f := newFixture(t)
+	et := f.epicType()
+	bug := f.projectTypes("WEB")[1]
+	epic := f.createIssue(f.member, map[string]any{"title": "Payments", "type_id": et.ID})
+	a := f.createIssue(f.member, map[string]any{"title": "Refund button", "type_id": bug.ID, "epic_id": epic.ID,
+		"assignee_id": f.uid["mia"], "lane_id": f.lanes[1].ID})
+	f.createIssue(f.member, map[string]any{"title": "Refund mail", "parent_id": a.ID, "lane_id": f.doneLane()})
+	f.createIssue(f.member, map[string]any{"title": "Copy", "description": "Some text first.\n\nThe   refund\nwording must change, see the ticket from support."})
+
+	var hits []domain.SearchHit
+	f.member.must("GET", "/api/search?q=refund", nil, 200, &hits)
+	by := map[string]domain.SearchHit{}
+	for _, h := range hits {
+		by[h.Title] = h
+	}
+	if len(hits) != 3 {
+		t.Fatalf("hits = %v", keysOf(f.issuesOf(hits)))
+	}
+	b := by["Refund button"]
+	if b.ProjectName == "" || b.Status != f.lanes[1].Name || b.StatusTone != "active" || b.TypeName == nil || *b.TypeName != bug.Name ||
+		b.TypeIcon == nil || b.IsEpic || b.AssigneeName == nil || *b.AssigneeName == "" || b.EpicTitle == nil || *b.EpicTitle != "Payments" || b.Snippet != "" {
+		t.Fatalf("issue hit = %+v", b)
+	}
+	if s := by["Refund mail"]; s.StatusTone != "done" || s.EpicTitle == nil || *s.EpicTitle != "Payments" || s.AssigneeName != nil {
+		t.Fatalf("subtask hit = %+v", s)
+	}
+	if c := by["Copy"]; c.Snippet != "Some text first. The refund wording must change, see the ticket from support." || c.StatusTone != "todo" {
+		t.Fatalf("description hit = %+v", c)
+	}
+	var ep []domain.SearchHit
+	f.member.must("GET", "/api/search?q=payments", nil, 200, &ep)
+	if len(ep) != 1 || !ep[0].IsEpic || ep[0].EpicTitle != nil {
+		t.Fatalf("epic hit = %+v", ep)
+	}
+}
+
+func (f *fixture) issuesOf(hits []domain.SearchHit) []domain.IssueSummary {
+	out := make([]domain.IssueSummary, len(hits))
+	for i, h := range hits {
+		out[i] = h.IssueSummary
+	}
+	return out
+}

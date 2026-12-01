@@ -1,5 +1,5 @@
 import { del, get, patch, post, seg, upload } from './client'
-import type { Attachment, Comment, Issue, IssueCreate, IssueDetail, IssuePatch } from './types'
+import type { Attachment, Comment, Issue, IssueCreate, IssueDetail, IssuePatch, SearchHit } from './types'
 
 export const listIssues = (projectKey: string) => get<Issue[]>(`/projects/${seg(projectKey)}/issues`)
 /** Every issue of the project, including those of closed sprints (which listIssues leaves out). */
@@ -8,7 +8,7 @@ export const getIssue = (issueKey: string) => get<IssueDetail>(`/issues/${seg(is
 export const createIssue = (projectKey: string, body: IssueCreate) => post<Issue>(`/projects/${seg(projectKey)}/issues`, body)
 export const updateIssue = (issueKey: string, body: IssuePatch) => patch<IssueDetail>(`/issues/${seg(issueKey)}`, body)
 export const deleteIssue = (issueKey: string) => del(`/issues/${seg(issueKey)}`)
-export const searchIssues = (q: string) => get<Issue[]>(`/search?q=${encodeURIComponent(q)}`)
+export const searchIssues = (q: string) => get<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`)
 
 /** Drag & drop: new neighbours (null = list edge), optionally a new lane and/or sprint (null = backlog). */
 export interface IssueMove {

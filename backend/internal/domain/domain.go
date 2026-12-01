@@ -143,6 +143,24 @@ type IssueSummary struct {
 	ChildDone  int `json:"child_done"`
 }
 
+// SearchHit is a search result: the issue plus what a hit list shows without loading the project
+// (search spans projects).
+type SearchHit struct {
+	IssueSummary
+	ProjectName  string  `json:"project_name"`
+	Status       string  `json:"status"`      // lane name
+	StatusTone   string  `json:"status_tone"` // todo (first lane), active or done
+	TypeName     *string `json:"type_name"`
+	TypeIcon     *string `json:"type_icon"`
+	TypeColor    *string `json:"type_color"`
+	IsEpic       bool    `json:"is_epic"`
+	AssigneeName *string `json:"assignee_name"`
+	// EpicTitle is the title of the issue's epic (for subtasks: their parent's).
+	EpicTitle *string `json:"epic_title"`
+	// Snippet is the part of the description around the match when the title doesn't match.
+	Snippet string `json:"snippet,omitempty"`
+}
+
 // IssueDetail is an issue with comments, attachments, history, subtasks and links (issue panel).
 type IssueDetail struct {
 	IssueSummary

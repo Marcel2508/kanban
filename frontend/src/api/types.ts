@@ -123,6 +123,23 @@ export interface Issue {
   child_done: number
 }
 
+/** A search result (search spans projects, so it carries the names a hit list shows). */
+export interface SearchHit extends Issue {
+  project_name: string
+  /** lane name and its kind: first lane, a later one, or a done lane */
+  status: string
+  status_tone: 'todo' | 'active' | 'done'
+  type_name: string | null
+  type_icon: TypeIcon | null
+  type_color: LabelColor | null
+  is_epic: boolean
+  assignee_name: string | null
+  /** the issue's epic (for subtasks: their parent's) */
+  epic_title: string | null
+  /** part of the description around the match, when the title doesn't match */
+  snippet?: string
+}
+
 export interface Comment {
   id: number
   user_id: number | null

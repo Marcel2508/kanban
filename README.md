@@ -30,7 +30,7 @@ License: [AGPL-3.0-or-later](LICENSE)
   version and start / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
 - **Roadmap**: the epics on a timeline (months, quarters, year) with release flags and a today line; plan by dragging
   bars, edges and releases. On phones a list by month. **PDF export** as a customer version or with details.
-- **Search** (`⌘/Ctrl+K`), **filters** by text, person, type, priority, version, label, epic, status (the backlog can also show done issues)
+- **Search** (`⌘/Ctrl+K`; hits show type, status, assignee, epic and the matching text), **filters** by text, person, type, priority, version, label, epic, status (the backlog can also show done issues)
   and blocked / not estimated, **keyboard shortcuts** (`C` new issue, `/` filter,
   `G`→`B`/`L`/`S`/`R`, `?` overview). Shortcuts never fire while you are typing.
 

@@ -1060,8 +1060,95 @@ func (svc *Service) Search(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, 200, res)
+	hits, err := searchHits(svc.DB, res, q)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, 200, hits)
 	return nil
+}
+
+// searchHits adds project, status, type, assignee, epic and a description snippet to search results.
+func searchHits(q store.Querier, res []domain.IssueSummary, query string) ([]domain.SearchHit, error) {
+	hits := make([]domain.SearchHit, len(res))
+	if len(res) == 0 {
+		return hits, nil
+	}
+	idx := map[int64]int{}
+	ph := make([]string, len(res))
+	args := make([]any, len(res))
+	for n, s := range res {
+		hits[n].IssueSummary = s
+		idx[s.ID] = n
+		ph[n], args[n] = "?", s.ID
+	}
+	rows, err := q.Query(`SELECT i.id, p.name, l.name, l.is_done,
+		l.id = (SELECT f.id FROM lanes f WHERE f.project_id = i.project_id ORDER BY f.position, f.id LIMIT 1),
+		t.name, t.icon, t.color, COALESCE(t.is_epic, 0), u.name, e.title, i.description
+		FROM issues i JOIN projects p ON p.id = i.project_id JOIN lanes l ON l.id = i.lane_id
+		LEFT JOIN issue_types t ON t.id = i.type_id LEFT JOIN users u ON u.id = i.assignee_id
+		LEFT JOIN issues e ON e.id = COALESCE(i.epic_id, (SELECT pi.epic_id FROM issues pi WHERE pi.id = i.parent_id))
+		WHERE i.id IN (`+strings.Join(ph, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var done, first bool
+		var desc string
+		var h domain.SearchHit
+		if err := rows.Scan(&id, &h.ProjectName, &h.Status, &done, &first, &h.TypeName, &h.TypeIcon, &h.TypeColor, &h.IsEpic,
+			&h.AssigneeName, &h.EpicTitle, &desc); err != nil {
+			return nil, err
+		}
+		n, ok := idx[id]
+		if !ok {
+			continue
+		}
+		h.IssueSummary = hits[n].IssueSummary
+		h.StatusTone = map[bool]string{true: "todo", false: "active"}[first]
+		if done {
+			h.StatusTone = "done"
+		}
+		if !containsFold(h.Title, query) {
+			h.Snippet = snippet(desc, query)
+		}
+		hits[n] = h
+	}
+	return hits, rows.Err()
+}
+
+func containsFold(s, sub string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
+}
+
+// snippet returns about 120 characters of text around the first match of query (whitespace collapsed).
+func snippet(text, query string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	r, lr := []rune(text), []rune(strings.ToLower(text))
+	qr := []rune(strings.ToLower(query))
+	at := -1
+	for i := 0; i+len(qr) <= len(lr); i++ {
+		if string(lr[i:i+len(qr)]) == string(qr) {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return ""
+	}
+	const before, total = 40, 120
+	from := max(0, at-before)
+	to := min(len(r), from+total)
+	out := string(r[from:to])
+	if from > 0 {
+		out = "…" + out
+	}
+	if to < len(r) {
+		out += "…"
+	}
+	return out
 }
 
 // ---------- estimates (story points / hours) ----------
