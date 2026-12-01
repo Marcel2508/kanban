@@ -15,6 +15,9 @@ describe('viewerKind', () => {
   it('maps MIME types to previews (only types the server serves inline)', () => {
     expect(viewerKind('image/png')).toBe('image')
     expect(viewerKind('image/svg+xml')).toBe('file')
+    // the server serves only these images inline; iPhone photos (HEIC), TIFF and BMP are downloads
+    for (const m of ['image/jpeg', 'image/gif', 'image/webp', 'image/avif']) expect(viewerKind(m)).toBe('image')
+    for (const m of ['image/heic', 'image/tiff', 'image/bmp']) expect(viewerKind(m)).toBe('file')
     expect(viewerKind('video/mp4')).toBe('video')
     expect(viewerKind('video/x-msvideo')).toBe('file')
     expect(viewerKind('audio/mpeg')).toBe('audio')

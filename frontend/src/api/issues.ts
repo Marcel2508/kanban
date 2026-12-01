@@ -36,4 +36,7 @@ export const deleteAttachment = (id: number) => del(`/attachments/${seg(id)}`)
 export function attachmentUrl(a: Pick<Attachment, 'id' | 'mime'>, inline = false): string {
   return `/api/attachments/${a.id}${inline ? '?inline=1' : ''}`
 }
-export const isPreviewImage = (mime: string) => mime.startsWith('image/') && mime !== 'image/svg+xml'
+// Images the server serves inline (inlineSafe in backend/internal/issues/attachments.go); others
+// (SVG, HEIC, TIFF, BMP …) are downloads, never a broken thumbnail.
+const PREVIEW_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
+export const isPreviewImage = (mime: string) => PREVIEW_IMAGES.has(mime)
