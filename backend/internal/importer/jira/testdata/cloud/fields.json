@@ -48,5 +48,25 @@
    "custom": "com.pyxis.greenhopper.jira:gh-epic-link",
    "customId": 10014
   }
+ },
+ {
+  "id": "customfield_10015",
+  "name": "Start date",
+  "custom": true,
+  "schema": {
+   "type": "date",
+   "custom": "com.atlassian.jira.plugin.system.customfieldtypes:datepicker",
+   "customId": 10015
+  }
+ },
+ {
+  "id": "customfield_10030",
+  "name": "Start",
+  "custom": true,
+  "schema": {
+   "type": "string",
+   "custom": "com.atlassian.jira.plugin.system.customfieldtypes:textfield",
+   "customId": 10030
+  }
  }
 ]

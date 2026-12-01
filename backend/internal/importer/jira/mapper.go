@@ -55,7 +55,7 @@ type issueInfo struct {
 	parentID   string        // parent of a non-sub-task (Cloud: epic or higher level)
 	parentType *apiIssueType // the parent's type, if Jira sent it with the parent
 	epicKey    string        // legacy "Epic Link" custom field
-	due        string
+	start, due string        // an epic's start / target date (YYYY-MM-DD, may be empty)
 }
 
 func newMapper(s *Source, statuses map[string]*statusInfo, versions []importer.Version) *mapper {
@@ -198,6 +198,20 @@ func (m *mapper) addIssue(ctx context.Context, is apiIssue) error {
 	// hierarchy: only real subtasks become subtasks; epic children (parent or legacy Epic Link)
 	// and other parents are resolved in finish, once all issue types are known
 	inf := &issueInfo{typ: f.IssueType, due: f.DueDate}
+	// dates: "Start date" (else Advanced Roadmaps' "Target start"), due date (else "Target end")
+	date := func(id string) string {
+		var v *string
+		if id != "" && json.Unmarshal(custom[id], &v) == nil && v != nil {
+			return normalizeDate(*v)
+		}
+		return ""
+	}
+	if inf.start = date(m.s.f.StartDate); inf.start == "" {
+		inf.start = date(m.s.f.TargetStart)
+	}
+	if normalizeDate(inf.due) == "" {
+		inf.due = date(m.s.f.TargetEnd)
+	}
 	if f.Parent != nil && f.Parent.ID != "" {
 		if f.IssueType.Subtask {
 			out.ParentID = f.Parent.ID
@@ -356,7 +370,7 @@ func (m *mapper) resolveEpics(b *importer.Bundle) {
 		inf := m.info[is.ExternalID]
 		epic := isEpicType(&inf.typ)
 		if epic {
-			is.TargetDate = normalizeDate(inf.due)
+			is.StartDate, is.TargetDate = inf.start, normalizeDate(inf.due)
 		}
 		if inf.parentID != "" {
 			switch pt := typeOf(inf.parentID, inf.parentType); {

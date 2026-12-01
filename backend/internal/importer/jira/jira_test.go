@@ -183,7 +183,7 @@ func TestJiraCloudImport(t *testing.T) {
 		t.Errorf("issue types: %+v", b.IssueTypes)
 	}
 	e6, i7 := issueByKey(b, "ABC-6"), issueByKey(b, "ABC-7")
-	if e6.Type != "Epic" || e6.TargetDate != "2026-12-31" || e6.StartDate != "" || e6.EpicID != "" {
+	if e6.Type != "Epic" || e6.TargetDate != "2026-12-31" || e6.StartDate != "2026-10-01" || e6.EpicID != "" {
 		t.Errorf("epic ABC-6: %+v", e6)
 	}
 	if i1.EpicID != "10006" || i1.ParentID != "" || i7.EpicID != "10006" || i7.TargetDate != "" {
@@ -246,10 +246,11 @@ func TestJiraEpicMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.api, s.f.EpicLink = "3", "customfield_10014"
+	s.f.StartDate, s.f.TargetStart, s.f.TargetEnd = "customfield_10015", "customfield_20001", "customfield_20002"
 	m := newMapper(s, map[string]*statusInfo{}, nil)
 	epicT := `{"name":"Epic","subtask":false,"hierarchyLevel":1}`
 	for _, is := range []struct{ id, fields string }{
-		{"1", `"issuetype":` + epicT + `,"duedate":"2027-01-31"`},
+		{"1", `"issuetype":` + epicT + `,"duedate":"2027-01-31","customfield_10015":"2026-11-01","customfield_20001":"2026-01-01","customfield_20002":"2028-01-01"`},
 		{"2", `"issuetype":{"name":"Feature","subtask":false,"hierarchyLevel":1}`},                       // a second epic type
 		{"3", `"issuetype":{"name":"Story"},"parent":{"id":"1","fields":{"issuetype":` + epicT + `}}`},   // member
 		{"4", `"issuetype":{"name":"Story"},"parent":{"id":"2"}`},                                        // child of the second epic type
@@ -258,7 +259,8 @@ func TestJiraEpicMapping(t *testing.T) {
 		{"7", `"issuetype":{"name":"Sub-task","subtask":true},"parent":{"id":"3"},"customfield_10014":"ABC-1"`},
 		{"8", `"issuetype":{"name":"Story"},"customfield_10014":"ABC-404"`}, // epic outside the import
 		{"9", `"issuetype":{"name":"Story"},"customfield_10014":"ABC-2"`},   // Epic Link to the second epic type
-		{"10", `"issuetype":{"name":"Story"},"duedate":"2027-02-01","parent":{"id":"3"}`},
+		{"10", `"issuetype":{"name":"Story"},"duedate":"2027-02-01","customfield_10015":"2027-01-01","parent":{"id":"3"}`},
+		{"11", `"issuetype":` + epicT + `,"customfield_10015":null,"customfield_20001":"2027-03-01","customfield_20002":"2027-06-30"`}, // Advanced Roadmaps dates only
 	} {
 		raw := json.RawMessage(`{"summary":"x",` + is.fields + `}`)
 		if err := m.addIssue(context.Background(), apiIssue{ID: is.id, Key: "ABC-" + is.id, Fields: raw}); err != nil {
@@ -271,13 +273,17 @@ func TestJiraEpicMapping(t *testing.T) {
 	if len(b.IssueTypes) != 1 || b.IssueTypes[0] != (importer.IssueType{Name: "Epic", IsEpic: true}) {
 		t.Fatalf("issue types: %+v", b.IssueTypes)
 	}
-	want := map[string]string{"1": "", "2": "", "3": "1", "4": "", "5": "999", "6": "", "7": "", "8": "", "9": "", "10": ""}
+	want := map[string]string{"1": "", "2": "", "3": "1", "4": "", "5": "999", "6": "", "7": "", "8": "", "9": "", "10": "", "11": ""}
 	for id, epic := range want {
 		if got := issueByKey(b, "ABC-"+id).EpicID; got != epic {
 			t.Errorf("ABC-%s epic = %q, want %q", id, got, epic)
 		}
 	}
-	if issueByKey(b, "ABC-1").TargetDate != "2027-01-31" || issueByKey(b, "ABC-10").TargetDate != "" || issueByKey(b, "ABC-7").ParentID != "3" {
+	e1, e11, i10 := issueByKey(b, "ABC-1"), issueByKey(b, "ABC-11"), issueByKey(b, "ABC-10")
+	if e1.StartDate != "2026-11-01" || e1.TargetDate != "2027-01-31" || e11.StartDate != "2027-03-01" || e11.TargetDate != "2027-06-30" {
+		t.Errorf("epic dates: ABC-1 %q–%q, ABC-11 %q–%q", e1.StartDate, e1.TargetDate, e11.StartDate, e11.TargetDate)
+	}
+	if i10.StartDate != "" || i10.TargetDate != "" || issueByKey(b, "ABC-7").ParentID != "3" {
 		t.Errorf("dates / subtask parent: %+v", b.Issues)
 	}
 	links := map[string]bool{}

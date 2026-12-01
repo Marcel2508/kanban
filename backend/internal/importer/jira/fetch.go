@@ -133,12 +133,21 @@ func (s *Source) discoverFields(ctx context.Context) error {
 			s.f.Rank = f.ID
 		case f.Schema.Custom == "com.pyxis.greenhopper.jira:gh-epic-link":
 			s.f.EpicLink = f.ID
+		case f.Schema.Custom == "com.atlassian.jpo:jpo-custom-field-baseline-start":
+			s.f.TargetStart = f.ID
+		case f.Schema.Custom == "com.atlassian.jpo:jpo-custom-field-baseline-end":
+			s.f.TargetEnd = f.ID
+		case f.Custom && f.Schema.Type == "date" && startDateNames[name] && s.f.StartDate == "":
+			s.f.StartDate = f.ID
 		case storyPointNames[name]:
 			s.f.StoryPoints = append(s.f.StoryPoints, f.ID)
 		}
 	}
 	return nil
 }
+
+// startDateNames are the (lower-case) names of Jira's start date field (Cloud: "Start date").
+var startDateNames = map[string]bool{"start date": true, "startdatum": true, "start": true, "beginn": true}
 
 // storyPointNames are the (lower-case) names of story point fields, also in German instances.
 var storyPointNames = map[string]bool{

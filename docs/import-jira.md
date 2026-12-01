@@ -76,7 +76,7 @@ If everything looks right, run the same command without `--dry-run`. A second ru
 | Assignee, reporter | Assignee, reporter (matched by email, otherwise username) |
 | Sub-tasks | Subtasks (without an issue type of their own) |
 | Epic issue type (hierarchy level 1 on Cloud, the type named “Epic” on Server/DC, or the type of an issue an *Epic Link* points to) | The project's **epic type** |
-| Epics | Epics; the epic's *due date* becomes its target date (Jira has no start date in the fields the import reads, so it stays empty) |
+| Epics | Epics; the epic's *Start date* becomes its start date and its *due date* its target date. Without them, Advanced Roadmaps' *Target start* / *Target end* are used. The fields are found by name/type (also German “Startdatum”); dates on issues that are not epics are ignored |
 | Children of an epic (*Parent* on Cloud, *Epic Link* on Server/DC and older Cloud projects) | **Members of the epic** |
 | Other parents (not sub-tasks, not the epic type, e.g. an initiative above an epic) | “Relates to” link to the parent (Kanban has epics and one subtask level) |
 | Sprints (active, future, closed) | Sprints with goal and dates; an issue lands in its active or next sprint |

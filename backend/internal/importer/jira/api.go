@@ -142,11 +142,14 @@ type fieldIDs struct {
 	StoryPoints []string // e.g. "Story Points" (company-managed) and "Story point estimate" (team-managed)
 	Rank        string
 	EpicLink    string
+	StartDate   string // "Start date" (Cloud, also German "Startdatum"): an epic's start date
+	TargetStart string // Advanced Roadmaps "Target start": start date if there is no "Start date"
+	TargetEnd   string // Advanced Roadmaps "Target end": target date if there is no due date
 }
 
 func (f fieldIDs) list() []string {
 	var out []string
-	for _, id := range append([]string{f.Sprint, f.Rank, f.EpicLink}, f.StoryPoints...) {
+	for _, id := range append([]string{f.Sprint, f.Rank, f.EpicLink, f.StartDate, f.TargetStart, f.TargetEnd}, f.StoryPoints...) {
 		if id != "" {
 			out = append(out, id)
 		}
