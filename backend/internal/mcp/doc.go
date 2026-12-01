@@ -40,6 +40,7 @@ Epics are issues of the project's epic type (is_epic in get_project's issue_type
 Issues can be linked (blocks, duplicates, relates); get_issue shows links and blocked_by.
 Descriptions and comments support Markdown; mention people in comments with @username (they get notified).
 Comments can be edited (by their author) and deleted; get_issue lists comment and attachment ids.
+Watchers of an issue are notified about comments and status changes (watch_issue); list_notifications shows your own notifications (assignments, mentions, comments, status changes), mark_notifications_read clears them.
 To attach a file from your disk, call create_upload_link and upload with curl -F "file=@path" <upload_url>; small or generated files can go inline via upload_attachment.
 To read an attachment, use get_attachment (text and images inline) or create_download_link and curl -o <file> <download_url>.
 You act with the permissions of the token's owner.`

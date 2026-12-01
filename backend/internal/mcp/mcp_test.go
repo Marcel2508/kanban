@@ -508,3 +508,120 @@ func TestLinkTools(t *testing.T) {
 		t.Fatalf("unlink request: %+v", m)
 	}
 }
+
+func TestGetIssueWatchersAndRefs(t *testing.T) {
+	srv := New(newFake(t))
+	out, isErr, text := call(t, srv, "get_issue", map[string]any{"issue_key": "WEB-1"})
+	if isErr {
+		t.Fatal(text)
+	}
+	if w, _ := out["watchers"].([]any); len(w) != 2 || w[0] != "anna" || w[1] != "ben" || out["watching"] != true {
+		t.Fatalf("watchers = %v, watching = %v", out["watchers"], out["watching"])
+	}
+	refs, _ := out["gitlab_refs"].([]any)
+	if len(refs) != 1 || refs[0].(map[string]any)["ext_id"] != "!7" || refs[0].(map[string]any)["state"] != "opened" {
+		t.Fatalf("gitlab_refs = %v", out["gitlab_refs"])
+	}
+	out, _, _ = call(t, srv, "get_issue", map[string]any{"issue_key": "WEB-2"})
+	if out["watching"] != false {
+		t.Fatalf("WEB-2 watching = %v", out["watching"])
+	}
+	if _, ok := out["gitlab_refs"]; ok {
+		t.Fatal("empty gitlab_refs listed")
+	}
+}
+
+func TestWatchIssue(t *testing.T) {
+	f := newFake(t)
+	srv := New(f)
+	out, isErr, text := call(t, srv, "watch_issue", map[string]any{"issue_key": "web-2"})
+	if isErr || out["watching"] != true || out["issue"] != "WEB-2" {
+		t.Fatalf("watch: %v %s", out, text)
+	}
+	out, isErr, text = call(t, srv, "watch_issue", map[string]any{"issue_key": "WEB-2", "watch": false})
+	if isErr || out["watching"] != false {
+		t.Fatalf("unwatch: %v %s", out, text)
+	}
+	m := f.mutations()
+	if len(m) != 2 || m[0].Method != "POST" || m[0].Path != "/api/issues/web-2/watch" || m[1].Method != "DELETE" {
+		t.Fatalf("requests: %+v", m)
+	}
+}
+
+func TestNotificationTools(t *testing.T) {
+	f := newFake(t)
+	srv := New(f)
+	out, isErr, text := call(t, srv, "list_notifications", map[string]any{"unread_only": true, "limit": 500.0, "before": 99.0})
+	if isErr {
+		t.Fatal(text)
+	}
+	last := f.log[len(f.log)-1]
+	if last.Path != "/api/notifications" || last.Query != "before=99&limit=100&unread=1" {
+		t.Fatalf("request: %+v", last)
+	}
+	ns, _ := out["notifications"].([]any)
+	if out["unread"] != 1.0 || out["has_more"] != true || len(ns) != 1 {
+		t.Fatalf("result: %v", out)
+	}
+	if n := ns[0].(map[string]any); n["id"] != 7.0 || n["kind"] != "mention" || n["issue"] != "WEB-1" || n["by"] != "Ben" ||
+		n["detail"] != "@anna look" || n["url"] != testAppURL+"/i/WEB-1" {
+		t.Fatalf("notification: %v", n)
+	}
+	if _, isErr, text := call(t, srv, "list_notifications", map[string]any{"before": "x"}); !isErr || !strings.Contains(text, "before must be a positive integer") {
+		t.Fatalf("bad before: %v %s", isErr, text)
+	}
+
+	for _, c := range []struct {
+		args map[string]any
+		err  string
+	}{
+		{map[string]any{}, "pass ids or all"},
+		{map[string]any{"ids": []any{}}, "ids is empty"},
+		{map[string]any{"ids": []any{"x"}}, "list of notification ids"},
+		{map[string]any{"ids": "7"}, "list of notification ids"},
+	} {
+		if _, isErr, text := call(t, srv, "mark_notifications_read", c.args); !isErr || !strings.Contains(text, c.err) {
+			t.Fatalf("%v: %v %s", c.args, isErr, text)
+		}
+	}
+	if len(f.mutations()) != 0 {
+		t.Fatalf("invalid calls sent requests: %+v", f.mutations())
+	}
+	if out, isErr, text := call(t, srv, "mark_notifications_read", map[string]any{"ids": []any{7.0, "8"}}); isErr || out["unread"] != 0.0 {
+		t.Fatalf("mark ids: %v %s", out, text)
+	}
+	call(t, srv, "mark_notifications_read", map[string]any{"all": true})
+	m := f.mutations()
+	if len(m) != 2 || m[0].Path != "/api/notifications/read" || fmt.Sprint(m[0].Body["ids"]) != "[7 8]" || m[1].Body["all"] != true {
+		t.Fatalf("requests: %+v", m)
+	}
+}
+
+func TestUpdateSprintBody(t *testing.T) {
+	f := newFake(t)
+	srv := New(f)
+	if _, isErr, text := call(t, srv, "update_sprint", map[string]any{"project_key": "WEB", "sprint": "Sprint 2"}); !isErr || !strings.Contains(text, "nothing to update") {
+		t.Fatalf("empty update: %v %s", isErr, text)
+	}
+	if _, isErr, text := call(t, srv, "update_sprint", map[string]any{"project_key": "WEB", "sprint": "Nope", "goal": "x"}); !isErr || !strings.Contains(text, "unknown sprint") {
+		t.Fatalf("unknown sprint: %v %s", isErr, text)
+	}
+	out, isErr, text := call(t, srv, "update_sprint", map[string]any{"project_key": "WEB", "sprint": "sprint 2", "goal": "", "start_date": "2030-01-01", "end_date": nil})
+	if isErr {
+		t.Fatal(text)
+	}
+	if u, _ := out["updated"].(map[string]any); u["name"] != "Sprint 2" {
+		t.Fatalf("result: %v", out)
+	}
+	m := f.mutations()
+	if len(m) != 1 || m[0].Method != "PATCH" || m[0].Path != "/api/sprints/11" {
+		t.Fatalf("requests: %+v", m)
+	}
+	b := m[0].Body
+	if v, ok := b["end_date"]; !ok || v != nil || b["start_date"] != "2030-01-01" || b["goal"] != "" {
+		t.Fatalf("body: %v", b)
+	}
+	if _, ok := b["name"]; ok {
+		t.Fatalf("unset name sent: %v", b)
+	}
+}

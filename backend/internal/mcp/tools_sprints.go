@@ -3,6 +3,7 @@ package mcp
 // Tools for the sprint life cycle.
 
 import (
+	"errors"
 	"fmt"
 	"kanban/internal/domain"
 	"net/url"
@@ -75,6 +76,62 @@ var toolStartSprint = tool{
 			return nil, err
 		}
 		return map[string]any{"started": s}, nil
+	},
+}
+
+var toolUpdateSprint = tool{
+	Name: "update_sprint", Title: "Update sprint",
+	Description: "Renames a sprint or changes its goal or dates (planned, active or closed sprints). Only the fields you pass are changed; null clears a date.",
+	Schema: obj([]string{"project_key", "sprint"}, map[string]any{
+		"project_key": p("string", "Project key"),
+		"sprint":      p("string", `Sprint name or id, or "active"`),
+		"name":        p("string", "New name"),
+		"goal":        p("string", "New sprint goal (empty string clears it)"),
+		"start_date":  pNullable("YYYY-MM-DD, or null to clear"),
+		"end_date":    pNullable("YYYY-MM-DD, or null to clear"),
+	}),
+	Run: func(c *session, a args) (any, error) {
+		key, err := a.req("project_key")
+		if err != nil {
+			return nil, err
+		}
+		ref, err := a.req("sprint")
+		if err != nil {
+			return nil, err
+		}
+		b, err := c.bundle(key)
+		if err != nil {
+			return nil, err
+		}
+		sp, err := b.sprint(ref)
+		if err != nil {
+			return nil, err
+		}
+		body := map[string]any{}
+		if s, ok := a.str("name"); ok {
+			body["name"] = s
+		}
+		if a.present("goal") {
+			s, _ := a.str("goal")
+			body["goal"] = s
+		}
+		for _, f := range []string{"start_date", "end_date"} {
+			if a.present(f) {
+				if a.isNull(f) {
+					body[f] = nil
+				} else {
+					body[f], _ = a.str(f)
+				}
+			}
+		}
+		if len(body) == 0 {
+			return nil, errors.New("nothing to update: pass name, goal, start_date or end_date")
+		}
+		var s domain.Sprint
+		if err := c.api("PATCH", fmt.Sprintf("/sprints/%d", sp.ID), body, &s); err != nil {
+			return nil, err
+		}
+		return map[string]any{"updated": s}, nil
 	},
 }
 

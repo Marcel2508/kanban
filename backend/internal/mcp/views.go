@@ -236,6 +236,26 @@ func (c *session) issueView(key string) (any, error) {
 		"recent_history": history,
 		"your_role":      d.Role,
 	}
+	watchers, watching := []string{}, false
+	for _, id := range d.WatcherIDs {
+		watching = watching || (c.user != nil && id == c.user.ID)
+		if u := b.username(&id); u != nil {
+			watchers = append(watchers, *u)
+		}
+	}
+	out["watchers"], out["watching"] = watchers, watching
+	// GitLab merge requests and commits that mention the issue (only when there are any).
+	var refs []struct {
+		Kind   string `json:"kind"`
+		ExtID  string `json:"ext_id"`
+		Title  string `json:"title"`
+		URL    string `json:"url"`
+		State  string `json:"state"`
+		Author string `json:"author"`
+	}
+	if err := c.api("GET", "/issues/"+url.PathEscape(d.Key)+"/refs", nil, &refs); err == nil && len(refs) > 0 {
+		out["gitlab_refs"] = refs
+	}
 	if d.EpicKey != nil {
 		epic := map[string]any{"key": *d.EpicKey}
 		if lcErr == nil && d.EpicID != nil {

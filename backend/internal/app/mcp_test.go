@@ -251,8 +251,9 @@ func TestMCPToolsList(t *testing.T) {
 	want := []string{"add_comment", "clone_issue", "complete_sprint", "create_download_link", "create_issue", "create_issue_type", "create_label",
 		"create_sprint", "create_upload_link", "create_version",
 		"delete_attachment", "delete_comment", "delete_issue", "delete_issue_type", "delete_label", "get_attachment", "get_issue", "get_project",
-		"link_issues", "list_issues", "list_projects", "rank_issue", "search_issues", "start_sprint", "unlink_issues",
-		"update_comment", "update_issue", "update_issue_type", "update_label", "update_version", "upload_attachment", "whoami"}
+		"link_issues", "list_issues", "list_notifications", "list_projects", "mark_notifications_read", "rank_issue", "search_issues",
+		"start_sprint", "unlink_issues", "update_comment", "update_issue", "update_issue_type", "update_label", "update_sprint", "update_version",
+		"upload_attachment", "watch_issue", "whoami"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools = %v\nwant %v", names, want)
 	}
@@ -771,6 +772,115 @@ func TestMCPSprintTools(t *testing.T) {
 	m.ok("update_issue", map[string]any{"issue_key": "WEB-1", "sprint": nil}, nil)
 	if d := f.issue("WEB-1"); d.SprintID != nil {
 		t.Fatal("sprint not cleared")
+	}
+
+	// update_sprint: rename, goal, dates (null clears), also for the closed sprint.
+	var us struct{ Updated domain.Sprint }
+	m.ok("update_sprint", map[string]any{"project_key": "WEB", "sprint": "Beta", "name": "Beta 2", "goal": "polish", "start_date": "2031-01-05", "end_date": "2031-01-19"}, &us)
+	if us.Updated.Name != "Beta 2" || us.Updated.Goal != "polish" || us.Updated.EndDate == nil || *us.Updated.EndDate != "2031-01-19" {
+		t.Fatalf("updated = %+v", us.Updated)
+	}
+	m.ok("update_sprint", map[string]any{"project_key": "WEB", "sprint": "beta 2", "goal": "", "end_date": nil}, &us)
+	if us.Updated.Goal != "" || us.Updated.EndDate != nil || us.Updated.StartDate == nil {
+		t.Fatalf("cleared = %+v", us.Updated)
+	}
+	m.ok("update_sprint", map[string]any{"project_key": "WEB", "sprint": "Alpha", "goal": "shipped"}, nil)
+	m.fails("update_sprint", map[string]any{"project_key": "WEB", "sprint": "Alpha", "start_date": "31.12.2030"}, "validation")
+	m.fails("update_sprint", map[string]any{"project_key": "WEB", "sprint": "Alpha", "name": " "}, "name required")
+	f.mcpFor(f.viewer).fails("update_sprint", map[string]any{"project_key": "WEB", "sprint": "Alpha", "goal": "x"}, "forbidden")
+}
+
+func TestMCPWatchAndNotifications(t *testing.T) {
+	f := newFixture(t)
+	f.member.must("PATCH", "/api/me", map[string]any{"notify_email": false}, 200, nil)
+	m := f.mcpFor(f.member)
+	f.createIssue(f.owner, map[string]any{"title": "Owner's issue"})
+
+	type issueOut struct {
+		Watchers []string `json:"watchers"`
+		Watching bool     `json:"watching"`
+	}
+	var g issueOut
+	m.ok("get_issue", map[string]any{"issue_key": "WEB-1"}, &g)
+	if g.Watching || strings.Join(g.Watchers, ",") != "ollie" {
+		t.Fatalf("before watch: %+v", g)
+	}
+	var w struct {
+		Issue    string `json:"issue"`
+		Watching bool   `json:"watching"`
+	}
+	m.ok("watch_issue", map[string]any{"issue_key": "web-1"}, &w)
+	if !w.Watching || w.Issue != "WEB-1" {
+		t.Fatalf("watch = %+v", w)
+	}
+	m.ok("get_issue", map[string]any{"issue_key": "WEB-1"}, &g)
+	if !g.Watching || len(g.Watchers) != 2 {
+		t.Fatalf("after watch: %+v", g)
+	}
+
+	// As a watcher, mia gets the owner's comment; a mention arrives as its own kind.
+	f.owner.must("POST", "/api/issues/WEB-1/comments", map[string]any{"body": "first"}, 201, nil)
+	f.owner.must("POST", "/api/issues/WEB-1/comments", map[string]any{"body": "@mia please check"}, 201, nil)
+	waitNotifs(t, f.member, 2)
+	type notif struct {
+		ID     int64  `json:"id"`
+		Kind   string `json:"kind"`
+		Issue  string `json:"issue"`
+		By     string `json:"by"`
+		Detail string `json:"detail"`
+		Read   bool   `json:"read"`
+		URL    string `json:"url"`
+	}
+	var ln struct {
+		Unread        int     `json:"unread"`
+		Notifications []notif `json:"notifications"`
+		HasMore       bool    `json:"has_more"`
+	}
+	m.ok("list_notifications", map[string]any{"unread_only": true}, &ln)
+	if ln.Unread != 2 || len(ln.Notifications) != 2 || ln.HasMore {
+		t.Fatalf("notifications = %+v", ln)
+	}
+	if n := ln.Notifications[0]; n.Kind != "mention" || n.Issue != "WEB-1" || n.By != "Ollie" || n.Detail != "@mia please check" || n.Read || !strings.HasSuffix(n.URL, "/i/WEB-1") {
+		t.Fatalf("newest = %+v", n)
+	}
+	m.ok("list_notifications", map[string]any{"limit": 1}, &ln)
+	if len(ln.Notifications) != 1 || !ln.HasMore {
+		t.Fatalf("limit 1 = %+v", ln)
+	}
+	m.ok("list_notifications", map[string]any{"before": ln.Notifications[0].ID}, &ln)
+	if len(ln.Notifications) != 1 || ln.Notifications[0].Kind != "comment" {
+		t.Fatalf("before = %+v", ln)
+	}
+
+	var mr struct{ Unread int }
+	m.ok("mark_notifications_read", map[string]any{"ids": []int64{ln.Notifications[0].ID}}, &mr)
+	if mr.Unread != 1 {
+		t.Fatalf("after marking one: %+v", mr)
+	}
+	m.ok("mark_notifications_read", map[string]any{"all": true}, &mr)
+	m.ok("list_notifications", map[string]any{"unread_only": true}, &ln)
+	if mr.Unread != 0 || ln.Unread != 0 || len(ln.Notifications) != 0 {
+		t.Fatalf("after marking all: %+v %+v", mr, ln)
+	}
+
+	// Unwatch: further comments no longer reach mia.
+	m.ok("watch_issue", map[string]any{"issue_key": "WEB-1", "watch": false}, &w)
+	if w.Watching {
+		t.Fatalf("unwatch = %+v", w)
+	}
+	f.owner.must("POST", "/api/issues/WEB-1/comments", map[string]any{"body": "third"}, 201, nil)
+	settle()
+	if l := listNotifs(t, f.member, "?unread=1"); len(l.Items) != 0 {
+		t.Fatalf("unwatched issue notified: %+v", l.Items)
+	}
+
+	// Viewers may watch; outsiders can't see the issue.
+	f.mcpFor(f.viewer).ok("watch_issue", map[string]any{"issue_key": "WEB-1"}, nil)
+	f.mcpFor(f.outsider).fails("watch_issue", map[string]any{"issue_key": "WEB-1"}, "not found")
+	var other struct{ Notifications []any }
+	f.mcpFor(f.outsider).ok("list_notifications", nil, &other)
+	if len(other.Notifications) != 0 {
+		t.Fatalf("outsider notifications = %+v", other)
 	}
 }
 

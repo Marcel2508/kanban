@@ -189,8 +189,8 @@ var toolListIssues = tool{
 
 var toolGetIssue = tool{
 	Name: "get_issue", Title: "Get issue", ReadOnly: true,
-	Description: "Full issue: description (Markdown), status, assignee, subtasks, links, comments, attachments and recent history; " +
-		"its epic (key and title), or for an epic its start/target date, progress and issues (children, closed sprints included).",
+	Description: "Full issue: description (Markdown), status, assignee, subtasks, links, comments, attachments, watchers (watching: whether you watch it), " +
+		"GitLab merge requests and commits that reference it (gitlab_refs, when there are any) and recent history; its epic (key and title), or for an epic its start/target date, progress and issues (children, closed sprints included).",
 	Schema: obj([]string{"issue_key"}, map[string]any{"issue_key": p("string", "Issue key, e.g. WEB-42")}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("issue_key")
@@ -370,7 +370,7 @@ var toolUpdateIssue = tool{
 		"priority":    prioritySchema,
 		"assignee":    pNullable(`Username, "me", or null to unassign`),
 		"sprint":      pNullable(`Sprint name/id, "active", or null for backlog`),
-		"parent_key":  pNullable("Make it a subtask of this issue, or null to detach"),
+		"parent_key":  pNullable("Make it a subtask of this issue (it leaves its epic), or null to detach it (it keeps its former parent's epic unless you pass epic)"),
 		"epic":        pNullable(`Move it into this epic (issue key of an epic in the same project), or null/"none" to take it out of its epic`),
 		"start_date":  pNullable(`Start date YYYY-MM-DD (epics only), or null/"none" to clear`),
 		"target_date": pNullable(`Target date YYYY-MM-DD (epics only, not before the start date), or null/"none" to clear`),

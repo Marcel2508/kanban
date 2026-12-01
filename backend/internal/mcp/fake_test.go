@@ -34,6 +34,8 @@ type fakeBackend struct {
 	bundle projectBundle
 	issues []domain.IssueSummary
 	links  []domain.IssueLink
+	// watchers maps issue keys to watcher user ids (get_issue).
+	watchers map[string][]int64
 }
 
 func i64(v int64) *int64     { return &v }
@@ -66,6 +68,7 @@ func newFake(t *testing.T) *fakeBackend {
 		{ID: 1, Type: "blocks", SourceID: 102, TargetID: 101, SourceKey: "WEB-2", TargetKey: "WEB-1"}, // WEB-1 blocked (WEB-2 open)
 		{ID: 2, Type: "blocks", SourceID: 103, TargetID: 104, SourceKey: "WEB-3", TargetKey: "WEB-4"}, // not blocking (WEB-3 done)
 	}
+	f.watchers = map[string][]int64{"WEB-1": {1, 2}, "WEB-2": {2}}
 	return f
 }
 
@@ -111,10 +114,24 @@ func (f *fakeBackend) APIHandler() http.Handler {
 			write(f.issues)
 		case r.Method == "GET" && p == "/projects/WEB/links":
 			write(f.links)
+		case r.Method == "GET" && p == "/issues/WEB-1/refs":
+			write([]map[string]any{{"id": 1, "kind": "merge_request", "ext_id": "!7", "title": "Hero", "url": "https://git.example.com/mr/7", "state": "opened", "author": "anna"}})
+		case r.Method == "GET" && strings.HasSuffix(p, "/refs"):
+			write([]any{})
+		case strings.HasSuffix(p, "/watch") && (r.Method == "POST" || r.Method == "DELETE"):
+			write(map[string]any{"watching": r.Method == "POST"})
+		case r.Method == "GET" && p == "/notifications":
+			write(map[string]any{"unread": 1, "has_more": true, "items": []domain.NotificationItem{
+				{ID: 7, Kind: "mention", IssueKey: "WEB-1", IssueTitle: "Hero section", ProjectKey: "WEB", ActorName: "Ben", Detail: "@anna look"},
+			}})
+		case r.Method == "POST" && p == "/notifications/read":
+			write(map[string]any{"unread": 0})
+		case r.Method == "PATCH" && strings.HasPrefix(p, "/sprints/"):
+			write(domain.Sprint{ID: 11, Name: "Sprint 2", State: "planned"})
 		case r.Method == "GET" && strings.HasPrefix(p, "/issues/WEB-"):
 			for _, is := range f.issues {
 				if "/issues/"+is.Key == p {
-					write(domain.IssueDetail{IssueSummary: is, ProjectKey: "WEB", Role: "owner", Description: "desc"})
+					write(domain.IssueDetail{IssueSummary: is, ProjectKey: "WEB", Role: "owner", Description: "desc", WatcherIDs: f.watchers[is.Key]})
 					return
 				}
 			}
