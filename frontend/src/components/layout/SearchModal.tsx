@@ -7,6 +7,8 @@ import { Avatar, IconSearch, Modal, PriorityIcon, StatusDot } from '../ui'
 
 /** Debounce for search-as-you-type. */
 const DEBOUNCE_MS = 160
+/** The search API rejects longer queries (400 too_long). */
+export const MAX_QUERY = 200
 
 /** ⌘/Ctrl+K issue search across all visible projects (arrow keys + Enter). */
 export function SearchModal({ onClose }: { onClose: () => void }) {
@@ -54,8 +56,9 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
           autoCapitalize="none" autoCorrect="off" spellCheck={false}
           enterKeyHint="search"
           value={q}
+          maxLength={MAX_QUERY}
           placeholder={t('app.search')}
-          onChange={(e) => { setQ(e.target.value); setSel(0) }}
+          onChange={(e) => { setQ(e.target.value.slice(0, MAX_QUERY)); setSel(0) }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel(Math.max(0, Math.min(cur + 1, items.length - 1))) }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(cur - 1, 0)) }

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SearchHit } from '../../api'
 import { issue } from '../../test/fixtures'
 import { mockFetch, renderWithProviders } from '../../test/render'
-import { SearchModal } from './SearchModal'
+import { MAX_QUERY, SearchModal } from './SearchModal'
 
 function Where() {
   const l = useLocation()
@@ -111,6 +111,19 @@ describe('search dialog', () => {
     expect(screen.getByRole('option').getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.getByTestId('where').textContent).toBe('/p/WEB/board?issue=WEB-1')
+  })
+
+  it('never sends a query longer than the API accepts (200 characters)', async () => {
+    const long = 'a'.repeat(MAX_QUERY)
+    const f = mockFetch({ [`GET /api/search?q=${long}`]: [hit({ id: 1, key: 'WEB-1', title: 'Hit' })] })
+    vi.stubGlobal('fetch', f.fn)
+    renderWithProviders(<SearchModal onClose={() => {}} />)
+    const input = screen.getByRole('combobox') as HTMLInputElement
+    expect(input.maxLength).toBe(200)
+    fireEvent.change(input, { target: { value: long + 'bbbbb' } }) // e.g. pasted
+    expect(input.value).toBe(long)
+    await screen.findByText('Hit')
+    expect(f.calls.filter((c) => c.url.includes('/api/search')).map((c) => c.url)).toEqual([`/api/search?q=${long}`])
   })
 
   it('highlights every match, also where lower-casing changes the length; says when nothing matched', async () => {
