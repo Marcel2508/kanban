@@ -15,6 +15,8 @@ Descriptions, comments and the “New issue” dialog share one Markdown editor.
 
 `Enter` in a list, checklist or quote starts the next item automatically; `Enter` on an empty item ends it. Use “Preview” to see the result before saving. `@` suggests project members.
 
+**Issue keys** such as `WEB-12` become links in descriptions, comments and the issue title, for every project the reader can see (keys of other projects stay plain text, so “UTF-8” is left alone). A click opens the issue in the side panel over the current page when it belongs to that page's project, else on its project's board; ⌘/Ctrl-click opens a new tab (in the editor's preview every click does, so the draft stays). Keys in code (`` `WEB-12` ``), inside links and right after `@` stay as they are, and a pasted link to an issue of this instance (`https://…/i/WEB-12`) shows as its key. In the title, click beside a key (or press Enter on it) to edit it.
+
 **Images and files**
 - Paste a screenshot with `⌘/Ctrl+V` or drop files onto the text field. They are uploaded as attachments of the issue and appear right in the text (images as a preview, other files as a link).
 - The upload limit applies (*Administration → General → Maximum file size*).

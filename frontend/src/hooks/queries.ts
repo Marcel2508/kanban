@@ -1,5 +1,6 @@
 // Shared React Query hooks for the core resources.
 
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   ApiError, getIssue, getMe, getProject, getSetupStatus, listIssues, listIssuesWithClosed, listProjects, listTokens, listUserProjects, listUsers,
@@ -65,6 +66,14 @@ export function useUsers(enabled = true) {
 
 export function useProjects() {
   return useQuery({ queryKey: qk.projects, queryFn: listProjects })
+}
+
+const NO_KEYS: ReadonlySet<string> = new Set()
+
+/** Keys of the projects the user can see (issue keys in text are linked only for these). */
+export function useProjectKeys(): ReadonlySet<string> {
+  const { data } = useProjects()
+  return useMemo(() => (data ? new Set(data.map((p) => p.key)) : NO_KEYS), [data])
 }
 
 export function useUserProjects(userId: number | undefined) {

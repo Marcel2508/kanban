@@ -1,8 +1,12 @@
+import { useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../../i18n'
 import { markdownImageItem, openViewer } from '../../features/attachments/viewer'
+import { useProjectKeys } from '../../hooks/queries'
+import { issueKeyOfHref, projectOfKey, remarkIssueKeys } from '../../lib/issueKeys'
 import { highlightMentions, isAttachmentImage } from '../../lib/markdown'
+import { childrenAre, IssueRef } from '../issue/IssueRef'
 
 // Minimal hast shape for the plugin below (avoids a dependency on @types/hast).
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] }
@@ -24,17 +28,28 @@ function rehypeTaskIndex() {
 /**
  * Renders user Markdown safely (no raw HTML, safe URL protocols via react-markdown's default
  * urlTransform). With `onToggleTask`, GFM checkboxes are clickable; the callback receives the
- * index in document order (matching findTasks in features/editor/markdown.ts).
+ * index in document order (matching findTasks in features/editor/markdown.ts). Issue keys of projects the
+ * user can see (WEB-42) and links to their issues open the issue like a search hit; `preview` (an
+ * editor's preview) opens them in a new tab instead, so the draft stays.
  */
-export function Markdown({ text, onToggleTask }: { text: string; onToggleTask?: (index: number, checked: boolean) => void }) {
+export function Markdown({ text, onToggleTask, preview }: { text: string; onToggleTask?: (index: number, checked: boolean) => void; preview?: boolean }) {
   const t = useT()
+  const projects = useProjectKeys()
+  const remarkPlugins = useMemo(() => [remarkGfm, remarkIssueKeys(projects)], [projects])
   return (
     <div className="md">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={remarkPlugins}
         rehypePlugins={[rehypeTaskIndex]}
         components={{
-          a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+          a: ({ href, children }) => {
+            const key = issueKeyOfHref(href, window.location.origin)
+            if (key && projects.has(projectOfKey(key))) {
+              // a pasted link to one of our issues reads as its key
+              return <IssueRef issueKey={key} newTab={preview}>{childrenAre(children, href) ? undefined : children}</IssueRef>
+            }
+            return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+          },
           img: ({ src, alt }) => {
             const s = typeof src === 'string' ? src : ''
             if (!s) return <span className="md-img-pending">{alt}</span>

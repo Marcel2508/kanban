@@ -572,6 +572,8 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 }
 .panel-title-input:hover { background: var(--bg-hover); }
 .panel-title-input:focus { border-color: var(--accent-line); background: var(--bg-elev); box-shadow: var(--ring); }
+.panel-title-view { border: 1px solid transparent; border-radius: var(--r); padding: 4px 8px; margin: -5px -9px 10px; cursor: text; transition: background .12s; }
+.panel-title-view:hover { background: var(--bg-hover); }
 .panel-quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
 .panel-h { margin: 28px 0 10px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; }
 .panel-h .count { font-weight: 600; color: var(--muted); letter-spacing: 0; }
@@ -644,6 +646,9 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .activity li .avatar { box-shadow: 0 0 0 3px var(--bg-elev); }
 
 .md { overflow-wrap: anywhere; line-height: 1.6; }
+/* issue keys in text (lib/issueKeys): Markdown and the panel title */
+.issue-ref.is-key { font-family: var(--mono); font-size: .9em; letter-spacing: -.01em; white-space: nowrap; }
+.panel-title .issue-ref.is-key { font-size: .85em; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md pre, .md blockquote, .md table { margin: 0 0 .7em; }

@@ -339,7 +339,7 @@ export default function MarkdownEditor({
         </div>
       ) : (
         <div className="mde-preview" style={{ minHeight: `${minRows * 1.6 + 1}em` }}>
-          {value.trim() ? <Markdown text={value} /> : <p className="muted small">{t('editor.nothingToPreview')}</p>}
+          {value.trim() ? <Markdown text={value} preview /> : <p className="muted small">{t('editor.nothingToPreview')}</p>}
         </div>
       )}
 
