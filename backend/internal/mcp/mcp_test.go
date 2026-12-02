@@ -625,3 +625,37 @@ func TestUpdateSprintBody(t *testing.T) {
 		t.Fatalf("unset name sent: %v", b)
 	}
 }
+
+func TestGetIssueLinksAcrossProjects(t *testing.T) {
+	f := newFake(t)
+	f.links = append(f.links,
+		domain.IssueLink{ID: 3, Type: "blocks", SourceID: 901, TargetID: 101, SourceKey: "OPS-7", TargetKey: "WEB-1",
+			Foreign: &domain.LinkedIssue{ID: 901, Key: "OPS-7", ProjectKey: "OPS", ProjectName: "Ops", Title: "Server upgrade", Status: "Doing"}},
+		domain.IssueLink{ID: 4, Type: "blocks", SourceID: 902, TargetID: 101, SourceKey: "OPS-8", TargetKey: "WEB-1",
+			Foreign: &domain.LinkedIssue{ID: 902, Key: "OPS-8", ProjectKey: "OPS", ProjectName: "Ops", Title: "Old", Status: "Done", Done: true}},
+		// in projects the token's user cannot see: key and done only, id 0
+		domain.IssueLink{ID: 5, Type: "blocks", SourceKey: "SEC-2", TargetID: 101, TargetKey: "WEB-1", Foreign: &domain.LinkedIssue{Hidden: true, Key: "SEC-2"}},
+		domain.IssueLink{ID: 6, Type: "blocks", SourceKey: "SEC-3", TargetID: 101, TargetKey: "WEB-1", Foreign: &domain.LinkedIssue{Hidden: true, Key: "SEC-3", Done: true}})
+	out, isErr, text := call(t, New(f), "get_issue", map[string]any{"issue_key": "WEB-1"})
+	if isErr {
+		t.Fatal(text)
+	}
+	byKey := map[string]map[string]any{}
+	for _, x := range out["links"].([]any) {
+		l := x.(map[string]any)
+		byKey[l["key"].(string)] = l
+	}
+	if len(byKey) != 5 {
+		t.Fatalf("links: %v", out["links"])
+	}
+	if l := byKey["OPS-7"]; l["type"] != "blocked_by" || l["title"] != "Server upgrade" || l["status"] != "Doing" || l["project"] != "Ops" {
+		t.Errorf("foreign link: %v", l)
+	}
+	if h := byKey["SEC-2"]; h["hidden"] != true || h["done"] != false || h["title"] != nil || h["project"] != nil {
+		t.Errorf("hidden link: %v", h)
+	}
+	issue := out["issue"].(map[string]any)
+	if bb, _ := issue["blocked_by"].([]any); len(bb) != 3 || bb[0] != "WEB-2" || bb[1] != "OPS-7" || bb[2] != "SEC-2" {
+		t.Errorf("blocked_by (done OPS-8 and SEC-3 do not block): %v", issue["blocked_by"])
+	}
+}

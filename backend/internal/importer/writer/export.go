@@ -237,7 +237,10 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 		b.Issues[pa.issue].Attachments = append(b.Issues[pa.issue].Attachments, at)
 	}
 
-	rows, err = svc.DB.Query(`SELECT l.type, l.source_id, l.target_id FROM issue_links l JOIN issues i ON i.id = l.source_id WHERE i.project_id = ? ORDER BY l.id`, p.ID)
+	// links to issues of other projects stay out: the file holds one project
+	rows, err = svc.DB.Query(`SELECT l.type, l.source_id, l.target_id FROM issue_links l
+		JOIN issues i ON i.id = l.source_id JOIN issues t ON t.id = l.target_id
+		WHERE i.project_id = ? AND t.project_id = i.project_id ORDER BY l.id`, p.ID)
 	if err != nil {
 		return nil, err
 	}

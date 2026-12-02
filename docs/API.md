@@ -62,7 +62,7 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `upload_attachment` | Attach a small or generated file inline: `text` (UTF-8) or `content_base64`, plus `filename` and optional `mime` |
 | `create_upload_link` | One-time upload URL for files on the agent's disk (see below) |
 | `delete_attachment` | Delete an attachment (uploader or project owner). Attachment ids come from `get_issue` |
-| `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates` |
+| `link_issues`, `unlink_issues` | Add or remove links: `blocks`, `blocked_by`, `duplicates`, `relates`; also between projects (edit rights on `issue_key`, read access to `other_key`) |
 | `watch_issue` | Watch an issue (`watch: false` stops watching); watchers are notified about comments and status changes |
 | `list_notifications` | Your in-app notifications, newest first: `kind` (`assigned`, `mention`, `comment`, `status`), issue, who (`by`), `detail`, `read`; plus the `unread` count. `unread_only`, `limit` (1–100, default 30), `before` (an id, for paging; `has_more` says older ones exist) |
 | `mark_notifications_read` | Mark notifications read: `ids` (from `list_notifications`) or `all: true`; returns the remaining `unread` count |
@@ -147,7 +147,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST | `/issues/{KEY-n}/upload-link` | One-time upload link: `{path, expires_at, max_upload_mb}`. `POST {path}` with `multipart/form-data` (field `file`) then needs no token or cookie; valid 15 minutes, single use |
 | GET · DELETE | `/attachments/{id}` | Download · delete. `?inline=1` serves images, PDF, plain text, MP4/WebM/QuickTime video and common audio types inline (sandboxed, range requests for seeking); other types are always downloads |
 | POST · DELETE | `/issues/{KEY-n}/watch` | Watch on/off: `{"watching": true\|false}` |
-| GET | `/projects/{key}/links` | All issue links of a project |
+| GET | `/projects/{key}/links` | All issue links touching a project's issues, links to other projects with `foreign` (that end; `hidden` without access) |
 | POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |
 | GET | `/issues/{KEY-n}/refs` | GitLab merge requests and commits referencing the issue |
 | GET | `/search?q=…&project=KEY&epic=KEY&limit=N` | Search (title, description or exact key; 2–200 characters, longer queries answer 400 `too_long`). The text must start a word ("the" finds "theme", not "whether"; a query starting with punctuation such as `#12` matches anywhere); case is ignored for every letter ("über" finds "Über"). `epic`: only issues of that epic, subtasks counted with their parent (`invalid_epic` if it is no epic, 404 if not visible), or `none` for issues without epic (epics excluded). `limit` 1–100, default 30. Each hit is an issue plus `project_name`, `status` (lane name), `status_tone` (`todo`/`active`/`done`), `type_name`/`type_icon`/`type_color`, `is_epic`, `assignee_name`, `epic_title` (for subtasks: the parent's epic) and, when only the description matched, `snippet` (about 120 characters around the match as plain text: Markdown markers removed, whitespace collapsed). |

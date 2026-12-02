@@ -217,6 +217,23 @@ type IssueLink struct {
 	SourceKey string `json:"source_key"`
 	TargetKey string `json:"target_key"`
 	CreatedAt string `json:"created_at"`
+	// Foreign is the end in another project (cross-project links only), so the reader needs no
+	// issue list of that project.
+	Foreign *LinkedIssue `json:"foreign,omitempty"`
+}
+
+// LinkedIssue describes the issue at the other-project end of a link. When the reader cannot see
+// that project, only Hidden, Key and Done are set (and the link's id of that end is 0).
+type LinkedIssue struct {
+	Hidden      bool   `json:"hidden,omitempty"`
+	ID          int64  `json:"id,omitempty"`
+	Key         string `json:"key"`
+	ProjectKey  string `json:"project_key,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Status      string `json:"status,omitempty"`
+	StatusTone  string `json:"status_tone,omitempty"` // todo (first lane), active or done
+	Done        bool   `json:"done"`                  // done lane, or left in a closed sprint
 }
 
 // APIToken is a personal API token as listed to its owner (never the token itself).

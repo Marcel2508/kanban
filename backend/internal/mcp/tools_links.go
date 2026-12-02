@@ -11,11 +11,11 @@ import (
 
 var toolLinkIssues = tool{
 	Name: "link_issues", Title: "Link issues",
-	Description: "Links two issues of the same project. type: blocks (issue_key blocks other_key), blocked_by (issue_key is blocked by other_key), duplicates, duplicated_by, relates.",
+	Description: "Links two issues, also of different projects (you need edit rights on issue_key and read access to other_key). type: blocks (issue_key blocks other_key), blocked_by (issue_key is blocked by other_key), duplicates, duplicated_by, relates.",
 	Schema: obj([]string{"issue_key", "type", "other_key"}, map[string]any{
 		"issue_key": p("string", "Issue key, e.g. WEB-42"),
 		"type":      map[string]any{"type": "string", "enum": []string{"blocks", "blocked_by", "duplicates", "duplicated_by", "relates"}, "description": "Link type from issue_key's point of view"},
-		"other_key": p("string", "The other issue (same project)"),
+		"other_key": p("string", "The other issue (any project you can see)"),
 	}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("issue_key")

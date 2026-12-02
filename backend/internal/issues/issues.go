@@ -145,6 +145,18 @@ func (svc *Service) List(w http.ResponseWriter, r *http.Request, u *domain.User)
 	return nil
 }
 
+// statusTone is how a status reads at a glance: done, todo (the first lane) or active.
+func statusTone(done, firstLane bool) string {
+	switch {
+	case done:
+		return "done"
+	case firstLane:
+		return "todo"
+	default:
+		return "active"
+	}
+}
+
 // ---------- helpers for names in activity log ----------
 
 func sprintName(q store.Querier, id *int64) string {
@@ -1030,6 +1042,11 @@ func (svc *Service) Delete(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err != nil {
 		return err
 	}
+	// boards of other projects linked to it lose a linked issue (their links cascade away)
+	linked, err := store.IDs(svc.DB, linkedProjectsSQL, s.ID, s.ProjectID)
+	if err != nil {
+		return err
+	}
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
@@ -1051,6 +1068,9 @@ func (svc *Service) Delete(w http.ResponseWriter, r *http.Request, u *domain.Use
 		_ = AddActivity(svc.DB, *s.ParentID, u.ID, "subtask_deleted", "", s.Key, "")
 	}
 	svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssueDeleted, IssueKey: s.Key, ActorID: u.ID})
+	for _, pid := range linked {
+		svc.Events.Publish(pid, realtime.Event{Type: realtime.TypeIssue, ActorID: u.ID})
+	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil
 }

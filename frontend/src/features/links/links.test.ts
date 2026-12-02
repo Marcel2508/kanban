@@ -16,6 +16,16 @@ describe('computeBlocked', () => {
     expect(m.get(4)).toEqual(['W-1']) // W-3 is done
     expect(m.has(1)).toBe(false)
   })
+  it('takes the state of a blocker in another project from the link', () => {
+    const f = (id: number, done: boolean): IssueLink => ({
+      ...link(id, 'blocks', 50 + id, 2), source_key: `OPS-${id}`,
+      foreign: { id: 50 + id, key: `OPS-${id}`, project_key: 'OPS', project_name: 'Ops', title: '', status: '', status_tone: done ? 'done' : 'todo', done },
+    })
+    expect(computeBlocked([f(1, false), f(2, true)], [{ id: 2, lane_id: 1 }], lanes).get(2)).toEqual(['OPS-1'])
+    // project without access: id 0, only the key and whether it is done
+    const h: IssueLink = { ...link(9, 'blocks', 0, 2), source_key: 'SEC-2', foreign: { hidden: true, key: 'SEC-2', done: false } }
+    expect(computeBlocked([h], [{ id: 2, lane_id: 1 }], lanes).get(2)).toEqual(['SEC-2'])
+  })
   it('ignores blockers that are not loaded (closed sprint)', () => {
     expect(computeBlocked([link(1, 'blocks', 9, 2)], [{ id: 2, lane_id: 1 }], lanes).size).toBe(0)
   })

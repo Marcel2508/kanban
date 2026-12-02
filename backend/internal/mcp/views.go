@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"kanban/internal/domain"
 	"net/url"
+	"strings"
 )
 
 type agentIssue struct {
@@ -101,7 +102,8 @@ func epicView(b *projectBundle, i domain.IssueSummary) map[string]any {
 		"progress": epicProgress(i)}
 }
 
-// linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints).
+// linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints); the
+// other-project end of a link comes with the link (Foreign).
 type linkContext struct {
 	links  []domain.IssueLink
 	issues map[int64]domain.IssueSummary
@@ -130,6 +132,12 @@ func (lc *linkContext) blockedBy(id int64) []string {
 		if l.Type != "blocks" || l.TargetID != id {
 			continue
 		}
+		if f := l.Foreign; f != nil && strings.EqualFold(f.Key, l.SourceKey) {
+			if !f.Done {
+				out = append(out, l.SourceKey) // a blocker in another project
+			}
+			continue
+		}
 		src, ok := lc.issues[l.SourceID]
 		if !ok {
 			continue
@@ -147,13 +155,21 @@ func (lc *linkContext) linksOf(id int64) []map[string]any {
 	out := []map[string]any{}
 	for _, l := range lc.links {
 		var otherID int64
-		var typ string
+		var otherKey, typ string
 		switch {
 		case l.SourceID == id:
-			otherID, typ = l.TargetID, l.Type
+			otherID, otherKey, typ = l.TargetID, l.TargetKey, l.Type
 		case l.TargetID == id:
-			otherID, typ = l.SourceID, domain.InverseLinkType(l.Type)
+			otherID, otherKey, typ = l.SourceID, l.SourceKey, domain.InverseLinkType(l.Type)
 		default:
+			continue
+		}
+		if f := l.Foreign; f != nil && strings.EqualFold(f.Key, otherKey) {
+			if f.Hidden {
+				out = append(out, map[string]any{"type": typ, "key": f.Key, "hidden": true, "done": f.Done})
+			} else {
+				out = append(out, map[string]any{"type": typ, "key": f.Key, "title": f.Title, "status": f.Status, "project": f.ProjectName})
+			}
 			continue
 		}
 		other, ok := lc.issues[otherID]

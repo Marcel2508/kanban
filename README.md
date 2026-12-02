@@ -19,8 +19,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Backlog & sprints**, optional per project. The sprint header shows goal, remaining time and progress in issues and story points.
   Without sprints, the backlog is simply the prioritized list of all open issues.
 - **Issues** in a side panel: **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
-  **subtasks**, **links** (blocks / duplicate / relates; blocked issues show a lock), **attachments** (images, videos, audio, text and PDFs open in a built-in viewer),
-  **comments with @mentions** (editable), **watching** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
+  **subtasks**, **links** (blocks / duplicate / relates, also to other projects; blocked issues show a lock), **attachments** (images, videos, audio, text and PDFs open in a built-in viewer),
+  **comments with @mentions** (editable), issue keys like `WEB-12` in titles, descriptions and comments as links, **watching** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
   can be turned into an issue of its own (both in the issue's “⋯” menu). The backlog shows subtasks indented under their parent
   (per issue or all at once); dragging a subtask out of its parent's block detaches it there, linked to its former parent.
 - **Labels and issue types** per project: coloured labels (also created right in the issue) and types with their own icon,

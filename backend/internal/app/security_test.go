@@ -655,6 +655,12 @@ func TestSecCrossProjectIsolation(t *testing.T) {
 			t.Errorf("move %s=<WEB issue>: %d %s", f, st, body)
 		}
 	}
+	if st, body := s.bea.do("POST", ops+"/links", map[string]any{"target_key": s.issue.Key, "type": "blocks"}); st != 400 {
+		t.Errorf("link OPS issue to a WEB issue: %d %s", st, body)
+	}
+	if _, body := s.bea.do("GET", "/api/projects/OPS/links", nil); bytes.Contains(body, []byte("Secret plan")) || bytes.Contains(body, []byte(`"WEB-`)) {
+		t.Errorf("OPS links leak WEB: %s", body)
+	}
 	if st, body := s.bea.do("POST", ops+"/move", map[string]any{"lane_id": s.lanes[0].ID}); st != 400 {
 		t.Errorf("move lane_id=<WEB lane>: %d %s", st, body)
 	}

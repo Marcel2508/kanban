@@ -104,10 +104,10 @@ hooks/       queries, useInvalidate, useRun/useSubmit (mutation + toast/inline e
              (open an issue from search/notifications: panel over the current project page, else /i/KEY),
              useProjectEvents (SSE), useWindowEvent (APP_EVENTS)
 lib/         pure, tested logic: calendar (YYYY-MM-DD day math, typed-date parsing), dates, epics, estimates, filters,
-             format, issueLink (issueHere), keyboard (isTypingEvent, escapeLeavesField), lanes, markdown, projectKey,
+             format, issueLink (issueHere), issueKeys (keys in text, remark plugin), keyboard (isTypingEvent, escapeLeavesField), lanes, markdown, projectKey,
              ranking, roles, viewport (MOBILE_MEDIA, isMobileLayout, isCoarsePointer), clipboard
 i18n/        de.ts (source of keys), en.ts (typed against de), index.tsx (merges feature dicts, errorText, formatDate)
-components/  ui/ primitives (Modal, toast, icons, form, …), Picker.tsx (Picker + Select), DatePicker.tsx (every date
+components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx (link to a mentioned issue), Picker.tsx (Picker + Select), DatePicker.tsx (every date
              field), Dialog.tsx (confirmDialog + DialogHost), Settings.tsx (PageTabs, SettingsSection, SettingsRow,
              SaveBar, SecretInput, useSettingsForm), issue/, issue-panel/, layout/ (Sidebar, SearchModal,
              panelHistory, shortcuts), markdown/, sprint/
@@ -123,7 +123,9 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
 **Backend**
 - **Authorization in every handler:** resolve the project role through `access.Authorizer`, then check
   `CanEdit`/`CanManage`/admin. Non-members get 404, not 403. IDs in request bodies (lane, sprint, version, parent,
-  epic, assignee, labels, type, prev/next, link targets) must belong to the same project.
+  epic, assignee, labels, type, prev/next) must belong to the same project. Issue links are the one exception: they
+  may cross projects (`issues/links.go`: edit the source, read the target; a reader without access to the other
+  project gets only its key and done state, `foreign.hidden`).
 - **New routes:** handler in the feature package, registered in `internal/app/http.go` `routes()` with `public` /
   `a.authed` / `a.admin`. Every `/api/…` route must be listed in `internal/app/security_test.go` (`publicRoutes` or
   `protectedRoutes`), or the inventory test fails. The suite then checks 401, CSRF and (for project-scoped
@@ -186,6 +188,8 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
   exposed to SQL as `contains_word(text, query)` (registered in `internal/store`); use it instead of `LIKE`, which
   folds only A–Z. Snippets/highlights (`search.go`, `SearchModal.tsx`) follow the same rule. The board/backlog
   text filter is a plain client-side substring match on title/key.
+- **Issue keys in text** (`lib/issueKeys.ts`): `Markdown` and the panel title link `KEY-123` of projects the user can
+  see (`useProjectKeys`), never inside code or links; clicks go through `IssueRef` → `useOpenIssue`.
 - **Ranks** are floats (midpoint insertion); rebalancing renumbers when gaps get too small.
 
 ## Tests

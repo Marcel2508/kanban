@@ -119,14 +119,7 @@ func searchHits(q store.Querier, res []domain.IssueSummary, query string) ([]dom
 			continue
 		}
 		h.IssueSummary = hits[n].IssueSummary
-		switch {
-		case done:
-			h.StatusTone = "done"
-		case first:
-			h.StatusTone = "todo"
-		default:
-			h.StatusTone = "active"
-		}
+		h.StatusTone = statusTone(done, first)
 		if !textx.ContainsWord(h.Title, query) {
 			h.Snippet = snippet(desc, query)
 		}
