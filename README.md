@@ -52,7 +52,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **SSO / OIDC** with any provider: Keycloak, Authelia, Authentik, GitLab, Google, Entra …
 - **API & MCP for AI agents**: personal API tokens, REST API and an MCP server at `/mcp`.
   Claude Code, Claude Desktop, Cursor & co. work directly with issues, sprints, versions, labels, issue types and epics.
-- **Import from Jira and OpenProject** (per project, repeatable) and **JSON export/import** for backups and migrations.
+- **Import from Jira and OpenProject** (per project, repeatable) and JSON export/import on the command line for scripts.
+- **Project export/import as one file** in the browser, for moving projects between instances: owners export, admins import with a dry run first.
 - **Theming**: app name, accent color (contrast checked automatically) and logo.
 - **English and German UI** (per user); **light and dark mode**: follows the system or is switched in the sidebar
   (stored per device).

@@ -30,9 +30,16 @@ import (
 	"sync"
 )
 
+// ArchiveBundle is the bundle's file name inside a project archive (one ZIP file with the
+// attachments under attachments/, written by the web export and `Writer.ExportZip`).
+const ArchiveBundle = "project.json"
+
 type Bundle struct {
 	Source    string `json:"source"`     // "jira" | "openproject" | "json" | …
 	SourceURL string `json:"source_url"` // base URL of the source instance (informational)
+	// SourceID identifies the exporting instance (Kanban exports): imports remember what they
+	// created per source, and two instances may share a URL (e.g. http://localhost:8080).
+	SourceID string `json:"source_id,omitempty"`
 
 	Project  Project   `json:"project"`
 	Users    []User    `json:"users"`    // everyone referenced by issues/comments/attachments
@@ -62,9 +69,10 @@ type Project struct {
 type User struct {
 	ExternalID string `json:"external_id"`
 	Name       string `json:"name"`
-	Email      string `json:"email"`    // primary match key (case-insensitive); may be empty (privacy settings)
-	Username   string `json:"username"` // suggestion for new accounts / secondary match
-	Active     bool   `json:"active"`   // false: left the source (not created by --create-users); JSON default true
+	Email      string `json:"email"`          // primary match key (case-insensitive); may be empty (privacy settings)
+	Username   string `json:"username"`       // suggestion for new accounts / secondary match
+	Active     bool   `json:"active"`         // false: left the source (not created by --create-users); JSON default true
+	Role       string `json:"role,omitempty"` // role in the exported project (Kanban exports): viewers stay viewers
 }
 
 // UnmarshalJSON reads a user; a missing "active" means active.

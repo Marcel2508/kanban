@@ -24,6 +24,7 @@ Accounts can also be created automatically:
 - **Imports** with `--create-users` create accounts for people from Jira/OpenProject (see [import.md](import.md)).
   These accounts have **no password**: an admin sets one in the edit-user dialog, or the person signs in with SSO
   (accounts are linked by email if linking is enabled).
+- **Project imports in the web UI** create such accounts **deactivated**; an admin activates them first.
 
 Sign-in works with the email address or the username.
 

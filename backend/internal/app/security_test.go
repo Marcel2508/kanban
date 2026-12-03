@@ -52,6 +52,8 @@ var publicRoutes = []string{
 
 // protectedRoutes require a valid session cookie or API token.
 var protectedRoutes = []string{
+	"GET /api/projects/{key}/export",
+	"POST /api/admin/import",
 	"PUT /api/admin/theme",
 	"POST /api/admin/theme/logo",
 	"DELETE /api/admin/theme/logo",
@@ -136,6 +138,7 @@ var protectedRoutes = []string{
 
 // ownerOnly: project routes a plain member must not use.
 var ownerOnlyRoutes = []string{
+	"GET /api/projects/{key}/export",
 	"PATCH /api/projects/{key}",
 	"DELETE /api/projects/{key}",
 	"POST /api/projects/{key}/lanes",
@@ -172,6 +175,7 @@ var adminOnlyRoutes = []string{
 	"PUT /api/admin/settings/security",
 	"POST /api/projects",
 	"DELETE /api/projects/{key}",
+	"POST /api/admin/import",
 }
 
 func splitRoute(r string) (method, pattern string) {
@@ -483,7 +487,7 @@ func TestSecPublicEndpointsMinimal(t *testing.T) {
 		t.Errorf("/healthz: %d %q", st, body)
 	}
 	// unknown API routes: 404 JSON, never the SPA
-	for _, p := range []string{"/api/nope", "/api/", "/api/admin", "/api/users/1/password", "/api/projects/WEB/export"} {
+	for _, p := range []string{"/api/nope", "/api/", "/api/admin", "/api/users/1/password", "/api/projects/WEB/nope"} {
 		st, h, body := rawReq(t, s.tenv, "GET", p, map[string]string{"Cookie": cookieOf(t, s.admin)}, nil)
 		if st != 404 && st != 405 {
 			t.Errorf("%s: %d", p, st)

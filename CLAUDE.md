@@ -77,7 +77,8 @@ internal/gitlab       per-project settings, webhook receiver, issue refs (MRs/co
 internal/settings     bootstrap Config (env), admin settings with encrypted secrets, effective values, theme, manifest
 internal/mcp          MCP server at /mcp (doc.go explains the files); tools call the REST API in-process (Backend)
 internal/importer     Bundle model + source registry; jira/, openproject/, jsonfile/ adapters (+ jiratest/, optest/
-                      fakes); sourcehttp/ (safe HTTP client); writer/ (Apply, Export, report)
+                      fakes); sourcehttp/ (safe HTTP client); writer/ (Apply, Export, ExportZip, report, http.go: web
+                      export/import of one project as a ZIP)
 internal/access       roles, Authorizer (Checker), user/project scanners
 internal/domain       shared JSON types (User, Project, Issue, SearchHit, …) and small domain rules
 internal/store        SQLite Open, append-only `migrations`, Querier, Tx, contains_word(); storetest/ (temp DB)
@@ -113,8 +114,9 @@ components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx
              panelHistory, shortcuts), markdown/, sprint/
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,
-             gitlab, links, notifications, oidc, roadmap, settings, theme. roadmap/: scale.ts (date math), model.ts
-             (rows), Timeline, RoadmapList (phones), Pdf.tsx (print view + browser print dialog, no PDF library)
+             gitlab, links, notifications, oidc, roadmap, settings, theme, transfer (project export ZIP, admin
+             import). roadmap/: scale.ts (date math), model.ts (rows), Timeline, RoadmapList (phones), Pdf.tsx
+             (print view + browser print dialog, no PDF library)
 test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicker.ts (pickDate)
 ```
 

@@ -3,6 +3,7 @@ import type { ProjectData } from '../../api'
 import { PageTabs, useTabParam, type TabDef } from '../../components/Settings'
 import { Empty, ListSkeleton } from '../../components/ui'
 import GitLabSettings from '../../features/gitlab/GitLabSettings'
+import { ExportSection } from '../../features/transfer/ProjectTransfer'
 import { useProject, useProjectEvents } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { canManageRole } from '../../lib/roles'
@@ -62,7 +63,7 @@ function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boole
     <>
       <PageTabs tabs={tabs} current={tab} onChange={setTab} />
       {!canManage && <div className="note">{t('settings.noPermission')}</div>}
-      {tab === 'general' && <><GeneralTab data={data} canManage={canManage} /><DangerZone data={data} /></>}
+      {tab === 'general' && <><GeneralTab data={data} canManage={canManage} />{canManage && <ExportSection projectKey={data.project.key} />}<DangerZone data={data} /></>}
       {tab === 'lanes' && <LanesTab data={data} canManage={canManage} />}
       {tab === 'versions' && <VersionsTab data={data} />}
       {tab === 'types' && <TypesTab data={data} />}

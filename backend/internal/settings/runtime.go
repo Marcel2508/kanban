@@ -21,6 +21,7 @@ import (
 	"kanban/internal/secrets"
 	"kanban/internal/store"
 	"kanban/internal/textx"
+	"kanban/internal/tokenutil"
 	"log"
 	"net"
 	"net/http"
@@ -144,6 +145,18 @@ func (svc *Service) AppURL() string {
 func (svc *Service) AppURLConfigured() bool {
 	return svc.Get(KeyAppURL) != "" || svc.cfg.AppURL != ""
 }
+
+// InstanceID is a random id of this installation, created on first use. Project exports carry it,
+// so that imports tell instances apart even when they share a URL (e.g. http://localhost:8080).
+func (svc *Service) InstanceID() string {
+	if v := svc.Get(keyInstanceID); v != "" {
+		return v
+	}
+	_, _ = svc.DB.Exec(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, keyInstanceID, tokenutil.RandomHex(16))
+	return svc.Get(keyInstanceID)
+}
+
+const keyInstanceID = "instance_id"
 
 // MaxUploadMB is the attachment size limit in MB (admin setting, MAX_UPLOAD_MB, default).
 func (svc *Service) MaxUploadMB() int64 {

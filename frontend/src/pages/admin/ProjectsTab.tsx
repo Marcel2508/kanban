@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { createProject, type ProjectCreate } from '../../api'
 import { SettingsSection } from '../../components/Settings'
 import { ErrorNote, Field, IconGear, IconPlus, ListSkeleton, Modal, Toggle } from '../../components/ui'
+import { ImportProjectModal } from '../../features/transfer/ProjectTransfer'
 import { useInvalidate, useProjects, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
@@ -12,12 +13,18 @@ export function ProjectsTab() {
   const t = useT()
   const projects = useProjects()
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   if (!projects.data) return <ListSkeleton />
   return (
     <SettingsSection
       title={t('admin.projects')}
       description={t('admin.projectsDesc')}
-      actions={<button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><IconPlus /> {t('admin.newProject')}</button>}
+      actions={
+        <>
+          <button className="btn btn-sm" onClick={() => setImporting(true)}>{t('transfer.import')}</button>
+          <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><IconPlus /> {t('admin.newProject')}</button>
+        </>
+      }
     >
       <table className="table project-table">
         <tbody>
@@ -38,6 +45,7 @@ export function ProjectsTab() {
         </tbody>
       </table>
       {creating && <NewProjectModal onClose={() => setCreating(false)} />}
+      {importing && <ImportProjectModal onClose={() => setImporting(false)} />}
     </SettingsSection>
   )
 }

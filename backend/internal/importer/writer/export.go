@@ -6,11 +6,16 @@ package writer
 //	kanban export json --project WEB --out web.json --with-attachments web-files
 //	kanban import json --file web.json
 //
+// ExportZip packs the same into one file (project.json + attachments/), the format of the export
+// and import in the web UI.
+//
 // This is also the path for scripts: convert anything (Trello, GitHub Issues, CSV …) into this
 // format and import it. See docs/import.md for the schema.
 
 import (
+	"archive/zip"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +32,106 @@ import (
 // Export builds a bundle from a project. attDir (optional) receives copies of the
 // attachment files; their paths in the JSON are relative to jsonDir.
 func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle, error) {
+	if attDir == "" {
+		return svc.export(projectKey, nil)
+	}
+	if err := os.MkdirAll(attDir, 0o755); err != nil {
+		return nil, err
+	}
+	return svc.export(projectKey, func(at *importer.Attachment, stored string) error {
+		dst := filepath.Join(attDir, at.ExternalID+"_"+sanitizeFilename(at.Filename))
+		if err := svc.copyAttachment(stored, dst); err != nil {
+			return fmt.Errorf("copy attachment %s: %w", at.Filename, err)
+		}
+		rel, err := filepath.Rel(jsonDir, dst)
+		if err != nil {
+			rel = dst
+		}
+		at.Path = filepath.ToSlash(rel)
+		return nil
+	})
+}
+
+// ExportZip writes a project as one ZIP file: the bundle as project.json (importer.ArchiveBundle) and
+// the attachment files under attachments/. `kanban import json` and the web import read it back.
+func (svc *Writer) ExportZip(w io.Writer, projectKey string) error {
+	a, err := svc.PrepareArchive(projectKey)
+	if err != nil {
+		return err
+	}
+	return a.Write(w)
+}
+
+// Archive is a project export ready to be written as ZIP (see PrepareArchive).
+type Archive struct {
+	svc    *Writer
+	bundle *importer.Bundle
+	files  []archiveFile
+}
+
+type archiveFile struct{ path, stored string }
+
+// PrepareArchive reads the project (everything that can fail on the database side), so that the
+// web export can still answer with an error before the download starts.
+func (svc *Writer) PrepareArchive(projectKey string) (*Archive, error) {
+	a := &Archive{svc: svc}
+	b, err := svc.export(projectKey, func(at *importer.Attachment, stored string) error {
+		at.Path = "attachments/" + at.ExternalID + "_" + sanitizeFilename(at.Filename)
+		a.files = append(a.files, archiveFile{at.Path, stored})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.bundle = b
+	return a, nil
+}
+
+// Key is the exported project's key.
+func (a *Archive) Key() string { return a.bundle.Project.Key }
+
+// Write streams the ZIP: the attachment files first (stored as they are: mostly compressed already),
+// then project.json. An attachment whose file is missing in the store keeps its entry without file.
+func (a *Archive) Write(w io.Writer) error {
+	now := a.svc.now()
+	zw := zip.NewWriter(w)
+	missing := map[string]bool{}
+	for _, f := range a.files {
+		in, err := a.svc.Attachments.Open(f.stored)
+		if err != nil {
+			missing[f.path] = true
+			continue
+		}
+		fw, err := zw.CreateHeader(&zip.FileHeader{Name: f.path, Method: zip.Store, Modified: now})
+		if err == nil {
+			_, err = io.Copy(fw, in)
+		}
+		in.Close()
+		if err != nil {
+			return err
+		}
+	}
+	for i := range a.bundle.Issues {
+		for j := range a.bundle.Issues[i].Attachments {
+			if at := &a.bundle.Issues[i].Attachments[j]; missing[at.Path] {
+				at.Path = ""
+			}
+		}
+	}
+	jw, err := zw.CreateHeader(&zip.FileHeader{Name: importer.ArchiveBundle, Method: zip.Deflate, Modified: now})
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(jw)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(a.bundle); err != nil {
+		return err
+	}
+	return zw.Close()
+}
+
+// export builds the bundle; place (optional) puts each attachment file somewhere and sets its Path.
+func (svc *Writer) export(projectKey string, place func(at *importer.Attachment, stored string) error) (*importer.Bundle, error) {
 	var p domain.Project
 	err := svc.DB.QueryRow(`SELECT id, key, name, description, use_sprints, estimation FROM projects WHERE key = ?`, strings.ToUpper(projectKey)).
 		Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation)
@@ -38,7 +143,7 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 	}
 	id := func(n int64) string { return strconv.FormatInt(n, 10) }
 	b := &importer.Bundle{
-		Source: "kanban", SourceURL: svc.Site.AppURL(),
+		Source: "kanban", SourceURL: svc.Site.AppURL(), SourceID: svc.Site.InstanceID(),
 		Project:  importer.Project{ExternalID: id(p.ID), Key: p.Key, Name: p.Name, Description: p.Description, UseSprints: p.UseSprints, Estimation: p.Estimation},
 		Users:    []importer.User{},
 		Statuses: []importer.Status{}, Sprints: []importer.Sprint{}, Versions: []importer.Version{}, Issues: []importer.Issue{}, Links: []importer.Link{},
@@ -190,11 +295,6 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 	}
 	rows.Close()
 
-	if attDir != "" {
-		if err := os.MkdirAll(attDir, 0o755); err != nil {
-			return nil, err
-		}
-	}
 	rows, err = svc.DB.Query(`SELECT a.id, a.issue_id, a.user_id, a.filename, a.mime, a.size, a.stored_name, a.created_at
 		FROM attachments a JOIN issues i ON i.id = a.issue_id WHERE i.project_id = ? ORDER BY a.id`, p.ID)
 	if err != nil {
@@ -223,16 +323,10 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 	rows.Close()
 	for _, pa := range atts {
 		at := pa.at
-		if attDir != "" {
-			dst := filepath.Join(attDir, at.ExternalID+"_"+sanitizeFilename(at.Filename))
-			if err := svc.copyAttachment(pa.stored, dst); err != nil {
-				return nil, fmt.Errorf("copy attachment %s: %w", at.Filename, err)
+		if place != nil {
+			if err := place(&at, pa.stored); err != nil {
+				return nil, err
 			}
-			rel, err := filepath.Rel(jsonDir, dst)
-			if err != nil {
-				rel = dst
-			}
-			at.Path = filepath.ToSlash(rel)
 		}
 		b.Issues[pa.issue].Attachments = append(b.Issues[pa.issue].Attachments, at)
 	}
@@ -257,17 +351,19 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 	rows.Close()
 
 	// members are exported too, so their accounts can be matched on import
-	rows, err = svc.DB.Query(`SELECT user_id FROM project_members WHERE project_id = ?`, p.ID)
+	roles := map[int64]string{}
+	rows, err = svc.DB.Query(`SELECT user_id, role FROM project_members WHERE project_id = ?`, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var uid int64
-		if err := rows.Scan(&uid); err != nil {
+		var role string
+		if err := rows.Scan(&uid, &role); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		users[uid] = true
+		users[uid], roles[uid] = true, role
 	}
 	rows.Close()
 	urows, err := svc.DB.Query(`SELECT id, name, email, username, is_active FROM users WHERE deleted_at IS NULL ORDER BY id`)
@@ -282,7 +378,7 @@ func (svc *Writer) Export(projectKey, attDir, jsonDir string) (*importer.Bundle,
 			return nil, err
 		}
 		if users[uid] {
-			u.ExternalID = id(uid)
+			u.ExternalID, u.Role = id(uid), roles[uid]
 			b.Users = append(b.Users, u)
 		}
 	}

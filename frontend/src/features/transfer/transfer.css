@@ -1,0 +1,21 @@
+/* Project export / import */
+.transfer-file { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.transfer-filename { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transfer-target { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.transfer-target legend { padding: 0; margin-bottom: 4px; }
+.transfer-option { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.transfer-choice { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+.transfer-option .transfer-key { width: 190px; margin-left: auto; }
+.transfer-option .transfer-key:placeholder-shown { font-family: var(--font); }
+.transfer-into { padding-left: 26px; display: flex; flex-direction: column; gap: 6px; }
+.transfer-into p { margin: 0; }
+.transfer-report { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-sunken); }
+.transfer-report p { margin: 0; }
+.transfer-counts { font-size: 13px; }
+.transfer-counts th, .transfer-counts td { padding: 4px 8px; text-align: right; }
+.transfer-counts th:first-child, .transfer-counts td:first-child { text-align: left; }
+.transfer-report details ul { margin: 6px 0 0; padding-left: 18px; }
+
+@media (max-width: 820px), (pointer: coarse) and (max-height: 500px) {
+  .transfer-option .transfer-key { flex: 1 0 calc(100% - 26px); width: auto; margin-left: 26px; }
+}

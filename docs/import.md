@@ -12,6 +12,7 @@ source (Jira, OpenProject, JSON)  ──►  intermediate format  ──►  Kan
 | Jira Cloud / Server / Data Center | [import-jira.md](import-jira.md) |
 | OpenProject | [import-openproject.md](import-openproject.md) |
 | JSON (your own scripts, another Kanban instance) | below |
+| Another Kanban instance, in the browser | [Project export & import in the web UI](#project-export--import-in-the-web-ui) |
 
 ## Quick start (Docker)
 
@@ -163,6 +164,42 @@ Warnings (3):
   - ABC-17: attachment "video.mov" skipped: larger than 25 MB (upload limit)
   …
 ```
+
+## Project export & import in the web UI
+
+Moving a project to another instance needs no command line:
+
+- **Export** (project owners and admins): *Project settings → General → Export project* downloads
+  **one file**, `WEB-2026-12-02.kanban.zip`. It holds `project.json` (the JSON format below) and the
+  attachment files under `attachments/`. It contains everything of the project, member e-mail
+  addresses included, so treat it like a backup.
+- **Import** (admins): *Administration → Projects → Import project*. Choose the file and the target:
+  - **New project**: with the key from the file, or another one. A key that is already taken is
+    refused: choose another one, or update. A second import of the same file under another key is
+    a copy: the first import stays the project that updates go to.
+  - **Update an existing project**: only a project that holds an earlier import of the same project
+    (from the same instance). Its imported issues are overwritten by the file, new ones are added,
+    nothing is duplicated. Any other project with issues is refused, as every issue would be added
+    a second time.
+
+  **Check** runs a dry run and shows what would happen (counts, people, changed keys, notes);
+  **Import** then stores it. People are matched by **e-mail address** only; the report lists the
+  existing accounts, which become members of the project (viewers of the exported project stay
+  viewers, everyone else becomes a member; owners are appointed here). People this instance does not
+  know are created **deactivated** and without password: activate them under *Administration →
+  Users*, then they sign in with SSO or with a password you set there. Issue numbers are kept where
+  possible; a changed key is rewritten in all texts.
+
+Not part of the file: history, watchers, notifications, GitLab settings, API tokens, and links to
+issues of other projects. It is a copy in one direction, not a sync: when both instances keep
+working on a project they drift apart, and a later update overwrites the fields of imported issues
+on the target. Decide per project which instance leads. A project exported back to the instance it
+came from is a new project there (its issues are that instance's own, not an earlier import).
+
+Limits: the upload may have 4 GB, `project.json` 128 MB, each attachment the instance's upload limit
+(larger ones are skipped with a note), and each file in the ZIP backs one attachment. One import runs
+at a time. The upload is kept in the data directory while it is read, not in memory. The command line
+reads the same ZIP: `kanban import json --file WEB-2026-12-02.kanban.zip`.
 
 ## JSON format (for scripts and migrations)
 

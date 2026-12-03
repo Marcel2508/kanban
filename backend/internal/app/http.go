@@ -215,6 +215,10 @@ func (a *App) routes() http.Handler {
 
 	m.HandleFunc("GET /api/search", a.authed(a.issues.Search))
 
+	// project export / import (one ZIP file per project)
+	m.HandleFunc("GET /api/projects/{key}/export", a.authed(a.imports.ExportProject))
+	m.HandleFunc("POST /api/admin/import", a.admin(a.imports.ImportProject))
+
 	// issue links
 	m.HandleFunc("GET /api/projects/{key}/links", a.authed(a.issues.ListLinks))
 	m.HandleFunc("POST /api/issues/{key}/links", a.authed(a.issues.CreateLink))

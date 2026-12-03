@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"kanban/internal/importer"
 )
@@ -190,5 +191,36 @@ func TestRegisteredFlags(t *testing.T) {
 	b, err := src.Fetch(context.Background(), nil)
 	if err != nil || len(b.Issues) != 1 {
 		t.Errorf("Fetch: %v %+v", err, b)
+	}
+}
+
+// ReadFS (project archives): attachment paths stay inside the archive, each file is used once.
+func TestReadFSKeepsAttachmentsInside(t *testing.T) {
+	doc := `{"project":{"key":"WEB","name":"Web"},"issues":[{"external_id":"1","title":"A","attachments":[
+		{"external_id":"a","filename":"ok.png","path":"attachments/a_ok.png"},
+		{"external_id":"b","filename":"up.png","path":"../secret"},
+		{"external_id":"c","filename":"abs.png","path":"/etc/passwd"},
+		{"external_id":"d","filename":"again.png","path":"./attachments/a_ok.png"}]}]}`
+	fsys := fstest.MapFS{
+		"project.json":         {Data: []byte(doc)},
+		"attachments/a_ok.png": {Data: []byte("png")},
+	}
+	b, err := ReadFS(fsys, "project.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ats := b.Issues[0].Attachments
+	// "again.png" names the same file: each file backs one attachment only
+	if len(ats) != 1 || ats[0].Filename != "ok.png" || len(b.Warnings) != 3 || !strings.Contains(b.Warnings[2], "used by another attachment") {
+		t.Fatalf("attachments %+v warnings %v", ats, b.Warnings)
+	}
+	rc, err := ats[0].Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(data) != "png" {
+		t.Fatalf("content %q", data)
 	}
 }

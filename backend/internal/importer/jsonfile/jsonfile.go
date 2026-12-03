@@ -8,14 +8,17 @@
 package jsonfile
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"kanban/internal/importer"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -28,7 +31,7 @@ func init() {
 		Name:  "json",
 		Usage: "Kanban JSON file (export of another instance or your own script)",
 		Flags: func(fs *flag.FlagSet) func() (importer.Source, error) {
-			file := fs.String("file", "", "JSON file in the Kanban import format (required)")
+			file := fs.String("file", "", "JSON file in the Kanban import format, or a project ZIP from the web export (required)")
 			return func() (importer.Source, error) {
 				if *file == "" {
 					return nil, errors.New("--file is required")
@@ -45,10 +48,15 @@ func (s *source) Fetch(_ context.Context, _ func(string, ...any)) (*importer.Bun
 	return ReadFile(s.path)
 }
 
-// ReadFile decodes and validates a bundle. Attachment paths are resolved relative to the JSON
-// file; each attachment gets a Fetch function that opens the file inside that directory only.
-// Attachments whose path is absolute or escapes the directory are dropped with a warning.
+// ReadFile decodes and validates a bundle: a JSON file or a project archive (ZIP with
+// project.json, see ReadFS). Attachment paths of a JSON file are resolved relative to it; each
+// attachment gets a Fetch function that opens the file inside that directory only. Attachments
+// whose path is absolute or escapes the directory are dropped with a warning.
 func ReadFile(path string) (*importer.Bundle, error) {
+	if zr, err := zip.OpenReader(path); err == nil {
+		// a project archive (web export): stays open for the attachment reads of this (CLI) run
+		return ReadFS(zr, importer.ArchiveBundle)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -63,6 +71,29 @@ func ReadFile(path string) (*importer.Bundle, error) {
 		return nil, err
 	}
 	resolveAttachments(b, dir)
+	return b, nil
+}
+
+// ReadFS reads a bundle from file name in fsys (e.g. a project archive, importer.ArchiveBundle). Attachment paths
+// are relative to that file and opened from fsys too; paths leaving fsys are dropped with a warning.
+func ReadFS(fsys fs.FS, name string) (*importer.Bundle, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := Decode(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	dir := path.Dir(name)
+	keepAttachments(b, "archive", func(p string) (string, fetcher, bool) {
+		full := path.Join(dir, p)
+		if strings.HasPrefix(p, "/") || !fs.ValidPath(full) {
+			return "", nil, false
+		}
+		return full, func(context.Context) (io.ReadCloser, error) { return fsys.Open(full) }, true
+	})
 	return b, nil
 }
 
@@ -117,6 +148,22 @@ func validate(b *importer.Bundle) error {
 // resolveAttachments makes attachment paths absolute (for display) and attaches a Fetch that
 // opens the file through an os.Root anchored at dir.
 func resolveAttachments(b *importer.Bundle, dir string) {
+	keepAttachments(b, "import directory", func(p string) (string, fetcher, bool) {
+		rel := filepath.FromSlash(p)
+		if !filepath.IsLocal(rel) {
+			return "", nil, false
+		}
+		return filepath.Join(dir, rel), openInRoot(dir, rel), true
+	})
+}
+
+type fetcher = func(context.Context) (io.ReadCloser, error)
+
+// keepAttachments resolves the attachment paths of b (resolve: full path, opener, ok) and drops,
+// with a warning, those outside of where (ok false) and second references to a file: each file
+// backs one attachment, so a small archive cannot fill the disk by listing one big file many times.
+func keepAttachments(b *importer.Bundle, where string, resolve func(p string) (string, fetcher, bool)) {
+	used := map[string]bool{}
 	for i := range b.Issues {
 		kept := b.Issues[i].Attachments[:0]
 		for _, at := range b.Issues[i].Attachments {
@@ -124,14 +171,19 @@ func resolveAttachments(b *importer.Bundle, dir string) {
 				kept = append(kept, at)
 				continue
 			}
-			rel := filepath.FromSlash(at.Path)
-			if !filepath.IsLocal(rel) {
-				b.Warnings = append(b.Warnings, fmt.Sprintf("attachment %q of issue %s skipped: path %q is outside the import directory",
+			full, open, ok := resolve(at.Path)
+			switch {
+			case !ok:
+				b.Warnings = append(b.Warnings, fmt.Sprintf("attachment %q of issue %s skipped: path %q is outside the %s",
+					at.Filename, b.Issues[i].ExternalID, at.Path, where))
+				continue
+			case used[full]:
+				b.Warnings = append(b.Warnings, fmt.Sprintf("attachment %q of issue %s skipped: file %q is used by another attachment",
 					at.Filename, b.Issues[i].ExternalID, at.Path))
 				continue
 			}
-			at.Path = filepath.Join(dir, rel)
-			at.Fetch = openInRoot(dir, rel)
+			used[full] = true
+			at.Path, at.Fetch = full, open
 			kept = append(kept, at)
 		}
 		b.Issues[i].Attachments = kept

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"kanban/internal/access"
 	"kanban/internal/domain"
 	"kanban/internal/importer"
 	"kanban/internal/planning"
@@ -465,12 +466,12 @@ func (w *importWriter) setupUsers(tx *sql.Tx) error {
 			id, row.Result = mid, "matched"
 		} else if mid := byEmail[strings.ToLower(email)]; email != "" && mid != 0 {
 			id, row.Result = mid, "matched"
-		} else if mid := byUsername[strings.ToLower(strings.TrimSpace(iu.Username))]; iu.Username != "" && mid != 0 {
+		} else if mid := byUsername[strings.ToLower(strings.TrimSpace(iu.Username))]; !w.opt.EmailOnly && iu.Username != "" && mid != 0 {
 			id, row.Result = mid, "matched"
 		} else if w.opt.CreateUsers && !inactive && textx.ValidEmail(email) {
 			uname := w.uniqueUsername(firstNonEmpty(iu.Username, strings.Split(email, "@")[0], name), byUsername)
-			res, err := tx.Exec(`INSERT INTO users (email, username, name, password_hash, lang, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-				email, uname, name, "!import", w.lang(), store.Now())
+			res, err := tx.Exec(`INSERT INTO users (email, username, name, password_hash, lang, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				email, uname, name, "!import", w.lang(), !w.opt.InactiveUsers, store.Now())
 			if err != nil {
 				return fmt.Errorf("create user %s: %w", email, err)
 			}
@@ -563,8 +564,23 @@ func (w *importWriter) setupMembers(tx *sql.Tx) error {
 			add(at.AuthorID)
 		}
 	}
+	// members of the exported project (Kanban exports) join too; viewers stay viewers, everyone
+	// else becomes a member (owners are appointed here, not by a file); existing memberships stay
+	role := map[int64]string{}
+	for _, iu := range w.b.Users {
+		if id := w.users[iu.ExternalID]; id != 0 && iu.Role != "" {
+			ref[id] = true
+			if iu.Role == access.RoleViewer {
+				role[id] = access.RoleViewer
+			}
+		}
+	}
 	for id := range ref {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, ?, 'member')`, w.pid, id); err != nil {
+		r := role[id]
+		if r == "" {
+			r = access.RoleMember
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)`, w.pid, id, r); err != nil {
 			return err
 		}
 	}

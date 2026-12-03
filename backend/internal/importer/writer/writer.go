@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"kanban/internal/access"
 	"kanban/internal/blob"
+	"kanban/internal/clock"
 	"kanban/internal/domain"
 	"kanban/internal/importer"
 	"kanban/internal/realtime"
@@ -30,6 +31,7 @@ import (
 type Site interface {
 	AppURL() string
 	MaxUploadMB() int64
+	InstanceID() string
 }
 
 // Writer imports and exports projects.
@@ -39,6 +41,9 @@ type Writer struct {
 	Site        Site
 	Events      realtime.Publisher
 	Attachments blob.Store
+	Clock       clock.Clock // date of export files and their entries; nil = system time
+	// MaxImportBytes limits a web import upload (0: DefaultMaxImportBytes).
+	MaxImportBytes int64
 }
 
 // Options control an import.
@@ -46,6 +51,10 @@ type Options struct {
 	Into          string            // existing project key
 	Key           string            // key for a new project
 	CreateUsers   bool              // create missing users (no local password)
+	InactiveUsers bool              // create them deactivated (an admin activates them later)
+	EmailOnly     bool              // match people by e-mail only, never by username alone
+	FreshProject  bool              // without Into: always a new project; an earlier import stays the one linked to the file
+	UpdateOnly    bool              // with Into: the project must hold an earlier import of this file's project
 	As            string            // acting admin/owner (username or email); default: first active admin
 	DryRun        bool              // roll everything back
 	NoAttachments bool              // skip attachment downloads
@@ -53,6 +62,13 @@ type Options struct {
 	UserMap       map[string]string // lower(source username, e-mail or name) → local username or e-mail
 	Lang          string            // "de" or "en" for texts the import writes; default: the acting user's language
 }
+
+// ErrProjectExists: a new project was asked for, but its key is taken.
+var ErrProjectExists = errors.New("project already exists")
+
+// ErrNotImported: Options.UpdateOnly, but the target project has issues and none from this source,
+// so an update would add every issue a second time.
+var ErrNotImported = errors.New("project holds no earlier import of this file")
 
 // Count is the per-kind result of an import.
 type Count struct {
@@ -193,7 +209,7 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 	rep.Warnings = append(rep.Warnings, b.Warnings...)
 	w := &importWriter{
 		svc: svc, ctx: ctx, b: b, opt: opt, rep: rep, logf: logf,
-		source: b.Source, sourceURL: strings.TrimRight(b.SourceURL, "/"),
+		source: b.Source, sourceURL: sourceKey(b),
 		maps: map[string]map[string]int64{}, users: map[string]int64{}, userNames: map[string]string{}, mentions: map[string]string{},
 		lanes: map[string]int64{}, sprints: map[string]int64{}, versions: map[string]int64{}, labels: map[string]int64{}, types: map[string]int64{},
 		byExt: map[string]*importer.Issue{}, issues: map[string]int64{}, numbers: map[string]int64{},
@@ -252,6 +268,16 @@ func (svc *Writer) Apply(ctx context.Context, b *importer.Bundle, opt Options, l
 		svc.Events.Publish(w.pid, realtime.Event{Type: realtime.TypeProject, ActorID: w.actor.ID})
 	}
 	return rep, nil
+}
+
+// sourceKey identifies where a bundle comes from in import_map: its URL, plus the exporting
+// instance's id when the bundle has one (Kanban exports).
+func sourceKey(b *importer.Bundle) string {
+	u := strings.TrimRight(b.SourceURL, "/")
+	if b.SourceID != "" {
+		u += "#" + b.SourceID
+	}
+	return u
 }
 
 // batch runs fn in its own transaction (or inside the single dry-run transaction).
@@ -392,8 +418,14 @@ func (w *importWriter) setMap(q store.Querier, kind, ext string, id int64) error
 		w.maps[kind] = map[string]int64{}
 	}
 	w.maps[kind][ext] = id
+	// A fresh copy of an earlier import (Options.FreshProject) leaves the earlier one linked, so
+	// that one can still be updated from the file.
+	onConflict := `DO UPDATE SET local_id = excluded.local_id`
+	if w.opt.FreshProject {
+		onConflict = `DO NOTHING`
+	}
 	_, err := q.Exec(`INSERT INTO import_map (source, source_url, kind, external_id, local_id) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(source, source_url, kind, external_id) DO UPDATE SET local_id = excluded.local_id`,
+		ON CONFLICT(source, source_url, kind, external_id) `+onConflict,
 		w.source, w.sourceURL, kind, ext, id)
 	return err
 }
@@ -419,10 +451,13 @@ func (w *importWriter) resolveTarget() error {
 		return nil
 	}
 	if w.opt.Into != "" {
-		return useExisting(w.opt.Into)
+		if err := useExisting(w.opt.Into); err != nil {
+			return err
+		}
+		return w.checkUpdate()
 	}
 	// Re-run of an earlier import into a new project → continue in that project.
-	if pid, ok := w.mapped("project", w.projectExt()); ok {
+	if pid, ok := w.mapped("project", w.projectExt()); ok && !w.opt.FreshProject {
 		var key string
 		if err := w.svc.DB.QueryRow(`SELECT key FROM projects WHERE id = ?`, pid).Scan(&key); err == nil &&
 			(w.opt.Key == "" || NormalizeProjectKey(w.opt.Key) == key) { // an explicit different --key means: new project
@@ -449,10 +484,35 @@ func (w *importWriter) resolveTarget() error {
 		return err
 	}
 	if n > 0 {
-		return fmt.Errorf("project %s already exists — import into it with --into %s or choose another key with --key", key, key)
+		return fmt.Errorf("%w: %s — import into it with --into %s or choose another key with --key", ErrProjectExists, key, key)
 	}
 	w.newProject, w.projectKey = true, key
 	w.useSprints = w.b.Project.UseSprints || len(w.b.Sprints) > 0
+	return nil
+}
+
+// checkUpdate enforces Options.UpdateOnly: an existing project with issues must hold at least one
+// issue imported from this source, else every issue of the file would be added again.
+func (w *importWriter) checkUpdate() error {
+	if !w.opt.UpdateOnly {
+		return nil
+	}
+	var n int
+	if err := w.svc.DB.QueryRow(`SELECT COUNT(*) FROM issues WHERE project_id = ?`, w.pid).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return nil
+	}
+	var found int
+	if err := w.svc.DB.QueryRow(`SELECT COUNT(*) FROM import_map m JOIN issues i ON i.id = m.local_id
+		WHERE m.source = ? AND m.source_url = ? AND m.kind = 'issue' AND i.project_id = ? LIMIT 1`,
+		w.source, w.sourceURL, w.pid).Scan(&found); err != nil {
+		return err
+	}
+	if found == 0 {
+		return fmt.Errorf("%w: %s", ErrNotImported, w.projectKey)
+	}
 	return nil
 }
 
