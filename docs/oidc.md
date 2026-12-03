@@ -8,7 +8,7 @@ Flow: authorization code flow with PKCE (S256). The `state` is bound to the brow
 
 Everything is configured under **Administration → Sign-in & SSO**, without a restart.
 
-1. Create an **OIDC client** at the provider (confidential, authorization code). Use the address shown in the admin menu under “Redirect URI” as the **redirect URI** (public address + `/api/auth/oidc/callback`, e.g. `https://kanban.example.com/api/auth/oidc/callback`).
+1. Create an **OIDC client** at the provider (confidential, authorization code). Use the address shown in the admin menu under “Redirect URI” as the **redirect URI** (public address + `/api/auth/oidc/callback`, e.g. `https://kanban.example.com/api/auth/oidc/callback`). With [further addresses](configuration.md#several-domains) register one redirect URI per address: a sign-in returns to the address it started on.
 2. Enter the issuer URL, client ID and client secret in the admin menu and check them with **“Test connection”**.
 3. Turn on “Enable SSO” and save. The button appears on the sign-in page right away.
 
@@ -146,4 +146,4 @@ Sign-in errors end up on the sign-in page with a readable message (`?sso_error=�
 | An account with your e-mail address already exists | A local account with the same email exists but the email is not verified, or the account is already linked to another identity |
 | There is no access for your single sign-on account yet | “Create new users automatically” is off and no matching account exists |
 
-Behind a reverse proxy, the public https address must be set under *Administration → General*, because the redirect URI is derived from it.
+Behind a reverse proxy, the public https address must be set under *Administration → General*, because the redirect URI is derived from it. Every further domain must be listed there too; on an address that is not listed the sign-in returns to the main address.

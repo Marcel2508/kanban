@@ -75,7 +75,7 @@ func TestSettingsGeneralValidationAndUploadLimit(t *testing.T) {
 	if res.Header.Get("Strict-Transport-Security") == "" {
 		t.Error("no HSTS after switching to an https public URL")
 	}
-	if !f.app.settings.CookieSecure() {
+	if !f.app.settings.CookieSecure(httptest.NewRequest("GET", "/", nil)) {
 		t.Error("cookies not Secure with https public URL")
 	}
 }

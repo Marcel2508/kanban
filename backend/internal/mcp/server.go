@@ -9,6 +9,7 @@ import (
 	"kanban/internal/httpx"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -19,7 +20,10 @@ type Backend interface {
 	// APIHandler is the full REST router; tool calls are dispatched to it in-process.
 	APIHandler() http.Handler
 	AppName() string
-	AppURL() string
+	// RequestURL is the public address r came in on (links in tool results point there).
+	RequestURL(r *http.Request) string
+	// PublicURLs are all public addresses of the board (allowed browser origins).
+	PublicURLs() []string
 }
 
 // Server is the MCP endpoint (http.Handler for POST /mcp).
@@ -36,8 +40,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	// DNS-rebinding protection: browsers send Origin; it must be our own.
-	if o := r.Header.Get("Origin"); o != "" && !sameOrigin(o, s.b.AppURL()) {
+	// DNS-rebinding protection: browsers send Origin; it must be one of our addresses.
+	if o := r.Header.Get("Origin"); o != "" && !slices.ContainsFunc(s.b.PublicURLs(), func(u string) bool { return sameOrigin(o, u) }) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)
 		return
 	}
@@ -58,7 +62,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "read error", http.StatusBadRequest)
 		return
 	}
-	sess := &session{b: s.b, user: u, auth: "Bearer " + token, ctx: r.Context()}
+	sess := &session{b: s.b, user: u, auth: "Bearer " + token, ctx: r.Context(), base: s.b.RequestURL(r)}
 	status, out := handleBody(sess, bytes.TrimSpace(body))
 	if out == nil {
 		w.WriteHeader(status)
@@ -108,10 +112,10 @@ func handleBody(sess *session, body []byte) (int, any) {
 	return http.StatusOK, resp
 }
 
-// sameOrigin reports whether origin has the same scheme and host as the app URL.
-func sameOrigin(origin, appURL string) bool {
+// sameOrigin reports whether origin has the same scheme and host as a public address.
+func sameOrigin(origin, publicURL string) bool {
 	o, err1 := url.Parse(origin)
-	a, err2 := url.Parse(appURL)
+	a, err2 := url.Parse(publicURL)
 	if err1 != nil || err2 != nil {
 		return false
 	}

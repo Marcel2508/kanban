@@ -15,6 +15,7 @@ type session struct {
 	user    *domain.User
 	auth    string // Authorization header value forwarded to internal requests
 	ctx     context.Context
+	base    string // public address of the request: links in results
 	bundles map[string]*projectBundle
 }
 

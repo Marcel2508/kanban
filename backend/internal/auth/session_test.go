@@ -21,10 +21,12 @@ type fakeSite struct{}
 func (fakeSite) Config() settings.Config         { return settings.Config{} }
 func (fakeSite) AppName() string                 { return "Kanban" }
 func (fakeSite) AppURLConfigured() bool          { return true }
-func (fakeSite) CookieSecure() bool              { return false }
+func (fakeSite) CookieSecure(*http.Request) bool { return false }
 func (fakeSite) MaxUploadMB() int64              { return 1 }
 func (fakeSite) SSO() settings.SSOConf           { return settings.SSOConf{PasswordLogin: true} }
-func (fakeSite) OIDCRedirectURL() string         { return "http://kanban.test/api/auth/oidc/callback" }
+func (fakeSite) OIDCRedirectURL(*http.Request) string {
+	return "http://kanban.test/api/auth/oidc/callback"
+}
 func (fakeSite) ClientIP(r *http.Request) string { return "192.0.2.1" }
 
 func newService(t *testing.T) (*Service, *clock.Fake, int64) {
@@ -47,7 +49,7 @@ func newService(t *testing.T) (*Service, *clock.Fake, int64) {
 func sessionRequest(t *testing.T, svc *Service, uid int64) *http.Request {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	if err := svc.StartSession(rec, uid); err != nil {
+	if err := svc.StartSession(rec, httptest.NewRequest("POST", "/api/auth/login", nil), uid); err != nil {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequest("GET", "/api/me", nil)

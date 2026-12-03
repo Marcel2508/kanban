@@ -6,6 +6,7 @@ export type Source = 'settings' | 'env' | 'default'
 export interface GeneralSettings {
   app_url: string
   app_url_source: Source
+  extra_urls: string[]
   max_upload_mb: number
   max_upload_source: Source
   max_upload_limit: number
@@ -40,6 +41,8 @@ export interface SsoSettings {
   groups_claim: string
   password_login: boolean
   redirect_uri: string
+  /** one per public address, the main one first */
+  redirect_uris: string[]
 }
 
 export interface SecuritySettings {
@@ -47,7 +50,6 @@ export interface SecuritySettings {
   trust_proxy_source: Source
   cookie_secure: boolean
   hsts: boolean
-  app_url_https: boolean
   forwarded_header_seen: boolean
   client_ip: string
 }

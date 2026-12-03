@@ -10,12 +10,16 @@ import (
 	"kanban/internal/httpx"
 	"kanban/internal/textx"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 )
+
+// maxExtraURLs caps the further public addresses.
+const maxExtraURLs = 20
 
 // discoveryHTTP is the HTTP client for the "test connection" OIDC discovery.
 var discoveryHTTP = &http.Client{Timeout: 15 * time.Second}
@@ -38,6 +42,7 @@ func (svc *Service) GetGeneral(w http.ResponseWriter, r *http.Request, u *domain
 	httpx.WriteJSON(w, 200, map[string]any{
 		"app_url":           svc.AppURL(),
 		"app_url_source":    source(svc.Get(KeyAppURL) != "", svc.cfg.AppURL != ""),
+		"extra_urls":        svc.ExtraURLs(),
 		"max_upload_mb":     svc.MaxUploadMB(),
 		"max_upload_source": source(svc.Get(keyMaxUploadMB) != "", svc.cfg.MaxUploadMB > 0),
 		"max_upload_limit":  maxMaxUploadMB,
@@ -48,12 +53,14 @@ func (svc *Service) GetGeneral(w http.ResponseWriter, r *http.Request, u *domain
 // PutGeneral saves the "General" admin tab.
 func (svc *Service) PutGeneral(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	var in struct {
-		AppURL      *string `json:"app_url"`
-		MaxUploadMB *int64  `json:"max_upload_mb"`
+		AppURL      *string   `json:"app_url"`
+		ExtraURLs   *[]string `json:"extra_urls"` // nil = keep
+		MaxUploadMB *int64    `json:"max_upload_mb"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
+	main := svc.AppURL() // read before the transaction: inside it only tx may be used
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
@@ -65,6 +72,28 @@ func (svc *Service) PutGeneral(w http.ResponseWriter, r *http.Request, u *domain
 			return httpx.NewError(400, "invalid_url", "public URL: "+err.Error())
 		}
 		if err := Set(tx, KeyAppURL, v); err != nil {
+			return err
+		}
+		main = v
+	}
+	if in.ExtraURLs != nil {
+		if len(*in.ExtraURLs) > maxExtraURLs {
+			return httpx.NewError(400, "too_many_urls", fmt.Sprintf("at most %d further addresses", maxExtraURLs))
+		}
+		var list []string
+		for _, raw := range *in.ExtraURLs {
+			if strings.TrimSpace(raw) == "" {
+				continue
+			}
+			v, err := NormalizeOrigin(raw)
+			if err != nil {
+				return httpx.NewError(400, "invalid_url", "further address "+raw+": "+err.Error())
+			}
+			if v != main && !slices.Contains(list, v) {
+				list = append(list, v)
+			}
+		}
+		if err := Set(tx, keyExtraURLs, strings.Join(list, "\n")); err != nil {
 			return err
 		}
 	}
@@ -216,7 +245,8 @@ func (svc *Service) GetSSO(w http.ResponseWriter, r *http.Request, u *domain.Use
 		"admin_group":       s.AdminGroup,
 		"groups_claim":      s.GroupsClaim,
 		"password_login":    s.PasswordLogin,
-		"redirect_uri":      svc.OIDCRedirectURL(),
+		"redirect_uri":      svc.AppURL() + oidcCallbackPath,
+		"redirect_uris":     svc.OIDCRedirectURLs(),
 	})
 	return nil
 }
@@ -390,13 +420,12 @@ func containsFold(list []string, v string) bool {
 
 // GetSecurity serves the "Security" admin tab (reverse proxy, cookie and HSTS status).
 func (svc *Service) GetSecurity(w http.ResponseWriter, r *http.Request, u *domain.User) error {
-	https := strings.HasPrefix(svc.AppURL(), "https://")
 	httpx.WriteJSON(w, 200, map[string]any{
 		"trust_proxy":        svc.TrustProxy(),
 		"trust_proxy_source": source(svc.Get(keyTrustProxy) != "", svc.cfg.TrustProxy),
-		"cookie_secure":      svc.CookieSecure(),
-		"hsts":               https,
-		"app_url_https":      https,
+		// of this request: every public address decides for itself
+		"cookie_secure": svc.CookieSecure(r),
+		"hsts":          strings.HasPrefix(svc.RequestURL(r), "https://"),
 		// Helps the admin decide: a reverse proxy normally adds X-Forwarded-For.
 		"forwarded_header_seen": r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "",
 		"client_ip":             svc.ClientIP(r),

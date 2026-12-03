@@ -30,11 +30,12 @@ type Notification struct {
 	Detail     string
 }
 
-// Site is the runtime configuration notify needs (public URL for links, SMTP status,
+// Site is the runtime configuration notify needs (public addresses for links, SMTP status,
 // bundling window for notification e-mails, accent color for their HTML version).
 type Site interface {
 	AppName() string
 	AppURL() string
+	ProjectURL(stored string) string // address of a project's links (its base_url, else AppURL)
 	SMTP() mail.Settings
 	MailDigest() time.Duration // 0: send every e-mail at once
 	Accent() string            // theme accent ("#rrggbb"), "" = built-in default
@@ -59,14 +60,14 @@ type Service struct {
 
 // issueRef is the part of an issue a notification needs.
 type issueRef struct {
-	ID, ProjectID       int64
-	Key, Title, Project string
+	ID, ProjectID                int64
+	Key, Title, Project, BaseURL string
 }
 
 func (svc *Service) issueInfo(q store.Querier, id int64) (*issueRef, error) {
 	var r issueRef
-	err := q.QueryRow(`SELECT i.id, i.project_id, p.key || '-' || i.number, i.title, p.name FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, id).
-		Scan(&r.ID, &r.ProjectID, &r.Key, &r.Title, &r.Project)
+	err := q.QueryRow(`SELECT i.id, i.project_id, p.key || '-' || i.number, i.title, p.name, p.base_url FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, id).
+		Scan(&r.ID, &r.ProjectID, &r.Key, &r.Title, &r.Project, &r.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("notification issue %d: %w", id, err)
 	}
@@ -123,7 +124,7 @@ func (svc *Service) Send(n Notification) error {
 		if !u.NotifyEmail {
 			continue
 		}
-		it := mailItem{IssueKey: issue.Key, IssueTitle: issue.Title, Project: issue.Project, Actor: actor, Kind: n.Kind, Detail: n.Detail}
+		it := mailItem{IssueKey: issue.Key, IssueTitle: issue.Title, Project: issue.Project, BaseURL: issue.BaseURL, Actor: actor, Kind: n.Kind, Detail: n.Detail}
 		if svc.Site.MailDigest() > 0 {
 			if _, err := svc.DB.Exec(`INSERT INTO mail_queue (user_id, issue_id, actor_name, kind, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 				u.ID, issue.ID, textx.Truncate(actor, 120), textx.Truncate(n.Kind, 40), textx.Truncate(n.Detail, textx.MaxComment), clock.Stamp(svc.Clock)); err != nil {

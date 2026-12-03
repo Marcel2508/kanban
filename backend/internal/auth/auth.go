@@ -56,10 +56,10 @@ type Site interface {
 	Config() settings.Config
 	AppName() string
 	AppURLConfigured() bool
-	CookieSecure() bool
+	CookieSecure(r *http.Request) bool
 	MaxUploadMB() int64
 	SSO() settings.SSOConf
-	OIDCRedirectURL() string
+	OIDCRedirectURL(r *http.Request) string
 	ClientIP(r *http.Request) string
 }
 
@@ -132,7 +132,7 @@ func (svc *Service) CurrentUser(r *http.Request) (*domain.User, error) {
 }
 
 // StartSession creates a session for userID and sets the cookie.
-func (svc *Service) StartSession(w http.ResponseWriter, userID int64) error {
+func (svc *Service) StartSession(w http.ResponseWriter, r *http.Request, userID int64) error {
 	token := tokenutil.RandomHex(32)
 	exp := svc.Clock.Now().UTC().Add(sessionTTL)
 	if _, err := svc.DB.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
@@ -145,7 +145,7 @@ func (svc *Service) StartSession(w http.ResponseWriter, userID int64) error {
 		Path:     "/",
 		Expires:  exp,
 		HttpOnly: true,
-		Secure:   svc.Site.CookieSecure(),
+		Secure:   svc.Site.CookieSecure(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 	return nil
@@ -307,7 +307,7 @@ func (svc *Service) PostSetup(w http.ResponseWriter, r *http.Request) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if err := svc.StartSession(w, uid); err != nil {
+	if err := svc.StartSession(w, r, uid); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, 201, map[string]any{"ok": true})
@@ -362,7 +362,7 @@ func (svc *Service) Login(w http.ResponseWriter, r *http.Request) error {
 		svc.Limiter.Fail(acct)
 		return httpx.NewError(401, "invalid_credentials", "invalid login or password")
 	}
-	if err := svc.StartSession(w, id); err != nil {
+	if err := svc.StartSession(w, r, id); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
@@ -374,7 +374,7 @@ func (svc *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	if c, err := r.Cookie(SessionCookie); err == nil {
 		_, _ = svc.DB.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenutil.Hash(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: svc.Site.CookieSecure(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: svc.Site.CookieSecure(r), SameSite: http.SameSiteLaxMode})
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil
 }

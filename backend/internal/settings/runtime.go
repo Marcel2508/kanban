@@ -32,6 +32,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,9 +40,12 @@ import (
 )
 
 const (
-	KeyAppURL      = "general.app_url" // exported: setup stores the browser origin
+	KeyAppURL      = "general.app_url"    // exported: setup stores the browser origin
+	keyExtraURLs   = "general.extra_urls" // further public addresses, one per line
 	keyMaxUploadMB = "general.max_upload_mb"
 	keyTrustProxy  = "security.trust_proxy"
+
+	oidcCallbackPath = "/api/auth/oidc/callback" // the SSO redirect URI on every public address
 
 	keyEmailSaved   = "email.saved"
 	keySMTPHost     = "email.smtp_host"
@@ -126,7 +130,8 @@ func (svc *Service) MaxUploadBytes() int64 { return svc.MaxUploadMB() << 20 }
 
 // ---------- general ----------
 
-// AppURL is the public base URL (no trailing slash) used for links, redirects and cookies.
+// AppURL is the main public base URL (no trailing slash): links without a request or project
+// (e-mails about the account, the test e-mail, exports) and requests on an unknown host.
 func (svc *Service) AppURL() string {
 	if v := svc.Get(KeyAppURL); v != "" {
 		return v
@@ -139,6 +144,76 @@ func (svc *Service) AppURL() string {
 		port = "8080"
 	}
 	return "http://localhost:" + port
+}
+
+// ExtraURLs are the further public addresses the admin listed (other domains of the same board).
+func (svc *Service) ExtraURLs() []string {
+	out := []string{}
+	for _, l := range strings.Split(svc.Get(keyExtraURLs), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// PublicURLs are all addresses of the board: the main public URL first (always [0]), then the
+// extra ones.
+func (svc *Service) PublicURLs() []string {
+	main := svc.AppURL()
+	out := []string{main}
+	for _, u := range svc.ExtraURLs() {
+		if u != main {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// ProjectURL is the address of a project's links: its own (stored) address while it is still one
+// of the public addresses, else the main public URL.
+func (svc *Service) ProjectURL(stored string) string {
+	urls := svc.PublicURLs()
+	if stored != "" && slices.Contains(urls, stored) {
+		return stored
+	}
+	return urls[0]
+}
+
+// RequestURL is the public address a request came in on: the listed address with its host
+// (X-Forwarded-Host only behind a trusted proxy), else the main public URL. Only listed addresses
+// count, so a forged Host header can't put a foreign domain into links or redirects. The reverse
+// proxy must pass the original Host (or set X-Forwarded-Host).
+func (svc *Service) RequestURL(r *http.Request) string {
+	urls := svc.PublicURLs()
+	if r == nil {
+		return urls[0]
+	}
+	host := r.Host
+	if xf := r.Header.Get("X-Forwarded-Host"); xf != "" && svc.TrustProxy() {
+		// the last entry is the one our proxy added (as in ClientIP)
+		parts := strings.Split(xf, ",")
+		if h := strings.TrimSpace(parts[len(parts)-1]); h != "" {
+			host = h
+		}
+	}
+	host = strings.ToLower(host)
+	for _, u := range urls {
+		scheme, h, _ := strings.Cut(u, "://")
+		if h == host || h == stripDefaultPort(scheme, host) {
+			return u
+		}
+	}
+	return urls[0]
+}
+
+// stripDefaultPort drops the scheme's default port (:443 for https, :80 for http) from a host.
+func stripDefaultPort(scheme, host string) string {
+	port := map[string]string{"https": ":443", "http": ":80"}[scheme]
+	if h, ok := strings.CutSuffix(host, port); ok && port != "" {
+		return h
+	}
+	return host
 }
 
 // AppURLConfigured reports whether a public URL was set (admin setting or APP_URL).
@@ -178,15 +253,22 @@ func (svc *Service) TrustProxy() bool {
 	return svc.GetBool(keyTrustProxy, svc.cfg.TrustProxy)
 }
 
-// CookieSecure: Secure cookies whenever the public URL is https (COOKIE_SECURE=true/false still overrides).
-func (svc *Service) CookieSecure() bool {
+// CookieSecure: Secure cookies whenever the address of the request is https or the request really
+// came over TLS (COOKIE_SECURE=true/false still overrides).
+func (svc *Service) CookieSecure(r *http.Request) bool {
 	switch svc.cfg.CookieSecureMode {
 	case "false":
 		return false
 	case "true":
 		return true
 	}
-	return svc.cfg.CookieSecure || strings.HasPrefix(svc.AppURL(), "https://")
+	if svc.cfg.CookieSecure || r.TLS != nil {
+		return true
+	}
+	if svc.TrustProxy() && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		return true
+	}
+	return strings.HasPrefix(svc.RequestURL(r), "https://")
 }
 
 // ---------- e-mail ----------
@@ -261,8 +343,8 @@ func (s SSOConf) Active() bool { return s.Enabled && s.Issuer != "" && s.ClientI
 func (s SSOConf) PasswordRestricted() bool { return !s.PasswordLogin && s.Active() }
 
 // Fingerprint identifies the provider configuration; a change rebuilds the cached OIDC client.
-func (s SSOConf) Fingerprint(redirect string) string {
-	return strings.Join([]string{s.Issuer, s.ClientID, s.ClientSecret, strings.Join(s.Scopes, " "), redirect}, "\x00")
+func (s SSOConf) Fingerprint() string {
+	return strings.Join([]string{s.Issuer, s.ClientID, s.ClientSecret, strings.Join(s.Scopes, " ")}, "\x00")
 }
 
 // SSO returns the effective OIDC configuration.
@@ -310,8 +392,20 @@ func (svc *Service) SSO() SSOConf {
 	return s
 }
 
-// OIDCRedirectURL is the callback URL registered at the identity provider.
-func (svc *Service) OIDCRedirectURL() string { return svc.AppURL() + "/api/auth/oidc/callback" }
+// OIDCRedirectURL is the callback URL of a login started with r (on the address it came in on).
+func (svc *Service) OIDCRedirectURL(r *http.Request) string {
+	return svc.RequestURL(r) + oidcCallbackPath
+}
+
+// OIDCRedirectURLs are the callback URLs of all public addresses: each one must be registered at the
+// identity provider for SSO to work on that address.
+func (svc *Service) OIDCRedirectURLs() []string {
+	out := []string{}
+	for _, u := range svc.PublicURLs() {
+		out = append(out, u+oidcCallbackPath)
+	}
+	return out
+}
 
 // ---------- secrets (AES-256-GCM, key file in DATA_DIR) ----------
 
@@ -390,7 +484,9 @@ func NormalizeOrigin(raw string) (string, error) {
 	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 		return "", errors.New("must not contain a path, query or fragment")
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), nil
+	host := strings.ToLower(u.Host)
+	host = stripDefaultPort(u.Scheme, host)
+	return u.Scheme + "://" + host, nil
 }
 
 // normalizeIssuer validates an OIDC issuer URL (http(s), host, optional path, no query/fragment).

@@ -73,7 +73,7 @@ export const user = (p: Partial<User> = {}): User => ({
 })
 
 export const project = (p: Partial<Project> = {}): Project => ({
-  id: 1, key: 'WEB', name: 'Website', description: '', use_sprints: true, estimation: 'points', created_at: '2026-01-01T00:00:00Z', role: 'owner', ...p,
+  id: 1, key: 'WEB', name: 'Website', description: '', use_sprints: true, estimation: 'points', base_url: '', created_at: '2026-01-01T00:00:00Z', role: 'owner', ...p,
 })
 
 export const me = (p: Partial<Me> = {}): Me => ({ user: user(), projects: [project()], app_name: 'Kanban', smtp_configured: false, max_upload_mb: 25, ...p })

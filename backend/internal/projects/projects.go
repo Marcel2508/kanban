@@ -10,17 +10,25 @@ import (
 	"kanban/internal/httpx"
 	"kanban/internal/planning"
 	"kanban/internal/realtime"
+	"kanban/internal/settings"
 	"kanban/internal/store"
 	"kanban/internal/textx"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
 
+// Site is the runtime configuration projects need: the public addresses a project's links may use.
+type Site interface {
+	PublicURLs() []string // main public URL first, then the further addresses
+}
+
 // Service serves the project, lane and member endpoints.
 type Service struct {
 	DB          *store.DB
+	Site        Site
 	Auth        access.Authorizer
 	Events      realtime.Publisher
 	Attachments blob.Store // attachment files are removed with their project
@@ -179,7 +187,11 @@ func (svc *Service) Get(w http.ResponseWriter, r *http.Request, u *domain.User) 
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, 200, map[string]any{"project": p, "lanes": lanes, "members": members, "sprints": sprints, "versions": versions, "labels": labels, "issue_types": types})
+	out := map[string]any{"project": p, "lanes": lanes, "members": members, "sprints": sprints, "versions": versions, "labels": labels, "issue_types": types}
+	if access.CanManage(p.Role) {
+		out["public_urls"] = svc.Site.PublicURLs() // choices for the project's address
+	}
+	httpx.WriteJSON(w, 200, out)
 	return nil
 }
 
@@ -197,9 +209,25 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		Description *string `json:"description"`
 		UseSprints  *bool   `json:"use_sprints"`
 		Estimation  *string `json:"estimation"`
+		BaseURL     *string `json:"base_url"` // one of the public addresses, "" = main public URL
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
+	}
+	var baseURL *string // checked before anything is written, written last
+	if in.BaseURL != nil {
+		v := ""
+		if strings.TrimSpace(*in.BaseURL) != "" {
+			n, err := settings.NormalizeOrigin(*in.BaseURL)
+			urls := svc.Site.PublicURLs()
+			if err != nil || !slices.Contains(urls, n) {
+				return httpx.NewError(400, "unknown_url", "the address must be one of the public addresses (Administration → General)")
+			}
+			if n != urls[0] {
+				v = n // the main URL is stored as "": it follows a change of the main URL
+			}
+		}
+		baseURL = &v
 	}
 	if in.Name != nil {
 		n := textx.CleanName(*in.Name)
@@ -231,6 +259,11 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			return httpx.BadRequest("estimation must be points, hours or none")
 		}
 		if _, err := svc.DB.Exec(`UPDATE projects SET estimation = ? WHERE id = ?`, *in.Estimation, p.ID); err != nil {
+			return err
+		}
+	}
+	if baseURL != nil {
+		if _, err := svc.DB.Exec(`UPDATE projects SET base_url = ? WHERE id = ?`, *baseURL, p.ID); err != nil {
 			return err
 		}
 	}

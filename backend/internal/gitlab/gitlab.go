@@ -42,7 +42,7 @@ const webhookMaxFails = 10
 
 // Site is the runtime configuration the integration needs (implemented by *settings.Service).
 type Site interface {
-	AppURL() string
+	ProjectURL(stored string) string // address of a project's links
 	ClientIP(r *http.Request) string
 }
 
@@ -135,7 +135,7 @@ func (svc *Service) loadGitLab(pid int64) (*gitlabRow, error) {
 
 func (svc *Service) gitlabView(p *domain.Project, g *gitlabRow) Settings {
 	s := g.Settings
-	s.WebhookURL = svc.Site.AppURL() + "/api/webhooks/gitlab/" + p.Key
+	s.WebhookURL = svc.Site.ProjectURL(p.BaseURL) + "/api/webhooks/gitlab/" + p.Key
 	return s
 }
 

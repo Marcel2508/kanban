@@ -55,10 +55,21 @@ type eventView struct {
 	More                 bool   // Quote was shortened
 }
 
-// newMailView builds the view for items (in order of occurrence), grouped by issue.
+// newMailView builds the view for items (in order of occurrence), grouped by issue. Each issue
+// links to its project's address; the settings link uses the first item's (customers usually see
+// one project, and so stay on their address).
 func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 	t := mailTemplates(lang)
 	app := svc.Site.AppName()
+	bases := map[string]string{} // stored project address → link base (the settings are read once per value)
+	base := func(it mailItem) string {
+		b, ok := bases[it.BaseURL]
+		if !ok {
+			b = svc.Site.ProjectURL(it.BaseURL)
+			bases[it.BaseURL] = b
+		}
+		return b
+	}
 	accent := validHex(svc.Site.Accent(), defaultAccent)
 	v := &mailView{
 		Lang:       lang,
@@ -67,7 +78,7 @@ func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 		MoreLabel:  t["more"],
 		Footer:     fmt.Sprintf(t["footer"], app),
 		Manage:     t["manage"],
-		ManageURL:  svc.Site.AppURL() + "/profile",
+		ManageURL:  base(items[0]) + "/profile",
 		Accent:     template.CSS(accent),
 		AccentText: template.CSS(darkenUntil(accent, 4.5)),
 		AccentSoft: template.CSS(mixHex("#ffffff", accent, 0.12)),
@@ -82,7 +93,7 @@ func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 		if !ok {
 			i = len(v.Issues)
 			idx[it.IssueKey] = i
-			v.Issues = append(v.Issues, issueView{Key: it.IssueKey, Title: it.IssueTitle, Project: it.Project, URL: svc.Site.AppURL() + "/i/" + it.IssueKey})
+			v.Issues = append(v.Issues, issueView{Key: it.IssueKey, Title: it.IssueTitle, Project: it.Project, URL: base(it) + "/i/" + it.IssueKey})
 		}
 		v.Issues[i].Events = append(v.Issues[i].Events, newEventView(t, it))
 	}

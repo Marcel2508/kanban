@@ -13,7 +13,8 @@ Optional, per project. Merge requests and commits are linked to issues automatic
    - Click “Generate secret”. The secret is shown **only once**.
 2. **GitLab:** *Settings → Webhooks → Add new webhook*.
    - **URL:** the webhook URL shown in Kanban, `https://<kanban>/api/webhooks/gitlab/<KEY>`
-     (derived from the public address under *Administration → General*, which must be reachable from GitLab)
+     (derived from the project's address, by default the public address under *Administration → General*; it must
+     be reachable from GitLab)
    - **Secret token:** the generated secret
    - **Trigger:** *Push events* and *Merge request events*
 3. Use *Test → Push events* and check that “Last event” is updated in the settings.

@@ -17,6 +17,8 @@ export interface ProjectUpdate {
   description: string
   use_sprints: boolean
   estimation: Estimation
+  /** one of ProjectData.public_urls, '' = the main public address */
+  base_url?: string
 }
 export const updateProject = (key: string, body: ProjectUpdate) => patch<Project>(`/projects/${seg(key)}`, body)
 export const deleteProject = (key: string) => del(`/projects/${seg(key)}`)

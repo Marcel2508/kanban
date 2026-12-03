@@ -3,31 +3,38 @@ import { useNavigate } from 'react-router'
 import { deleteProject, updateProject, type Estimation, type ProjectData, type ProjectUpdate } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { forgetLastProject } from '../../components/layout/useCurrentProject'
-import { Picker } from '../../components/Picker'
+import { Picker, Select } from '../../components/Picker'
 import { ErrorNote, Field, IconChevronDown, IconGauge, toast, Toggle } from '../../components/ui'
 import { useInvalidate, useMeData, useRun, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
 
 const ESTIMATION_MODES: Estimation[] = ['points', 'hours', 'none']
 
+// the project's address while it is still one of the public addresses ('' = the main one)
+const addressOf = (d: ProjectData) => (d.public_urls?.slice(1).includes(d.project.base_url) ? d.project.base_url : '')
+
 const fromProject = (d: ProjectData): ProjectUpdate => ({
   name: d.project.name,
   description: d.project.description,
   use_sprints: d.project.use_sprints,
   estimation: d.project.estimation,
+  base_url: addressOf(d),
 })
 
-/** Name, description, sprints on/off and estimation mode. */
+/** Name, description, sprints on/off, estimation mode and (with several public addresses) the address of links. */
 export function GeneralTab({ data, canManage }: { data: ProjectData; canManage: boolean }) {
   const t = useT()
   const invalidate = useInvalidate()
   const { error, submit } = useSubmit()
   const [f, setF] = useState(() => fromProject(data))
+  const urls = data.public_urls ?? []
   useEffect(() => setF(fromProject(data)), [data])
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!(await submit(() => updateProject(data.project.key, f)))) return
+    // the address only when changed: a project keeps a choice the admin removed for now
+    const body = f.base_url === addressOf(data) ? { ...f, base_url: undefined } : f
+    if (!(await submit(() => updateProject(data.project.key, body)))) return
     invalidate.project(data.project.key)
     invalidate.me()
     toast(t('app.saved'))
@@ -57,6 +64,18 @@ export function GeneralTab({ data, canManage }: { data: ProjectData; canManage: 
             </Picker>
           </div>
         </Field>
+        {canManage && urls.length > 1 && (
+          <Field label={t('settings.baseUrl')} hint={t('settings.baseUrlHint')}>
+            <div>
+              <Select
+                ariaLabel={t('settings.baseUrl')}
+                value={f.base_url ?? ''}
+                onChange={(base_url) => setF({ ...f, base_url })}
+                options={urls.map((u, i) => (i === 0 ? { value: '', label: u, hint: t('settings.baseUrlMain') } : { value: u, label: u }))}
+              />
+            </div>
+          </Field>
+        )}
         <ErrorNote error={error} />
         {canManage && <div className="row-end"><button className="btn btn-primary">{t('app.save')}</button></div>}
       </form>

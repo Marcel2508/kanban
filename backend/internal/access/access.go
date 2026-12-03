@@ -118,12 +118,12 @@ func UserName(q store.Querier, id *int64) string {
 // ---------- projects ----------
 
 // ProjectCols is the column list ScanProject expects (projects table aliased as p).
-const ProjectCols = `p.id, p.key, p.name, p.description, p.use_sprints, p.estimation, p.created_at`
+const ProjectCols = `p.id, p.key, p.name, p.description, p.use_sprints, p.estimation, p.base_url, p.created_at`
 
 // ScanProject scans one row selected with ProjectCols, followed by optional extra columns.
 func ScanProject(row interface{ Scan(...any) error }, extra ...any) (*domain.Project, error) {
 	var p domain.Project
-	dest := append([]any{&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation, &p.CreatedAt}, extra...)
+	dest := append([]any{&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation, &p.BaseURL, &p.CreatedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}

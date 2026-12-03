@@ -101,7 +101,7 @@ var toolCreateUploadLink = tool{
 		if err := c.api("POST", "/issues/"+url.PathEscape(key)+"/upload-link", nil, &out); err != nil {
 			return nil, err
 		}
-		u := c.b.AppURL() + out.Path
+		u := c.base + out.Path
 		return map[string]any{
 			"issue_key":     out.IssueKey,
 			"upload_url":    u,
@@ -157,7 +157,7 @@ func attachmentView(c *session, at domain.Attachment) map[string]any {
 		"size":        at.Size,
 		"uploaded_by": at.UserName,
 		"created_at":  at.CreatedAt,
-		"url":         fmt.Sprintf("%s/api/attachments/%d", c.b.AppURL(), at.ID),
+		"url":         fmt.Sprintf("%s/api/attachments/%d", c.base, at.ID),
 	}
 }
 
@@ -241,7 +241,7 @@ var toolCreateDownloadLink = tool{
 		if err := c.api("POST", fmt.Sprintf("/attachments/%d/download-link", id), nil, &out); err != nil {
 			return nil, err
 		}
-		u := c.b.AppURL() + out.Path
+		u := c.base + out.Path
 		return map[string]any{
 			"attachment_id": id,
 			"filename":      out.Filename,

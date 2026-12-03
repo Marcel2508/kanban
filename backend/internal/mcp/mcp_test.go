@@ -20,6 +20,7 @@ func TestTransportChecks(t *testing.T) {
 	}{
 		{"ok", nil, 200},
 		{"same origin", map[string]string{"Origin": testAppURL}, 200},
+		{"further public address", map[string]string{"Origin": testOtherURL}, 200},
 		{"foreign origin", map[string]string{"Origin": "https://evil.example"}, 403},
 		{"origin with other scheme", map[string]string{"Origin": "http://kanban.example.com"}, 403},
 		{"no token", map[string]string{"Authorization": ""}, 401},

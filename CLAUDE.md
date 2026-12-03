@@ -147,6 +147,9 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
 - **Configuration:** env only for bootstrap (`PORT`, `DATA_DIR`, optional `SETUP_TOKEN`; `TZ` in Docker). Everything
   else is an admin setting read at call time through `settings.Service` (DB → legacy env fallback → default).
   Secrets are encrypted (`secrets`, `DATA_DIR/secret.key`); APIs only expose `*_set` flags.
+- **Public addresses** (several domains, `docs/configuration.md`): links, redirects and cookies of a request use
+  `settings.RequestURL(r)` / `CookieSecure(r)` (only listed addresses count); links without a request (e-mails,
+  webhook URL) use the project's `settings.ProjectURL(p.BaseURL)`. `AppURL()` only where neither exists.
 - **MCP:** a tool is a `var toolX = tool{…}` in `internal/mcp/tools_*.go`, listed in `registry` (`registry.go`). Tools
   call the REST API in-process as the token's user and address things by name (lane, username, issue key). Update
   `docs/API.md` and the tests (`internal/mcp/mcp_test.go` with the fake backend, `internal/app/mcp_test.go` end-to-end).

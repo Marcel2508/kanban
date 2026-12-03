@@ -16,7 +16,8 @@ That's why `docker-compose.yml` only contains the port, the volume, hardening op
 ## Admin menu
 
 **Administration → General**
-- **Public address**: the URL Kanban is reachable at, e.g. `https://kanban.example.com`. It is taken from the browser's address automatically during the initial setup. It is used for links in emails, the SSO redirect URI, GitLab webhook URLs, the MCP origin check, and for secure cookies and HSTS (with `https://`).
+- **Public address**: the main URL Kanban is reachable at, e.g. `https://kanban.example.com`. It is taken from the browser's address automatically during the initial setup. Links in emails and GitLab webhook URLs use it unless a project has an address of its own; the SSO redirect URI, the MCP origin check, secure cookies and HSTS (with `https://`) use it for every request that doesn't come in via one of the further addresses.
+- **Further addresses**: other domains the same board is reachable at, one per line (see [Several domains](#several-domains)). When the current address is not listed, the page offers to take it over as the main address or to add it as a further one.
 - **Maximum file size** for attachments and pasted images (1–1024 MB, default 25).
 
 **Administration → Email**
@@ -36,10 +37,37 @@ That's why `docker-compose.yml` only contains the port, the volume, hardening op
 
 **Administration → Security**
 - **Runs behind a reverse proxy**: uses `X-Forwarded-For` / `X-Real-IP` as the client address for the login lockout. Only enable it if a proxy really sits in front; otherwise attackers can spoof their address. The page warns when the current request carries no proxy header.
-- Shows the client address as Kanban sees it, plus the status of secure cookies and HSTS (both automatic with an `https://` address).
+- Shows the client address as Kanban sees it, plus the status of secure cookies and HSTS for the address you are using (both automatic with an `https://` address).
 
 **Administration → Appearance**
 - App name, accent color, logo; see [theming.md](theming.md).
+
+## Several domains
+
+One installation can serve several domains, e.g. `https://kanban.example.com` for the team and
+`https://support.example.org` for customers: point them all at the container (ingress, reverse proxy) and list the
+others under *Administration → General → Further addresses*. The reverse proxy must pass the original `Host` header
+(most do) or set `X-Forwarded-Host` (counted only with “Runs behind a reverse proxy”); otherwise every request looks
+like one on the main address.
+
+- **In the browser** everything works under every domain. Copied links and the MCP address in the profile use the
+  address you are on. Sign-in is per domain: a session on one domain doesn't sign you in on another.
+- **Requests via a listed address** get links, redirects and cookies for that address: the SSO redirect URI, secure
+  cookies and HSTS (with `https://`; cookies are also Secure whenever the request itself came over https), links in
+  MCP results and the MCP origin check. Requests via an address that
+  is not listed are treated like requests via the main address, so a forged `Host` header can't put a foreign domain
+  into links. `X-Forwarded-Host` counts only with “Runs behind a reverse proxy”.
+- **Emails** are sent without a request. Their links use the **project's address**: owners choose one of the listed
+  addresses under *Project settings → General → Address for links* (shown once further addresses exist), default
+  the main address. In a summary of several projects each issue links to its project's address. The link to the
+  notification settings uses the first issue's: someone who sees one project only stays on its address. The project's
+  address is also the base of its GitLab webhook URL.
+- **SSO**: register the redirect URI of every address at the identity provider. *Administration → Sign-in & SSO*
+  lists them all.
+- When the admin removes an address, projects that used it fall back to the main address (their choice comes back if
+  the address is added again). Project exports don't contain the address.
+- Project owners see all listed addresses when choosing one; don't list a domain whose name should stay hidden from
+  them.
 
 ## Passwords and secrets
 

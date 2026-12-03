@@ -191,3 +191,44 @@ func TestAccentColors(t *testing.T) {
 		t.Error("invalid accent accepted")
 	}
 }
+
+func TestMailLinksUseTheProjectsAddress(t *testing.T) {
+	f := newFixture(t)
+	sup, lane := storetest.Project(t, f.db, "SUP")
+	storetest.Member(t, f.db, sup, f.mia, "member")
+	if _, err := f.db.Exec(`UPDATE projects SET base_url = 'https://support.example.org' WHERE id = ?`, sup); err != nil {
+		t.Fatal(err)
+	}
+	ticket := storetest.Issue(t, f.db, sup, lane, 3, "Printer", 1)
+
+	// at once: the issue and the settings link on the project's address
+	f.send(t, Notification{Kind: "assigned", IssueID: ticket, ActorID: f.actor, Recipients: []int64{f.mia}})
+	if len(f.out.msgs) != 1 {
+		t.Fatalf("%d mails", len(f.out.msgs))
+	}
+	m := f.out.msgs[0]
+	for _, want := range []string{"https://support.example.org/i/SUP-3", "https://support.example.org/profile"} {
+		if !strings.Contains(m.Body, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("mail lacks %q:\n%s", want, m.Body)
+		}
+	}
+	if strings.Contains(m.Body, "kanban.test") {
+		t.Errorf("main address in a mail of the support project:\n%s", m.Body)
+	}
+
+	// bundled: every issue on its project's address, the settings link on the first one's
+	f.site.digest = time.Minute
+	f.send(t, Notification{Kind: "comment", IssueID: f.issue, ActorID: f.actor, Detail: "x", Recipients: []int64{f.mia}})
+	f.send(t, Notification{Kind: "comment", IssueID: ticket, ActorID: f.actor, Detail: "y", Recipients: []int64{f.mia}})
+	f.clk.Advance(time.Minute)
+	f.flush(t)
+	if len(f.out.msgs) != 2 {
+		t.Fatalf("%d mails", len(f.out.msgs))
+	}
+	m = f.out.msgs[1]
+	for _, want := range []string{"Open issue: https://kanban.test/i/WEB-7", "Open issue: https://support.example.org/i/SUP-3", "https://kanban.test/profile"} {
+		if !strings.Contains(m.Body, want) {
+			t.Errorf("digest lacks %q:\n%s", want, m.Body)
+		}
+	}
+}

@@ -30,6 +30,7 @@ type Project struct {
 	Description string `json:"description"`
 	UseSprints  bool   `json:"use_sprints"`
 	Estimation  string `json:"estimation"` // points | hours | none
+	BaseURL     string `json:"base_url"`   // address of links without a request (e-mails, GitLab webhook); "" = main public URL
 	CreatedAt   string `json:"created_at"`
 	Role        string `json:"role"`
 }

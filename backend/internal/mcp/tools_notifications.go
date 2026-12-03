@@ -44,7 +44,7 @@ var toolListNotifications = tool{
 		items := make([]map[string]any, 0, len(res.Items))
 		for _, it := range res.Items {
 			v := map[string]any{"id": it.ID, "kind": it.Kind, "issue": it.IssueKey, "issue_title": it.IssueTitle,
-				"by": it.ActorName, "read": it.Read, "created_at": it.CreatedAt, "url": c.b.AppURL() + "/i/" + it.IssueKey}
+				"by": it.ActorName, "read": it.Read, "created_at": it.CreatedAt, "url": c.base + "/i/" + it.IssueKey}
 			if it.Detail != "" {
 				v["detail"] = it.Detail
 			}

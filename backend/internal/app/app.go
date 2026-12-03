@@ -131,7 +131,7 @@ func newApp(cfg settings.Config, db *store.DB) *App {
 	a := &App{cfg: cfg, db: db, hub: hub, mailer: mailer, clock: clk, authz: authz, settings: st}
 	a.notify = &notify.Service{DB: db, Auth: authz, Site: st, Outbox: mailer, Mailer: mailer, Events: hub, Clock: clk}
 	a.auth = &auth.Service{DB: db, Auth: authz, Site: st, Mailer: mailer, Events: hub, Clock: clk, Limiter: limiter}
-	a.projects = &projects.Service{DB: db, Auth: authz, Events: hub, Attachments: attachments}
+	a.projects = &projects.Service{DB: db, Site: st, Auth: authz, Events: hub, Attachments: attachments}
 	a.planning = &planning.Service{DB: db, Auth: authz, Events: hub, Clock: clk}
 	a.issues = &issues.Service{DB: db, Auth: authz, Events: linkedEvents{hub, db}, Attachments: attachments, Limits: st, Notifier: a.notify, Clock: clk}
 	a.auth.Assignments = a.issues

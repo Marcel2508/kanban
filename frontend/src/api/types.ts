@@ -33,6 +33,8 @@ export interface Project {
   description: string
   use_sprints: boolean
   estimation: Estimation
+  /** address of the project's links in e-mails ('' = the main public address) */
+  base_url: string
   created_at: string
   role: Role
 }
@@ -191,6 +193,8 @@ export interface ProjectData {
   versions: Version[]
   labels: Label[]
   issue_types: IssueType[]
+  /** owners only: the public addresses the project's links may use, the main one first */
+  public_urls?: string[]
 }
 
 export type TypeIcon = 'task' | 'bug' | 'story' | 'feature' | 'epic' | 'improvement' | 'question' | 'chore'

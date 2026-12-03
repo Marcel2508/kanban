@@ -15,8 +15,14 @@ import (
 
 type fakeSite struct{ digest time.Duration }
 
-func (fakeSite) AppName() string              { return "Kanban" }
-func (fakeSite) AppURL() string               { return "https://kanban.test" }
+func (fakeSite) AppName() string { return "Kanban" }
+func (fakeSite) AppURL() string  { return "https://kanban.test" }
+func (fakeSite) ProjectURL(stored string) string {
+	if stored != "" {
+		return stored
+	}
+	return "https://kanban.test"
+}
 func (fakeSite) SMTP() mail.Settings          { return mail.Settings{Host: "smtp.test", From: "kanban@test"} }
 func (s *fakeSite) MailDigest() time.Duration { return s.digest }
 func (fakeSite) Accent() string               { return "" }

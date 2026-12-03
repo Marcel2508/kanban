@@ -27,6 +27,8 @@ see [configuration.md](configuration.md)). So that busy issues don't fill the in
   off, 5, 15, 30 or 60 minutes). When it ends, one email summarises everything that happened, grouped by issue, with
   comment texts quoted and a link to each issue.
 - A single event looks like a normal notification email.
+- Links point to the project's address (*Project settings → General → Address for links*, when the board runs on
+  [several domains](configuration.md#several-domains)), else to the public address.
 - The bell in the app is not delayed; only emails are bundled.
 - Pending emails are stored in the database, so a restart or update loses nothing. When they are sent, the profile
   switch and project access are checked again: who switched emails off or left the project in the meantime gets nothing.

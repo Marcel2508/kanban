@@ -64,6 +64,7 @@ type client struct {
 	hc     *http.Client
 	csrf   bool
 	bearer string // API token; when set, no cookie/CSRF header is needed
+	host   string // Host header (another public address); "" = the test server's
 }
 
 // bearerClient authenticates with an API token only (no cookies, no X-Requested-With).
@@ -84,6 +85,9 @@ func (c *client) raw(method, path string, body io.Reader, contentType string) *h
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
+	}
+	if c.host != "" {
+		req.Host = c.host
 	}
 	if c.csrf {
 		req.Header.Set("X-Requested-With", "test")

@@ -62,8 +62,7 @@ func (svc *Service) oidc() (*oidcClient, error) {
 	svc.oidcMu.Lock()
 	defer svc.oidcMu.Unlock()
 	s := svc.Site.SSO()
-	redirect := svc.Site.OIDCRedirectURL()
-	fp := s.Fingerprint(redirect)
+	fp := s.Fingerprint()
 	if c := svc.oidcClient; c != nil && c.fp == fp {
 		return c, nil
 	}
@@ -90,13 +89,20 @@ func (svc *Service) oidc() (*oidcClient, error) {
 			ClientID:     s.ClientID,
 			ClientSecret: s.ClientSecret,
 			Endpoint:     p.Endpoint(),
-			RedirectURL:  redirect,
 			Scopes:       scopes,
 		},
 		fp: fp,
 	}
 	svc.oidcClient = c
 	return c, nil
+}
+
+// oauthConfig is the OAuth configuration of c for a login on the address r came in on: start and
+// callback run on the same address, so the token exchange repeats the authorization's redirect URL.
+func (svc *Service) oauthConfig(c *oidcClient, r *http.Request) *oauth2.Config {
+	cfg := *c.oauth
+	cfg.RedirectURL = svc.Site.OIDCRedirectURL(r)
+	return &cfg
 }
 
 // ---------- handlers ----------
@@ -142,9 +148,9 @@ func (svc *Service) OIDCStart(w http.ResponseWriter, r *http.Request) error {
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: OIDCStateCookie, Value: state, Path: OIDCCookiePath, MaxAge: int(oidcLoginTTL.Seconds()),
-		HttpOnly: true, Secure: svc.Site.CookieSecure(), SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, Secure: svc.Site.CookieSecure(r), SameSite: http.SameSiteLaxMode,
 	})
-	authURL := c.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
+	authURL := svc.oauthConfig(c, r).AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, authURL, http.StatusFound)
 	return nil
@@ -165,7 +171,7 @@ func (svc *Service) OIDCCallback(w http.ResponseWriter, r *http.Request) error {
 		if logErr != nil {
 			log.Printf("oidc: login failed (%s): %v", code, logErr)
 		}
-		svc.clearOIDCCookie(w)
+		svc.clearOIDCCookie(w, r)
 		ssoFail(w, r, code)
 		return nil
 	}
@@ -203,7 +209,7 @@ func (svc *Service) OIDCCallback(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx, cancel := context.WithTimeout(oidcCtx(r.Context()), 20*time.Second)
 	defer cancel()
-	tok, err := c.oauth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	tok, err := svc.oauthConfig(c, r).Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return fail("sso_failed", fmt.Errorf("token exchange: %w", err))
 	}
@@ -240,8 +246,8 @@ func (svc *Service) OIDCCallback(w http.ResponseWriter, r *http.Request) error {
 	if code2 != "" {
 		return fail(code2, nil)
 	}
-	svc.clearOIDCCookie(w)
-	if err := svc.StartSession(w, uid); err != nil {
+	svc.clearOIDCCookie(w, r)
+	if err := svc.StartSession(w, r, uid); err != nil {
 		return err
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -249,9 +255,9 @@ func (svc *Service) OIDCCallback(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (svc *Service) clearOIDCCookie(w http.ResponseWriter) {
+func (svc *Service) clearOIDCCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: OIDCStateCookie, Value: "", Path: OIDCCookiePath, MaxAge: -1,
-		HttpOnly: true, Secure: svc.Site.CookieSecure(), SameSite: http.SameSiteLaxMode})
+		HttpOnly: true, Secure: svc.Site.CookieSecure(r), SameSite: http.SameSiteLaxMode})
 }
 
 // ssoFail sends the browser back to the login page with an error code the UI translates.

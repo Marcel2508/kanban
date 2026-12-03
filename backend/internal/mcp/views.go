@@ -45,7 +45,7 @@ func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
 		Epic: i.EpicKey, StartDate: i.StartDate, TargetDate: i.TargetDate,
 		Labels: b.labelNames(i.LabelIDs), Type: b.typeName(i.TypeID),
 		Comments: i.CommentCount, Attachments: i.AttachmentCount,
-		UpdatedAt: i.UpdatedAt, URL: c.b.AppURL() + "/i/" + i.Key,
+		UpdatedAt: i.UpdatedAt, URL: c.base + "/i/" + i.Key,
 	}
 	if l := b.laneByID(i.LaneID); l != nil {
 		v.Status, v.Done = l.Name, l.IsDone
@@ -79,7 +79,7 @@ func (c *session) searchView(h domain.SearchHit) agentSearchHit {
 	v.agentIssue = agentIssue{
 		Key: h.Key, Title: h.Title, Status: h.Status, Done: h.StatusTone == "done", Priority: h.Priority,
 		Assignee: h.AssigneeName, Parent: h.ParentKey, Epic: h.EpicKey, IsEpic: h.IsEpic,
-		UpdatedAt: h.UpdatedAt, URL: c.b.AppURL() + "/i/" + h.Key,
+		UpdatedAt: h.UpdatedAt, URL: c.base + "/i/" + h.Key,
 	}
 	if h.TypeName != nil {
 		v.Type = *h.TypeName

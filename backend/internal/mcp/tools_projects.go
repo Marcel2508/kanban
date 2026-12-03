@@ -103,7 +103,7 @@ var toolGetProject = tool{
 			"uses_sprints": b.Project.UseSprints, "your_role": b.Project.Role,
 			"estimation_unit": b.Project.Estimation,
 			"statuses":        lanes, "members": members, "sprints": sprints,
-			"url": c.b.AppURL() + "/p/" + b.Project.Key + "/board",
+			"url": c.base + "/p/" + b.Project.Key + "/board",
 		}
 		if epics != nil {
 			out["epics"] = epics

@@ -21,6 +21,7 @@ import (
 type mailItem struct {
 	IssueKey, IssueTitle, Project string
 	ProjectID                     int64
+	BaseURL                       string // the project's stored address (resolved by Site.ProjectURL when rendering)
 	Actor, Kind, Detail           string
 }
 
@@ -109,7 +110,7 @@ func (svc *Service) FlushDigests() error {
 func (svc *Service) flushUser(uid int64) error {
 	var items []mailItem
 	err := svc.DB.Tx(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, q.actor_name, q.kind, q.detail
+		rows, err := tx.Query(`SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, p.base_url, q.actor_name, q.kind, q.detail
 			FROM mail_queue q JOIN issues i ON i.id = q.issue_id JOIN projects p ON p.id = i.project_id
 			WHERE q.user_id = ? ORDER BY q.created_at, q.id`, uid)
 		if err != nil {
@@ -118,7 +119,7 @@ func (svc *Service) flushUser(uid int64) error {
 		defer rows.Close()
 		for rows.Next() {
 			var it mailItem
-			if err := rows.Scan(&it.IssueKey, &it.IssueTitle, &it.Project, &it.ProjectID, &it.Actor, &it.Kind, &it.Detail); err != nil {
+			if err := rows.Scan(&it.IssueKey, &it.IssueTitle, &it.Project, &it.ProjectID, &it.BaseURL, &it.Actor, &it.Kind, &it.Detail); err != nil {
 				return err
 			}
 			items = append(items, it)

@@ -336,6 +336,9 @@ ALTER TABLE issues ADD COLUMN start_date TEXT;
 ALTER TABLE issues ADD COLUMN target_date TEXT;
 CREATE INDEX issues_epic ON issues(epic_id);
 `,
+	// 17: the address a project's links use (e-mails, GitLab webhook): one of the admin's public
+	// addresses, '' = the main public URL
+	`ALTER TABLE projects ADD COLUMN base_url TEXT NOT NULL DEFAULT '';`,
 }
 
 // contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case

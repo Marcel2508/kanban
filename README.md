@@ -113,7 +113,7 @@ Everything else is set under **Administration** and takes effect immediately, wi
 
 | Tab | Settings |
 |---|---|
-| **General** | Public address (taken over automatically during setup), maximum file size |
+| **General** | Public address (taken over automatically during setup), further addresses for [several domains](docs/configuration.md#several-domains), maximum file size |
 | **Email** | SMTP server, port, encryption, credentials, sender, bundling of notification emails, test email |
 | **Sign-in & SSO** | OIDC provider, client ID/secret, button label, account linking, admin group, password sign-in on/off, “Test connection” |
 | **Security** | “Runs behind a reverse proxy” (for the login lockout); shows cookie and HSTS status |

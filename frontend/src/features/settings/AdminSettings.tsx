@@ -52,24 +52,40 @@ function useSection<T>(section: Section) {
 
 // ---------- General ----------
 
+/** Whether two origins name the same address (case and a trailing slash aside). */
+const sameAddress = (a: string, b: string) => a.trim().replace(/\/+$/, '').toLowerCase() === b.trim().replace(/\/+$/, '').toLowerCase()
+
 export function GeneralSettingsView() {
   const t = useT()
   const { data, saving, save } = useSection<GeneralSettings>('general')
-  const form = useSettingsForm({ app_url: data?.app_url ?? '', max_upload_mb: String(data?.max_upload_mb ?? '') })
+  const form = useSettingsForm({
+    app_url: data?.app_url ?? '',
+    extra_urls: (data?.extra_urls ?? []).join('\n'),
+    max_upload_mb: String(data?.max_upload_mb ?? ''),
+  })
   if (!data) return <ListSkeleton />
   const origin = window.location.origin
   const d = form.draft
+  const extras = d.extra_urls.split('\n').map((l) => l.trim()).filter(Boolean)
+  const known = [d.app_url, ...extras].some((u) => sameAddress(u, origin))
   return (
     <>
       <SettingsSection title={t('cfg.general.title')} description={t('cfg.general.desc')}>
         <SettingsRow label={<Label source={data.app_url_source}>{t('cfg.general.appUrl')}</Label>} hint={t('cfg.general.appUrlHint')} htmlFor="cfg-app-url" align="start">
           <input id="cfg-app-url" className="input mono" type="url" inputMode="url" value={d.app_url} onChange={(e) => form.set('app_url', e.target.value)} placeholder="https://kanban.example.com" />
-          {d.app_url.replace(/\/+$/, '').toLowerCase() !== origin.toLowerCase() && (
+          {!known && (
             <div className="cfg-inline-note">
               <span>{t('cfg.general.mismatch', { origin })}</span>
-              <button type="button" className="btn btn-sm" onClick={() => form.set('app_url', origin)}>{t('cfg.general.useCurrent')}</button>
+              <span className="cfg-inline-actions">
+                <button type="button" className="btn btn-sm" onClick={() => form.set('app_url', origin)}>{t('cfg.general.useCurrent')}</button>
+                <button type="button" className="btn btn-sm" onClick={() => form.set('extra_urls', [...extras, origin].join('\n'))}>{t('cfg.general.addCurrent')}</button>
+              </span>
             </div>
           )}
+        </SettingsRow>
+        <SettingsRow label={t('cfg.general.extraUrls')} hint={t('cfg.general.extraUrlsHint')} htmlFor="cfg-extra-urls" align="start">
+          <textarea id="cfg-extra-urls" className="input mono" rows={Math.min(Math.max(extras.length + 1, 2), 8)} value={d.extra_urls}
+            onChange={(e) => form.set('extra_urls', e.target.value)} placeholder="https://support.example.com" spellCheck={false} />
         </SettingsRow>
         <SettingsRow label={<Label source={data.max_upload_source}>{t('cfg.general.maxUpload')}</Label>} hint={t('cfg.general.maxUploadHint', { max: data.max_upload_limit })} htmlFor="cfg-upload">
           <div className="input-suffix">
@@ -79,7 +95,8 @@ export function GeneralSettingsView() {
         </SettingsRow>
       </SettingsSection>
       <SaveBar dirty={form.dirty} saving={saving} onDiscard={form.reset}
-        onSave={() => save({ app_url: d.app_url, max_upload_mb: Number(d.max_upload_mb) || 0 })} />
+        // the server normalizes the list: reset the draft to what it saved, even when that didn't change
+        onSave={async () => { if (await save({ app_url: d.app_url, extra_urls: extras, max_upload_mb: Number(d.max_upload_mb) || 0 })) form.reset() }} />
     </>
   )
 }
@@ -268,8 +285,10 @@ export function SsoSettingsView() {
             onClear={() => { setSecret(''); setRemoveSecret(true) }}
           />
         </SettingsRow>
-        <SettingsRow label={t('cfg.sso.redirect')} hint={t('cfg.sso.redirectHint')} align="start">
-          <CopyField value={data.redirect_uri} />
+        <SettingsRow label={t('cfg.sso.redirect')} hint={t(data.redirect_uris.length > 1 ? 'cfg.sso.redirectsHint' : 'cfg.sso.redirectHint')} align="start">
+          <div className="stack-sm">
+            {data.redirect_uris.map((u) => <CopyField key={u} value={u} />)}
+          </div>
         </SettingsRow>
         <SettingsRow label={t('cfg.sso.displayName')} hint={t('cfg.sso.displayNameHint')} htmlFor="cfg-sso-name">{text('display_name', 'cfg-sso-name', 'Keycloak')}</SettingsRow>
         <SettingsRow label={t('cfg.sso.scopes')} hint={t('cfg.sso.scopesHint')} htmlFor="cfg-sso-scopes">{text('scopes', 'cfg-sso-scopes', 'openid email profile', true)}</SettingsRow>

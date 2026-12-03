@@ -86,7 +86,7 @@ Agents use **names instead of IDs**: the status by lane name (`"In Progress"`), 
 
 **Epics.** Issues in `list_issues`, `get_issue` and `search_issues` show `epic` (the key of their epic); epics show `is_epic`, `start_date`, `target_date` and `progress` (“3/8 issues done”). Making a type the epic type, adopting old “relates” links and turning epics off is `update_issue_type` (`is_epic`, `adopt_links`).
 
-Technical details: JSON-RPC 2.0. Supported protocol versions: 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. The server answers with `application/json` (no server push stream; `GET /mcp` returns 405). Requests with a foreign `Origin` header get 403 (DNS rebinding protection).
+Technical details: JSON-RPC 2.0. Supported protocol versions: 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. The server answers with `application/json` (no server push stream; `GET /mcp` returns 405). Requests with a foreign `Origin` header get 403 (DNS rebinding protection); every public address (*Administration → General*) counts as our own. Links in results use the address the request came in on.
 
 ## REST API
 
@@ -122,8 +122,8 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET · POST · DELETE | `/me/tokens` · `/me/tokens/{id}` | List, create (`name`, `expires_in_days`) and revoke API tokens (browser session only) |
 | GET | `/projects` | Accessible projects |
 | POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |
-| GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels`, `issue_types` |
-| PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`) |
+| GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels`, `issue_types`; for owners also `public_urls` (the addresses the project's links may use, the main one first) |
+| PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`), `base_url` (one of `public_urls` for links in emails and the GitLab webhook URL, `""` = main address; other values: 400 `unknown_url`) |
 | DELETE | `/projects/{key}` | Delete a project with all its issues and attachments (admin) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
@@ -193,10 +193,10 @@ Epics are always listed, also when they kept a closed sprint (other issues of cl
 |---|---|---|
 | GET · POST · PATCH · DELETE | `/users` · `/users/{id}` | Manage users (admin; project owners may list users). DELETE anonymizes the account: sign-in, tokens, memberships and assignments are removed, the name stays in comments and history |
 | GET | `/users/{id}/projects` | A user's project memberships (admin) |
-| GET · PUT | `/admin/settings/general` | Public address (`app_url`), `max_upload_mb` |
+| GET · PUT | `/admin/settings/general` | Public address (`app_url`), further addresses (`extra_urls`, a list of origins, at most 20), `max_upload_mb` |
 | GET · PUT | `/admin/settings/email` | SMTP (`host`, `port`, `security`, `user`, `from`, write-only `password`, `password_remove`) and `digest_minutes` (bundling window for notification emails, 0 = off, default 5) |
 | GET | `/admin/smtp` | Effective SMTP status: `configured`, host, port, sender, encryption, user, `app_url` |
-| GET · PUT | `/admin/settings/sso` | OIDC (`enabled`, `issuer`, `client_id`, write-only `client_secret`, …) |
+| GET · PUT | `/admin/settings/sso` | OIDC (`enabled`, `issuer`, `client_id`, write-only `client_secret`, …); `redirect_uris` lists the redirect URI of every public address |
 | POST | `/admin/settings/sso/test` | Run OIDC discovery against `issuer` |
 | GET · PUT | `/admin/settings/security` | `trust_proxy` (reverse proxy) |
 | POST | `/admin/test-email` | Send a test email with the saved SMTP settings (`to`, default: your own address) |

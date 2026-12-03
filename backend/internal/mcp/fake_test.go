@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	testToken  = "kb_test"
-	testAppURL = "https://kanban.example.com"
+	testToken    = "kb_test"
+	testAppURL   = "https://kanban.example.com"
+	testOtherURL = "https://support.example.org" // a further public address
 )
 
 type recorded struct {
@@ -78,8 +79,9 @@ func (f *fakeBackend) AuthenticateToken(token string) (*domain.User, error) {
 	}
 	return nil, nil
 }
-func (f *fakeBackend) AppName() string { return "Kanban Test" }
-func (f *fakeBackend) AppURL() string  { return testAppURL }
+func (f *fakeBackend) AppName() string                 { return "Kanban Test" }
+func (f *fakeBackend) RequestURL(*http.Request) string { return testAppURL }
+func (f *fakeBackend) PublicURLs() []string            { return []string{testAppURL, testOtherURL} }
 
 func (f *fakeBackend) APIHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

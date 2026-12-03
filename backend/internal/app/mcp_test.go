@@ -18,6 +18,7 @@ type mcpClient struct {
 	e      *tenv
 	token  string
 	origin string
+	host   string // Host header; "" = the test server's
 	nextID int
 }
 
@@ -35,6 +36,9 @@ func (m *mcpClient) post(body []byte) (int, http.Header, []byte) {
 	}
 	if m.origin != "" {
 		req.Header.Set("Origin", m.origin)
+	}
+	if m.host != "" {
+		req.Host = m.host
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

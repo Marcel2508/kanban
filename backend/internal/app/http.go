@@ -79,8 +79,8 @@ const appCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-
 	"object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 // securityHeaders sets the browser hardening headers; hsts reports whether to send HSTS
-// (the public address is https).
-func securityHeaders(hsts func() bool, next http.Handler) http.Handler {
+// (the public address the request came in on is https).
+func securityHeaders(hsts func(*http.Request) bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -89,7 +89,7 @@ func securityHeaders(hsts func() bool, next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", appCSP)
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
-		if hsts() {
+		if hsts(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		next.ServeHTTP(w, r)
@@ -260,7 +260,7 @@ func (a *App) routes() http.Handler {
 	})
 	m.Handle("/", spaHandler())
 
-	return securityHeaders(func() bool { return strings.HasPrefix(a.settings.AppURL(), "https://") }, csrfGuard(m.mux))
+	return securityHeaders(func(r *http.Request) bool { return strings.HasPrefix(a.settings.RequestURL(r), "https://") }, csrfGuard(m.mux))
 }
 
 // spaHandler serves the embedded React build and falls back to index.html.
