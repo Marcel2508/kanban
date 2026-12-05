@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { issueHere } from './issueLink'
+import { issueHere, withIssue } from './issueLink'
 
 describe('issueHere', () => {
   it('opens the issue on the current page of its project, keeping other parameters', () => {
@@ -18,5 +18,12 @@ describe('issueHere', () => {
   it('decodes the project segment and survives a malformed one', () => {
     expect(issueHere('/p/%57EB/board', '', 'WEB-1')).toBe('/p/%57EB/board?issue=WEB-1')
     expect(issueHere('/p/%E0%A4%A/board', '', 'WEB-1')).toBeNull()
+  })
+})
+
+describe('withIssue', () => {
+  it('opens an issue in the panel, keeping the page\'s other parameters', () => {
+    expect(withIssue('?without=10&issue=WEB-1', 'WEB-2')).toBe('?without=10&issue=WEB-2')
+    expect(withIssue('', 'WEB-2')).toBe('?issue=WEB-2')
   })
 })

@@ -1,4 +1,4 @@
-// Roadmap data: the project's epics as rows (dates, status, progress, version), filters,
+// Roadmap data: the project's epics as rows (dates, status, progress, version; the filters are in view.ts),
 // the "no target date" tray and the month groups of the mobile list. Pure functions.
 
 import type { Issue, IssueType, Lane, Version } from '../../api'
@@ -45,27 +45,6 @@ export function epicRows(issues: Issue[], types: IssueType[], lanes: Lane[], ver
       done: tone === 'done',
       progress: epicProgress(epic),
     }
-  })
-}
-
-export type StatusFilter = 'all' | 'open'
-/** 'all', 'none' (no version) or a version id */
-export type VersionFilter = string
-
-export interface RoadmapFilter {
-  status: StatusFilter
-  version: VersionFilter
-}
-
-// Open epics only by default: finished ones would make a long roadmap ever longer.
-export const defaultFilter: RoadmapFilter = { status: 'open', version: 'all' }
-
-export function applyRoadmapFilter(rows: EpicRow[], f: RoadmapFilter): EpicRow[] {
-  return rows.filter((r) => {
-    if (f.status === 'open' && r.done) return false
-    if (f.version === 'none') return r.epic.version_id === null
-    if (f.version !== 'all') return String(r.epic.version_id) === f.version
-    return true
   })
 }
 

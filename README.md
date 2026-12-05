@@ -31,7 +31,8 @@ License: [AGPL-3.0-or-later](LICENSE)
   version and start / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
 - **Roadmap**: the open epics on a timeline (months, quarters, year; done ones via the status filter) with release
   flags and a today line; plan by dragging bars, edges and releases, grab an empty spot to pan. On phones a list by
-  month. **PDF export** as a customer version or with details.
+  month. Filters by status, version, labels and period, single epics hidden by hand; the view (and the PDF options) is a
+  shareable link. **PDF export** of what the roadmap shows, as a customer version or with details.
 - **Search** (`⌘/Ctrl+K`) across all your projects: matches at the start of words in title and description, or the key;
   hits show type, status, assignee, epic and the matching text, and open over the page you are on.
 - **Filters** by text, person, type, priority, version, label, epic, status (the backlog can also show done issues)

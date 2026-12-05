@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../../components/layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
 import { useInvalidate, useIssuesWithClosed, useProjects, useRun } from '../../hooks'
@@ -8,9 +9,9 @@ import { projectOfKey } from '../../lib/issueKeys'
 import { useT, type TKey } from '../../i18n'
 import { laneTone } from '../../lib/lanes'
 import { Picker } from '../../components/Picker'
-import { IconChevronDown, IconPlus, IconX, StatusDot } from '../../components/ui'
+import { IconChevronDown, IconEyeOff, IconPlus, IconX, StatusDot } from '../../components/ui'
 import { createLink, deleteLink, LINK_KINDS, type LinkKind } from './api'
-import { IconHidden, IconLock } from './BlockedBadge'
+import { IconLock } from './BlockedBadge'
 import { computeBlocked, linksOf, useLinkCandidates, useProjectLinks } from './hooks'
 import './links.css'
 
@@ -102,7 +103,7 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
                       // a project the user cannot see: its key and whether it is done, nothing to open
                       content = (
                         <span className="link-hidden" title={t('links.hiddenHint')}>
-                          <IconHidden />
+                          <IconEyeOff size={14} />
                           <span className="issue-key">{e.otherKey}</span>
                           <span className="link-title">{t('links.noAccess')}</span>
                           <span className="link-status">{t(f.done ? 'links.hiddenDone' : 'links.hiddenOpen')}</span>
@@ -124,7 +125,7 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
                       )
                       content = f
                         ? <IssueRef issueKey={e.otherKey} className="link-open">{body}</IssueRef> // another project: like a search hit
-                        : <Link to={`?issue=${e.otherKey}`} state={nextPanelState(location.state)}>{body}</Link>
+                        : <Link to={withIssue(location.search, e.otherKey)} state={nextPanelState(location.state)}>{body}</Link>
                     }
                     return (
                       <div key={e.id} className={`link-row ${f?.hidden ? 'is-hidden' : ''}`}>

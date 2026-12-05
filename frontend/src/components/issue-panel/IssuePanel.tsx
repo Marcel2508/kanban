@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
 import IssueRefs from '../../features/gitlab/IssueRefs'
@@ -69,7 +70,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
   const onMore = async (v: string) => {
     if (v === 'detach') return actions.detach()
     const key = await actions.duplicate(v === 'duplicateAll')
-    if (key) navigate(`?issue=${key}`, { state: nextPanelState(location.state) })
+    if (key) navigate(withIssue(location.search, key), { state: nextPanelState(location.state) })
   }
 
   return (
@@ -77,7 +78,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
       <div className="panel-top">
         <div className={`panel-crumbs ${issue.parent_key ? 'nested' : ''}`}>
           <Link className="crumb-project" to={`/p/${issue.project_key}/board`}>{issue.project_key}</Link>
-          {issue.parent_key && <><span>/</span><Link to={`?issue=${issue.parent_key}`} state={nextPanelState(location.state)}>{issue.parent_key}</Link></>}
+          {issue.parent_key && <><span>/</span><Link to={withIssue(location.search, issue.parent_key)} state={nextPanelState(location.state)}>{issue.parent_key}</Link></>}
           <span>/</span>
           <span className="issue-key strong">{issue.key}</span>
         </div>

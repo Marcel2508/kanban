@@ -7,9 +7,14 @@ export function issueHere(pathname: string, search: string, issueKey: string): s
   const dash = issueKey.lastIndexOf('-')
   const m = /^\/p\/([^/]+)(\/|$)/.exec(pathname)
   if (dash < 1 || !m || segment(m[1]!).toUpperCase() !== issueKey.slice(0, dash).toUpperCase()) return null
+  return pathname + withIssue(search, issueKey)
+}
+
+/** The search part opening issueKey in the panel, the page's other parameters kept (e.g. the roadmap's filters). */
+export function withIssue(search: string, issueKey: string): string {
   const params = new URLSearchParams(search)
   params.set('issue', issueKey)
-  return `${pathname}?${params}`
+  return `?${params}`
 }
 
 /** A decoded path segment; a malformed one (stray "%") stays as it is instead of throwing. */

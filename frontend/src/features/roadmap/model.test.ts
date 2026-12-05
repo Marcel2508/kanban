@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IssueType } from '../../api'
 import { issue, lane, version } from '../../test/fixtures'
-import { applyRoadmapFilter, datesOf, epicRows, isScheduled, monthGroups, percent, releases, sortScheduled, unscheduled } from './model'
+import { datesOf, epicRows, isScheduled, monthGroups, percent, releases, sortScheduled, unscheduled } from './model'
 
 const types: IssueType[] = [
   { id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: true, is_epic: false },
@@ -36,11 +36,6 @@ describe('epic rows', () => {
     expect(unscheduled(rows).map((r) => r.epic.title)).toEqual(['Newsletter'])
     const blog = byTitle('Blog')
     expect(isScheduled(blog) && datesOf(blog)).toEqual({ start: null, target: '2027-03-15' })
-  })
-  it('filters by status and version', () => {
-    expect(applyRoadmapFilter(rows, { status: 'open', version: 'all' }).map((r) => r.epic.title)).not.toContain('Hero')
-    expect(applyRoadmapFilter(rows, { status: 'all', version: '1' }).map((r) => r.epic.title)).toEqual(['Mobile'])
-    expect(applyRoadmapFilter(rows, { status: 'all', version: 'none' }).map((r) => r.epic.title)).toEqual(['Blog', 'Checkout', 'Hero'])
   })
 })
 

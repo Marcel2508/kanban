@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom'
 import type { IssueType, Member, Version } from '../../api'
 import { DatePicker } from '../../components/DatePicker'
 import { TypeIcon } from '../../components/issue/Types'
+import { IconEyeOff } from '../../components/ui'
 import { useWindowEvent } from '../../hooks'
 import { useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
@@ -16,7 +17,7 @@ import { datesOf, releases, type EpicRow, type ScheduledRow } from './model'
 import { EpicStatus, MiniProgress } from './parts'
 import {
   addDays, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fullDate, gridLines, isMajorLine, labelFits, midFraction, period, placement,
-  shortDate, snapRange, ticks, timelineWidth, type DragMode, type EpicDates, type Zoom,
+  shortDate, snapRange, ticks, timelineWidth, type DragMode, type EpicDates, type Range, type Zoom,
 } from './scale'
 
 /** Row and header heights (px); the left column and the timeline must agree. */
@@ -35,10 +36,13 @@ interface Props {
   rows: ScheduledRow[]
   /** epics without a target date */
   tray: EpicRow[]
+  /** versions whose release flags are shown */
   versions: Version[]
   members: Member[]
   epicType: IssueType
   zoom: Zoom
+  /** the chosen period, shown as it is (null: automatic, around the epics, in whole units of the zoom) */
+  fixedRange: Range | null
   today: string
   /** incremented by the "Today" button: scroll to today */
   todayTick: number
@@ -46,17 +50,22 @@ interface Props {
   /** shown instead of rows when there are none */
   emptyText: ReactNode
   onOpen: (key: string) => void
+  /** hides an epic from the view (and the PDF) */
+  onHide: (key: string) => void
   actions: ReturnType<typeof useRoadmapActions>
+  /** creates a release from the release row */
+  onAddRelease: (name: string, date: string) => Promise<boolean>
 }
 
-export function Timeline({ rows, tray, versions, members, epicType, zoom, today, todayTick, canEdit, emptyText, onOpen, actions }: Props) {
+export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedRange, today, todayTick, canEdit, emptyText, onOpen, onHide, actions, onAddRelease }: Props) {
   const t = useT()
   const lang = useLang()
   const scrollRef = useRef<HTMLDivElement>(null)
   const timeRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const containerW = useWidth(scrollRef)
-  const range = useMemo(() => snapRange(defaultRange(rows.map(datesOf), today), zoom), [rows, today, zoom])
+  // a chosen period is shown exactly (the epics are filtered by it); else whole units of the zoom
+  const range = useMemo(() => fixedRange ?? snapRange(defaultRange(rows.map(datesOf), today), zoom), [fixedRange, rows, today, zoom])
   const width = timelineWidth(range, zoom, containerW)
   const px = (f: number) => f * width
   const rels = useMemo(() => releases(versions), [versions])
@@ -84,7 +93,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
     el.scrollLeft = todayTick === 0 && x >= 0 && x < el.clientWidth * 0.8 ? 0 : Math.max(0, x - el.clientWidth / 4)
     updateView()
     // Only on these triggers, not on every data change (that would undo the user's scrolling).
-  }, [zoom, todayTick, measured])
+  }, [zoom, todayTick, measured, fixedRange?.from, fixedRange?.to])
   useEffect(updateView, [containerW])
 
   /** The day under the pointer when it is over the timeline (tray chips), else null. */
@@ -252,10 +261,15 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
         <div className="rm-side">
           <div className="rm-side-head" style={{ height: HEAD_H }}>{t('roadmap.epics')} <span>· {rows.length}</span></div>
           {rows.map((r) => (
-            <button key={r.epic.id} type="button" className={`rm-srow ${r.done ? 'done' : ''}`} style={{ height: ROW_H }} onClick={() => onOpen(r.epic.key)}>
-              <span className="l1"><TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span><span className="t">{r.epic.title}</span></span>
-              <span className="l2"><EpicStatus row={r} /><MiniProgress row={r} /></span>
-            </button>
+            <div key={r.epic.id} className="rm-srow-wrap" style={{ height: ROW_H }}>
+              <button type="button" className={`rm-srow ${r.done ? 'done' : ''}`} onClick={() => onOpen(r.epic.key)}>
+                <span className="l1"><TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span><span className="t">{r.epic.title}</span></span>
+                <span className="l2"><EpicStatus row={r} /><MiniProgress row={r} /></span>
+              </button>
+              <button type="button" className="rm-hide" title={t('roadmap.hide')} aria-label={t('roadmap.hideEpic', { t: r.epic.title })} onClick={() => onHide(r.epic.key)}>
+                <IconEyeOff />
+              </button>
+            </div>
           ))}
           {rows.length === 0 && <div className="rm-side-empty" style={{ height: ROW_H }} />}
         </div>
@@ -377,7 +391,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, today,
             {hovered >= 0 && origin && (
               <Tooltip row={rows[hovered]!} index={hovered} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} origin={origin} />
             )}
-            {pop && origin && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} origin={origin} onClose={() => setPop(null)} onCreate={actions.addRelease} />}
+            {pop && origin && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} origin={origin} onClose={() => setPop(null)} onCreate={onAddRelease} />}
           </div>
         </div>
       </div>

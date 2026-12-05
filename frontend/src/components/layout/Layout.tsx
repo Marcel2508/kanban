@@ -14,7 +14,7 @@ import { DialogHost } from '../Dialog'
 import { PanelLoading } from '../issue-panel/PanelLoading'
 import { IconMenu, IconSearch } from '../ui'
 import { SearchModal } from './SearchModal'
-import { panelDepth } from './panelHistory'
+import { pageChanged, panelDepth } from './panelHistory'
 import { ShortcutsModal } from './ShortcutsModal'
 import { Sidebar } from './Sidebar'
 import { useCurrentProject } from './useCurrentProject'
@@ -45,7 +45,8 @@ export default function Layout() {
   const closeIssue = () => {
     // Opened by a push from this page: go back, so the next "back" leaves the page as expected.
     const depth = panelDepth(location.state)
-    if (depth > 0) {
+    // going back would also undo what changed on the page meanwhile (e.g. the roadmap's filters)
+    if (depth > 0 && !pageChanged(location.state)) {
       navigate(-depth)
       return
     }

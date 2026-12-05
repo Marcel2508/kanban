@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
 import { createIssue, updateIssue, type IssueDetail, type ProjectData } from '../../api'
 import { useInvalidate, useIssues, useRun } from '../../hooks'
@@ -57,7 +58,7 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
             const lane = data.lanes.find((l) => l.id === c.lane_id)
             return (
               <div key={c.id} className="epic-child">
-                <Link to={`?issue=${c.key}`} state={nextPanelState(location.state)} className="subtask">
+                <Link to={withIssue(location.search, c.key)} state={nextPanelState(location.state)} className="subtask">
                   {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                   <span className="issue-key">{c.key}</span>
                   <span className={`subtask-title ${lane?.is_done ? 'done' : ''}`}>{c.title}</span>

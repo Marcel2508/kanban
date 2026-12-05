@@ -17,6 +17,14 @@ export const IconComment = () => <I size={14}><path d="M2.5 3.5h11v7h-6l-3 2.5v-
 export const IconClip = () => <I size={14}><path d="M10.5 5L6 9.5a1.4 1.4 0 002 2L13 6.5a2.8 2.8 0 00-4-4L4 7.5a4.2 4.2 0 006 6l4-4" /></I>
 export const IconSub = () => <I size={14}><path d="M4 2.5v7.5h7M8.5 7.5L11 10l-2.5 2.5" /></I>
 export const IconChevron = () => <I size={14}><path d="M4 6l4 4 4-4" /></I>
+/** Eye-slash: hidden (no access, hidden by hand). */
+export const IconEyeOff = ({ size = 16 }: { size?: number }) => (
+  <I size={size}>
+    <path d="M2 2l12 12" />
+    <path d="M6.6 3.6A6.6 6.6 0 0115 8a8.4 8.4 0 01-1.9 2.4M11 12a6.3 6.3 0 01-3 .7C4.5 12.7 2 10.4 1 8a8 8 0 012.6-3.3" />
+    <path d="M6.6 6.6a2 2 0 002.8 2.8" />
+  </I>
+)
 export const IconEye = () => <I><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></I>
 export const IconLink = () => <I><path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" /></I>
 export const IconTrash = () => <I><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9" /></I>

@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useLocation } from 'react-router'
 import { mockFetch, renderWithProviders } from '../../test/render'
 import RoadmapRoute from './RoadmapPage'
 import { EPICS, roadmapProject } from './testData'
 
 let print: ReturnType<typeof vi.fn>
+
+function Probe() {
+  return <div data-testid="search">{useLocation().search}</div>
+}
+
+/** The roadmap at /p/WEB/roadmap with the given query; returns the preview after "Export PDF". */
+async function openPreview(query = '', name = 'Website Relaunch – Roadmap') {
+  renderWithProviders(<Routes><Route path="/p/:key/roadmap" element={<><RoadmapRoute /><Probe /></>} /></Routes>, { route: `/p/WEB/roadmap${query}` })
+  fireEvent.click(await screen.findByRole('button', { name: 'Export PDF' }))
+  return screen.getByRole('dialog', { name })
+}
+const search = () => new URLSearchParams(screen.getByTestId('search').textContent ?? '')
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -20,7 +32,6 @@ beforeEach(() => {
     'GET /api/theme': { app_name: 'Acme Plan', accent: '#5b5bd6', logo_url: null },
   })
   vi.stubGlobal('fetch', f.fn)
-  renderWithProviders(<Routes><Route path="/p/:key/roadmap" element={<RoadmapRoute />} /></Routes>, { route: '/p/WEB/roadmap' })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -28,56 +39,40 @@ afterEach(() => {
   document.body.classList.remove('rm-printing')
 })
 
-async function openDialog() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Export PDF' }))
-  return screen.getByText('Roadmap as PDF').closest('.modal') as HTMLElement
-}
-
 describe('PDF export', () => {
-  it('dialog defaults: title, period from the roadmap, customer options', async () => {
-    const dlg = await openDialog()
-    expect((within(dlg).getByRole('textbox') as HTMLInputElement).value).toBe('Website Relaunch – Roadmap')
-    expect(within(dlg).getByRole('button', { name: 'From' }).textContent).toContain('October 2026')
-    expect(within(dlg).getByRole('button', { name: 'To' }).textContent).toContain('April 2027')
-    const checked = within(dlg).getAllByRole('checkbox').map((c) => [c.parentElement!.textContent, (c as HTMLInputElement).checked])
-    expect(checked).toEqual([
-      ['Progress', true], ['Releases', true], ['Red “today” line', true], ['Done epics', false], ['Details (list, issue keys, status)', false],
-    ])
-  })
-
-  it('customer version: timeline only, titles with %, no keys or status; opens the print dialog', async () => {
-    const dlg = await openDialog()
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
-    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+  it('customer version of what the roadmap shows: timeline only, titles with %, no keys or status', async () => {
+    const view = await openPreview()
     expect(document.body.classList.contains('rm-printing')).toBe(true)
     expect(view.querySelector('h1')?.textContent).toBe('Website Relaunch – Roadmap')
     expect(view.querySelector('.rmp-head .sub')?.textContent).toBe('As of 30 Nov 2026 · October 2026 to April 2027')
     expect(await within(view).findByText('Acme Plan')).toBeTruthy()
     // no left column, no keys, no status
     expect(view.querySelector('.rmp-side')).toBeNull()
-    expect(view.textContent).not.toMatch(/WEB-\d+/)
-    expect(view.textContent).not.toContain('Doing')
+    expect(view.querySelector('.rmp-sheet')?.textContent).not.toMatch(/WEB-\d+/)
+    expect(view.querySelector('.rmp-sheet')?.textContent).not.toContain('Doing')
     // bars with title and progress in percent; milestone with title and date
     expect(view.querySelector('.rmp-bar')?.textContent).toBe('Checkout & payments57 %')
     expect(view.querySelector('.rmp-dlabel')?.textContent).toBe('Blog migration15 Mar')
-    // done epics are left out by default
+    // done epics are left out (as on the roadmap)
     expect(view.textContent).not.toContain('Hero & home page redesign')
     // releases and the today line with date
     expect([...view.querySelectorAll('.rmp-flag')].map((f) => f.textContent)).toEqual(['◆ 0.9 2 Nov', '◆ 1.1 31 Jan'])
     expect(view.querySelector('.rmp-today span')?.textContent).toBe('Today · 30 Nov')
     expect(view.querySelector('.rmp-foot')?.textContent).toContain('darker part = progress')
-    // A4 landscape page
     expect(view.querySelector('style')?.textContent).toContain('size: A4 landscape')
-    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    // the options sit in the preview: nothing printed before asking
+    const checks = within(view).getAllByRole('checkbox').map((c) => [c.parentElement!.textContent, (c as HTMLInputElement).checked])
+    expect(checks).toEqual([['Progress', true], ['Today line', true], ['Details (list, issue keys, status)', false]])
+    expect(print).not.toHaveBeenCalled()
+    fireEvent.click(within(view).getByRole('button', { name: 'Print / save as PDF' }))
+    expect(print).toHaveBeenCalledTimes(1)
     fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog', { name: 'Website Relaunch – Roadmap' })).toBeNull()
     expect(document.body.classList.contains('rm-printing')).toBe(false)
   })
 
   it('the preview takes the focus; Escape closes it and focus returns to "Export PDF"', async () => {
-    const dlg = await openDialog()
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
-    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+    const view = await openPreview()
     expect(view.getAttribute('aria-modal')).toBe('true')
     expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Print / save as PDF' }))
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -86,22 +81,12 @@ describe('PDF export', () => {
   })
 
   it('a period over 15 months is shown in quarters', async () => {
-    const dlg = await openDialog()
-    fireEvent.click(within(dlg).getByRole('button', { name: 'From' }))
-    fireEvent.click(screen.getByRole('option', { name: 'January 2026' }))
-    fireEvent.click(within(dlg).getByRole('button', { name: 'To' }))
-    fireEvent.click(screen.getByRole('option', { name: 'June 2027' }))
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
-    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+    const view = await openPreview('?from=2026-01&to=2027-06')
     expect([...view.querySelectorAll('.rmp-months span')].map((x) => x.textContent)).toEqual(['Q1 2026', 'Q2', 'Q3', 'Q4', 'Q1 2027', 'Q2'])
   })
 
   it('leaves out epics, releases and the today line outside the period', async () => {
-    const dlg = await openDialog()
-    fireEvent.click(within(dlg).getByRole('button', { name: 'From' }))
-    fireEvent.click(screen.getByRole('option', { name: 'February 2027' }))
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
-    const view = screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })
+    const view = await openPreview('?from=2027-02&to=2027-04')
     expect(view.querySelector('.rmp-head .sub')?.textContent).toBe('As of 30 Nov 2026 · February 2027 to April 2027')
     expect([...view.querySelectorAll('.rmp-months span')].map((x) => x.textContent)).toEqual(['Feb 2027', 'Mar', 'Apr'])
     // Checkout & payments ends in January; only the milestone in March is left
@@ -111,21 +96,63 @@ describe('PDF export', () => {
     expect(view.querySelector('.rmp-today')).toBeNull()
   })
 
-  it('details version: list with keys, status and counts; options switch parts off', async () => {
-    const dlg = await openDialog()
-    fireEvent.click(within(dlg).getByLabelText('Details (list, issue keys, status)'))
-    fireEvent.click(within(dlg).getByLabelText('Done epics'))
-    fireEvent.click(within(dlg).getByLabelText('Releases'))
-    fireEvent.click(within(dlg).getByLabelText('Red “today” line'))
-    fireEvent.change(within(dlg).getByRole('textbox'), { target: { value: 'Internal plan' } })
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Create PDF' }))
-    const view = screen.getByRole('dialog', { name: 'Internal plan' })
-    const sides = [...view.querySelectorAll('.rmp-side')]
+  it('details version and the other options go into the URL; the title is edited in the preview', async () => {
+    const view = await openPreview('?status=all&hiderel=1,2')
+    fireEvent.click(within(view).getByLabelText('Details (list, issue keys, status)'))
+    fireEvent.click(within(view).getByLabelText('Today line'))
+    const title = within(view).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(title, { target: { value: 'Internal plan' } })
+    fireEvent.blur(title)
+    const p = search()
+    expect([p.get('details'), p.get('today'), p.get('title'), p.get('progress')]).toEqual(['1', '0', 'Internal plan', null])
+    const sheet = screen.getByRole('dialog', { name: 'Internal plan' })
+    const sides = [...sheet.querySelectorAll('.rmp-side')]
     expect(sides.map((s) => s.querySelector('.issue-key')?.textContent)).toEqual(['WEB-24', 'WEB-18', 'WEB-22'])
     expect(sides[1]!.textContent).toContain('Doing')
     expect(sides[1]!.textContent).toContain('4 of 7')
-    expect(view.querySelector('.rmp-row:nth-child(2) .rmp-bar')?.textContent).toBe('Checkout & payments4/7')
-    expect(view.querySelectorAll('.rmp-flag')).toHaveLength(0)
-    expect(view.querySelector('.rmp-today')).toBeNull()
+    expect(sheet.querySelector('.rmp-row:nth-child(2) .rmp-bar')?.textContent).toBe('Checkout & payments4/7')
+    expect(sheet.querySelectorAll('.rmp-flag')).toHaveLength(0)
+    expect(sheet.querySelector('.rmp-today')).toBeNull()
+  })
+
+  it('a link brings the options along', async () => {
+    const view = await openPreview('?title=For%20customers&progress=0', 'For customers')
+    expect(view.querySelector('h1')?.textContent).toBe('For customers')
+    expect(view.querySelector('.rmp-bar')?.textContent).toBe('Checkout & payments')
+    expect((within(view).getByLabelText('Progress') as HTMLInputElement).checked).toBe(false)
+    // the default title again (Enter leaves the field and saves): no title in the URL
+    const title = within(view).getByRole('textbox', { name: 'Title' }) as HTMLInputElement
+    act(() => title.focus())
+    fireEvent.change(title, { target: { value: 'Website Relaunch – Roadmap' } })
+    fireEvent.keyDown(title, { key: 'Enter' })
+    await waitFor(() => expect(search().get('title')).toBeNull())
+  })
+
+  it('Escape in the title field drops the edit and keeps the preview open; the next Escape closes it', async () => {
+    const view = await openPreview()
+    const title = within(view).getByRole('textbox', { name: 'Title' }) as HTMLInputElement
+    act(() => title.focus())
+    fireEvent.change(title, { target: { value: 'Draft' } })
+    fireEvent.keyDown(title, { key: 'Escape' })
+    expect(search().get('title')).toBeNull()
+    expect(title.value).toBe('Website Relaunch – Roadmap')
+    expect(screen.getByRole('dialog', { name: 'Website Relaunch – Roadmap' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Website Relaunch – Roadmap' })).toBeNull()
+  })
+
+  it('shows only what the view shows: hidden epics, narrowed releases, nothing left', async () => {
+    let view = await openPreview('?hide=WEB-22')
+    expect([...view.querySelectorAll('.rmp-row')].map((r) => r.textContent)).toEqual([expect.stringContaining('Checkout & payments')])
+    // the automatic period follows the epics shown
+    expect(view.querySelector('.rmp-head .sub')?.textContent).toBe('As of 30 Nov 2026 · October 2026 to February 2027')
+    // narrowed by a hidden epic: only the release of Checkout
+    expect([...view.querySelectorAll('.rmp-flag')].map((f) => f.textContent)).toEqual(['◆ 1.1 31 Jan'])
+    cleanup()
+    view = await openPreview('?hide=WEB-18,WEB-22&progress=0&today=0')
+    expect(view.textContent).toContain('There are no epics in the chosen period.')
+    const foot = view.querySelector('.rmp-foot')?.textContent ?? ''
+    expect(foot).toContain('Bar: planned period')
+    expect(foot).not.toMatch(/progress|release|today/)
   })
 })

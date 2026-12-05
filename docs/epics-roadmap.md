@@ -103,8 +103,27 @@ Epics without one wait in the tray **No target date** below the timeline.
 
 Hovering a bar (or focusing it with the keyboard) shows period, target date (and whether it comes from the version),
 target version, progress, status and assignee; a click opens
-the epic in the side panel. Filters: **Status** (**Open only** by default, or **Open + done**) and, once the project has
-versions, **Version** (one version, or epics without version).
+the epic in the side panel.
+
+**Filters** decide what the roadmap shows, on screen and in the PDF:
+
+| Filter | Shows |
+|---|---|
+| **Status** | **Open only** (default) or **Open + done** |
+| **Version** | one version, or epics without version (once the project has versions) |
+| **With label** / **Without label** | epics with at least one of the chosen labels / with none of them (the epic's own labels; once the project has labels) |
+| **Period** | **Automatic** (around the epics, default), **From now, 3/6/12 months** (moves along with the current month) or a **fixed period** (stays as it is). With a chosen period the timeline shows exactly those months and only the epics that reach into them; the tray stays |
+| **Releases** | which release flags appear: all versions with a release date; with a version, label or hidden-epic filter only the versions of the epics shown, so a customer view doesn't show internal releases. Single releases can be switched on or off |
+
+The eye at the right of an epic's row (on hover or keyboard focus, always on touch screens) **hides** that epic;
+**n hidden** in the filter bar shows single ones or all of them again. **Reset** goes back to the default filters and
+period; the PDF options stay.
+
+**Shareable view.** Filters, period, hidden epics and the PDF options are part of the page's address. **Copy link**
+copies it: whoever opens it (members of the project) sees the same view with today's data, e.g. one link “Roadmap for
+customers” for the whole team. New epics show up there when they pass the filters; only what was hidden by hand stays
+hidden. So for a customer view prefer **With label** (e.g. a label “customer”: only epics carrying it get through) over
+hiding: a new internal epic then stays out by itself. Labels or versions deleted after the link was made are ignored.
 
 **Zoom.** **Months**, **Quarters** or **Year**; the choice is remembered on the device. **Today** scrolls back to
 today. To scroll sideways, grab an empty spot of the timeline with the mouse and drag (or use the scrollbar / a
@@ -130,7 +149,8 @@ the epic type preselected.
 
 **On a phone** the roadmap is a list instead of a timeline: epic cards grouped by the month of their target date, with
 period, progress, status and version, and the epics without target date at the end. Tap a card to open the epic;
-dates are changed in the epic's panel. The Status and Version filters are there too; zoom, Today and the legend are not.
+dates are changed in the epic's panel. The filters are there too (hiding single epics only on larger screens); zoom,
+Today and the legend are not.
 
 <img src="screenshots/mobile-roadmap.png" alt="Roadmap on a phone" width="260">
 
@@ -139,28 +159,28 @@ PDF.
 
 ## Roadmap as PDF
 
-**Export PDF** at the top of the roadmap (once the project has an epic) opens a dialog:
+**Export PDF** at the top of the roadmap (once the project has an epic) shows a **print preview** of what the roadmap
+shows: its filters, period, hidden epics and release flags (see above; with the automatic period the months around the
+epics shown). The preview's toolbar has the PDF's own options:
 
 | Option | Meaning |
 |---|---|
 | **Title** | Heading of the document (default: “*Project* – Roadmap”) |
-| **From / To** | The months to show (default: the period of the epics until one month after the last target date, always including last month to next month) |
 | **Progress** | Progress in the bars, labelled as a percentage (customer version) or “3/8” (with Details, where the list also shows “3 of 8”) |
-| **Releases** | Release flags and lines |
-| **Red “today” line** | Marks today |
-| **Done epics** | Also include finished epics (off by default) |
+| **Today line** | Marks today in red |
 | **Details (list, issue keys, status)** | The internal version (off by default) |
+
+They are part of the page's address too, so a copied link brings them along.
 
 Without **Details** you get the **customer version**: only the timeline over the full width, with epic titles and
 progress, but no issue keys, assignees or status. **Details** adds a list of the epics with their keys and status next
-to the timeline. The PDF shows every epic with a target date whose bar or milestone falls into the chosen period (bars
-that reach beyond it are cut off at its edges, e.g. a February–June epic in a January–March PDF); done epics only with
-**Done epics**. The roadmap's Status and Version filters do not apply. Long periods (more than 15 months) are shown in
-quarters.
+to the timeline. The PDF shows every epic with a target date whose bar or milestone falls into the period (bars that
+reach beyond it are cut off at its edges, e.g. a February–June epic in a January–March PDF); epics without target date
+are left out. Long periods (more than 15 months) are shown in quarters.
 
-**Create PDF** shows a preview (A4 landscape, with app logo, “as of” date and a legend) and opens the browser's
-**print dialog**: choose **Save as PDF** as the printer (and landscape, if your browser doesn't pick it). **Print / save
-as PDF** in the preview opens the dialog again; **Close** or <kbd>Esc</kbd> goes back to the roadmap.
+**Print / save as PDF** opens the browser's **print dialog**: choose **Save as PDF** as the printer (and landscape, if
+your browser doesn't pick it). The page is A4 landscape, with app logo, “as of” date and a legend. **Close** or
+<kbd>Esc</kbd> goes back to the roadmap.
 
 ## API and MCP
 

@@ -1,24 +1,27 @@
 // Roadmap page (/p/KEY/roadmap): the project's epics on a timeline (desktop) or as a list grouped
-// by month (mobile), the "no target date" tray, release flags and the PDF export.
+// by month (mobile), the "no target date" tray, release flags and the PDF export. Filters, period,
+// hidden epics and the PDF's options live in the URL (view.ts): a link reopens the same view.
 
 import { useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { Picker } from '../../components/Picker'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
-import { nextPanelState } from '../../components/layout/panelHistory'
-import { Empty, EmptyState, IconChevronDown, IconDownload, IconPlus, ListSkeleton } from '../../components/ui'
+import { nextPanelState, pageChangedState } from '../../components/layout/panelHistory'
+import { Empty, EmptyState, IconDownload, IconLink, IconPlus, ListSkeleton, toast } from '../../components/ui'
 import { useIssues, useProject, useProjectEvents } from '../../hooks'
 import { errorText, useT } from '../../i18n'
+import { copyText } from '../../lib/clipboard'
 import { epicType as findEpicType } from '../../lib/epics'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { useMobileLayout, useRoadmapActions, useZoom } from './hooks'
-import { applyRoadmapFilter, datesOf, defaultFilter, epicRows, sortScheduled, unscheduled, type RoadmapFilter } from './model'
+import { datesOf, epicRows, isScheduled, sortScheduled, unscheduled } from './model'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
+import { RoadmapFilters } from './Filters'
 import { RoadmapList } from './RoadmapList'
 import { IconRoadmap } from './parts'
-import { PdfDialog, PrintView, type PrintOptions } from './Pdf'
+import { PrintView } from './Pdf'
 import { Timeline } from './Timeline'
-import { defaultRange, todayIso, ZOOMS } from './scale'
+import { placement, todayIso, ZOOMS } from './scale'
+import { defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, writeView, type RoadmapView } from './view'
 import './roadmap.css'
 
 /** Remount per project so local state never leaks across projects. */
@@ -33,17 +36,19 @@ function Roadmap() {
   const t = useT()
   const navigate = useNavigate()
   const location = useLocation()
-  const [, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const project = useProject(projectKey)
   const issues = useIssues(projectKey)
   const actions = useRoadmapActions(projectKey)
   const mobile = useMobileLayout()
   const [zoom, setZoom] = useZoom()
-  const [filter, setFilter] = useState<RoadmapFilter>(defaultFilter)
+  const urlView = useMemo(() => parseView(params), [params])
+  // Replaces the history entry: filters are no steps "back" goes through. Under an open panel, its
+  // close must not go back past the change (pageChangedState).
+  const setView = (v: RoadmapView) => setParams(writeView(params, v), { replace: true, state: pageChangedState(location.state) })
   const [todayTick, setTodayTick] = useState(0)
-  const [pdfOpen, setPdfOpen] = useState(false)
-  const [printing, setPrinting] = useState<PrintOptions | null>(null)
-  // focus goes back to "Export PDF" when the dialog or the print preview closes
+  const [printing, setPrinting] = useState(false)
+  // focus goes back to "Export PDF" when the print preview closes
   const exportBtn = useRef<HTMLButtonElement>(null)
   const backToExport = () => exportBtn.current?.focus({ preventScroll: true })
   const data = project.data
@@ -54,21 +59,47 @@ function Roadmap() {
 
   useProjectEvents(projectKey, () => navigate('/'))
 
+  // labels and versions deleted since the link was made filter nothing
+  const view = useMemo(() => (data ? effectiveView(urlView, data.labels, data.versions) : urlView), [urlView, data])
   const rows = useMemo(() => (data && issues.data ? epicRows(issues.data, data.issue_types, data.lanes, data.versions) : []), [data, issues.data])
-  const filtered = useMemo(() => applyRoadmapFilter(rows, filter), [rows, filter])
-  const scheduled = useMemo(() => sortScheduled(filtered), [filtered])
-  const tray = useMemo(() => unscheduled(filtered), [filtered])
+  const period = useMemo(() => periodRange(view.period, today), [view.period, today])
+  const { filtered, shown, hidden } = useMemo(() => {
+    const s = splitHidden(filterRows(rows, view), view)
+    // with a chosen period only the epics that reach into it (the tray stays: its epics have no date)
+    return { filtered: s.shown, hidden: s.hidden, shown: period ? s.shown.filter((r) => !isScheduled(r) || placement(datesOf(r).start, r.target, period)) : s.shown }
+  }, [rows, view, period])
+  const scheduled = useMemo(() => sortScheduled(shown), [shown])
+  const tray = useMemo(() => unscheduled(shown), [shown])
+  const flagChoices = useMemo(() => releaseChoices(data?.versions ?? [], shown, view, hidden.length), [data, shown, view, hidden.length])
+  const flags = useMemo(() => flagChoices.filter((c) => c.shown).map((c) => c.version), [flagChoices])
 
   if (project.isError) return <div className="page"><Empty>{errorText(t, project.error)}</Empty></div>
   if (issues.isError) return <div className="page"><Empty>{errorText(t, issues.error)}</Empty></div>
   if (!data || !issues.data) return <ListSkeleton />
 
-  const open = (issueKey: string) => setParams({ issue: issueKey }, { state: nextPanelState(location.state) })
-  const noDates = filtered.length > 0
-
-  const versionLabel = filter.version === 'all' ? `${t('roadmap.version')}: ${t('roadmap.version.all')}`
-    : filter.version === 'none' ? t('roadmap.version.none')
-      : data.versions.find((v) => String(v.id) === filter.version)?.name ?? t('roadmap.version')
+  const open = (issueKey: string) => {
+    const next = new URLSearchParams(params)
+    next.set('issue', issueKey)
+    setParams(next, { state: nextPanelState(location.state) })
+  }
+  const hide = (issueKey: string) => setView({ ...view, hidden: [...urlView.hidden, issueKey] })
+  // "no epic has a date yet" only when that is true, not when the period leaves the dated ones out
+  const noDates = filtered.length > 0 && !filtered.some(isScheduled)
+  // a release created in a narrowed view would get no flag: show it by hand
+  const addRelease = (name: string, date: string) =>
+    actions.addRelease(name, date, (v) => {
+      if (!releaseChoices([...(data?.versions ?? []), v], shown, view, hidden.length).find((c) => c.version.id === v.id)?.shown) {
+        setView({ ...view, showReleases: [...view.showReleases, v.id] })
+      }
+    })
+  const copyLink = async () => {
+    const link = new URLSearchParams(params)
+    link.delete('issue')
+    const q = link.toString()
+    const ok = await copyText(`${window.location.origin}/p/${projectKey}/roadmap${q ? `?${q}` : ''}`)
+    toast(ok ? t('app.copied') : t('app.copyManual'), ok ? undefined : 'err')
+  }
+  const changed = isChanged(urlView)
 
   let body
   if (!et) {
@@ -104,32 +135,9 @@ function Roadmap() {
               <button type="button" className="btn btn-sm" onClick={() => setTodayTick((n) => n + 1)}>{t('roadmap.today')}</button>
             </>
           )}
-          <Picker
-            className={`pill ${filter.status !== defaultFilter.status ? 'active' : ''}`}
-            ariaLabel={t('roadmap.status')}
-            value={filter.status}
-            onChange={(v) => setFilter({ ...filter, status: v === 'open' ? 'open' : 'all' })}
-            options={[{ value: 'all', label: t('roadmap.status.all') }, { value: 'open', label: t('roadmap.status.open') }]}
-          >
-            <span className="label">{t('roadmap.status')}: {filter.status === 'open' ? t('roadmap.status.open') : t('roadmap.status.all')}</span>
-            <span className="caret"><IconChevronDown /></span>
-          </Picker>
-          {data.versions.length > 0 && (
-            <Picker
-              className={`pill ${filter.version !== 'all' ? 'active' : ''}`}
-              ariaLabel={t('roadmap.version')}
-              value={filter.version}
-              searchable={data.versions.length > 8}
-              onChange={(v) => setFilter({ ...filter, version: v })}
-              options={[
-                { value: 'all', label: t('roadmap.version.all') },
-                { value: 'none', label: t('roadmap.version.none') },
-                ...data.versions.map((v) => ({ value: String(v.id), label: v.name, dim: v.released })),
-              ]}
-            >
-              <span className="label">{versionLabel}</span>
-              <span className="caret"><IconChevronDown /></span>
-            </Picker>
+          <RoadmapFilters view={view} onChange={setView} labels={data.labels} versions={data.versions} releases={flagChoices} hidden={hidden} today={today} />
+          {changed && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setView({ ...defaultView, print: view.print })}>{t('roadmap.reset')}</button>
           )}
           {!mobile && (
             <div className="rm-legend" aria-hidden>
@@ -141,21 +149,24 @@ function Roadmap() {
           )}
         </div>
         {mobile ? (
-          <RoadmapList rows={filtered} epicType={et} emptyText={t('roadmap.noMatch')} onOpen={open} />
+          <RoadmapList rows={shown} epicType={et} emptyText={t('roadmap.noMatch')} onOpen={open} />
         ) : (
           <Timeline
             rows={scheduled}
             tray={tray}
-            versions={data.versions}
+            versions={flags}
             members={data.members}
             epicType={et}
             zoom={zoom}
+            fixedRange={period}
             today={today}
             todayTick={todayTick}
             canEdit={canEdit}
             emptyText={noDates ? <><b>{t('roadmap.noDates')}</b>{canEdit && <span> {t('roadmap.noDatesHint')}</span>}</> : t('roadmap.noMatch')}
             onOpen={open}
+            onHide={hide}
             actions={actions}
+            onAddRelease={addRelease}
           />
         )}
       </>
@@ -172,7 +183,10 @@ function Roadmap() {
         <div className="head-actions">
           {!canEdit && <span className="badge">{t('app.readonly')}</span>}
           {et && rows.length > 0 && (
-            <button ref={exportBtn} className="btn" onClick={() => setPdfOpen(true)} title={t('roadmap.exportPdf')}><IconDownload /> <span className="btn-label">{t('roadmap.exportPdf')}</span></button>
+            <>
+              <button className="btn rm-copy" onClick={() => void copyLink()} title={t('roadmap.copyLinkHint')} aria-label={t('roadmap.copyLink')}><IconLink /> <span className="btn-label">{t('roadmap.copyLink')}</span></button>
+              <button ref={exportBtn} className="btn" onClick={() => setPrinting(true)} title={t('roadmap.exportPdf')}><IconDownload /> <span className="btn-label">{t('roadmap.exportPdf')}</span></button>
+            </>
           )}
           {et && canEdit && (
             <button className="btn btn-primary" onClick={() => setCreating(true)} title={`${t('roadmap.newEpic')} (C)`}><IconPlus /> <span className="btn-label">{t('roadmap.newEpic')}</span> <kbd>C</kbd></button>
@@ -182,15 +196,19 @@ function Roadmap() {
 
       {body}
 
-      {pdfOpen && (
-        <PdfDialog
-          projectName={data.project.name}
-          range={defaultRange(sortScheduled(rows).map(datesOf), today)}
-          onClose={() => { setPdfOpen(false); backToExport() }}
-          onCreate={(o) => { setPdfOpen(false); setPrinting(o) }}
+      {printing && et && (
+        <PrintView
+          opts={view.print}
+          defaultTitle={t('roadmap.pdf.defaultTitle', { p: data.project.name })}
+          rows={shown}
+          versions={flags}
+          range={printRange(view.period, shown, today)}
+          epicType={et}
+          today={today}
+          onChange={(print) => setView({ ...view, print })}
+          onClose={() => { setPrinting(false); backToExport() }}
         />
       )}
-      {printing && et && <PrintView opts={printing} rows={rows} versions={data.versions} epicType={et} today={today} onClose={() => { setPrinting(null); backToExport() }} />}
       {creating && et && data && <LazyCreateIssueModal data={data} defaults={{ type_id: et.id }} onClose={() => setCreating(false)} onCreated={(i) => open(i.key)} />}
     </div>
   )

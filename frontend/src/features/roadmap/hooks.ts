@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { createVersion, qk, updateIssue, updateVersion, type Issue, type ProjectData } from '../../api'
+import { createVersion, qk, updateIssue, updateVersion, type Issue, type ProjectData, type Version } from '../../api'
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { isMobileLayout, MOBILE_MEDIA } from '../../lib/viewport'
@@ -39,9 +39,13 @@ export function useRoadmapActions(projectKey: string) {
     return res.ok
   }, [qc, run, invalidate, projectKey])
 
-  const addRelease = useCallback(async (name: string, releaseDate: string) => {
+  /** Creates a release; onCreated gets the new version (e.g. to show its flag in a filtered view). */
+  const addRelease = useCallback(async (name: string, releaseDate: string, onCreated?: (v: Version) => void) => {
     const res = await run(() => createVersion(projectKey, name, releaseDate), t('roadmap.releaseCreated', { name }))
-    if (res.ok) invalidate.project(projectKey)
+    if (res.ok) {
+      onCreated?.(res.value)
+      invalidate.project(projectKey)
+    }
     return res.ok
   }, [run, invalidate, projectKey, t])
 

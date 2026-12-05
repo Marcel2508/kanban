@@ -115,8 +115,9 @@ components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,
              gitlab, links, notifications, oidc, roadmap, settings, theme, transfer (project export ZIP, admin
-             import). roadmap/: scale.ts (date math), model.ts (rows), Timeline, RoadmapList (phones), Pdf.tsx
-             (print view + browser print dialog, no PDF library)
+             import). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden epics,
+             release flags, PDF options: all in the URL), Filters, Timeline, RoadmapList (phones), Pdf.tsx (print
+             view + browser print dialog, no PDF library)
 test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicker.ts (pickDate)
 ```
 

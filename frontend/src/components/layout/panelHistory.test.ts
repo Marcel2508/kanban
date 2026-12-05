@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextPanelState, panelDepth } from './panelHistory'
+import { nextPanelState, pageChanged, pageChangedState, panelDepth } from './panelHistory'
 
 describe('panelHistory', () => {
   it('reads the depth defensively', () => {
@@ -12,5 +12,12 @@ describe('panelHistory', () => {
   it('stacks panels', () => {
     expect(nextPanelState(null)).toEqual({ panel: 1 })
     expect(nextPanelState({ panel: 1 })).toEqual({ panel: 2 })
+  })
+  it('remembers a change of the page under the panel, also for panels opened on top', () => {
+    expect(pageChangedState(null)).toBeNull() // no panel: nothing to remember
+    const changed = pageChangedState({ panel: 1 })
+    expect([pageChanged(changed), panelDepth(changed)]).toEqual([true, 1])
+    expect(pageChanged(nextPanelState(changed))).toBe(true)
+    expect(pageChanged(nextPanelState({ panel: 1 }))).toBe(false)
   })
 })

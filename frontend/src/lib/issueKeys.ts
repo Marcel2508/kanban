@@ -9,6 +9,8 @@ const KEY = '([A-Z][A-Z0-9]{1,9})-(\\d{1,9})'
  * is no letter, digit, "_", "-" or "@" (an @mention), and no letter, digit or "_" follows.
  */
 const KEY_IN_TEXT = new RegExp(`(^|[^\\p{L}\\p{N}_@-])${KEY}(?![\\p{L}\\p{N}_])`, 'gu')
+/** A whole issue key ("WEB-12"), nothing around it. */
+export const ISSUE_KEY = new RegExp(`^${KEY.replace(/[()]/g, '')}$`)
 const KEY_PATH = new RegExp(`^/i/(${KEY.replace(/[()]/g, '')})$`)
 
 export type TextPart = string | { key: string }

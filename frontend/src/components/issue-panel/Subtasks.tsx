@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
 import { createIssue, type IssueDetail, type ProjectData } from '../../api'
 import { useRun } from '../../hooks'
@@ -25,7 +26,7 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
           {issue.subtasks.map((s) => {
             const lane = data.lanes.find((l) => l.id === s.lane_id)
             return (
-              <Link key={s.id} to={`?issue=${s.key}`} state={nextPanelState(location.state)} className="subtask">
+              <Link key={s.id} to={withIssue(location.search, s.key)} state={nextPanelState(location.state)} className="subtask">
                 {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                 <span className="issue-key">{s.key}</span>
                 <span className={`subtask-title ${lane?.is_done ? 'done' : ''}`}>{s.title}</span>

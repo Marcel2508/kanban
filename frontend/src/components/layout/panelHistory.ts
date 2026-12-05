@@ -9,4 +9,13 @@ export function panelDepth(state: unknown): number {
 }
 
 /** History state for an entry that opens (another) panel on top of the current location. */
-export const nextPanelState = (state: unknown) => ({ panel: panelDepth(state) + 1 })
+export const nextPanelState = (state: unknown) => ({ panel: panelDepth(state) + 1, ...(pageChanged(state) && { pageChanged: true }) })
+
+/**
+ * State for a change of the page under an open panel (e.g. the roadmap's filters, kept in the URL):
+ * closing the panel must not go back past it, so it only removes the panel then.
+ */
+export const pageChangedState = (state: unknown) => (panelDepth(state) > 0 ? { panel: panelDepth(state), pageChanged: true } : state)
+
+/** Whether the page under the panel changed since the panel opened (see pageChangedState). */
+export const pageChanged = (state: unknown) => (state as { pageChanged?: unknown } | null)?.pageChanged === true
