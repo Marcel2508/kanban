@@ -430,6 +430,21 @@ CREATE TABLE portal_mail (
 );
 CREATE INDEX portal_mail_next ON portal_mail(next_at);
 `,
+	// 19: a customer ticket's conversation (replies, shared files) belongs to one customer: it never
+	// moves to another customer (conversation_customer_id). Replies of customers stay marked as such
+	// when their account is gone or was not imported (comments.from_customer).
+	`
+ALTER TABLE issues ADD COLUMN conversation_customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL;
+UPDATE issues SET conversation_customer_id = customer_id WHERE customer_id IS NOT NULL;
+ALTER TABLE comments ADD COLUMN from_customer INTEGER NOT NULL DEFAULT 0;
+UPDATE comments SET from_customer = 1 WHERE user_id IN (SELECT id FROM users WHERE customer_id IS NOT NULL);
+DROP TRIGGER issue_log_comment;
+CREATE TRIGGER issue_log_comment AFTER INSERT ON comments BEGIN
+	INSERT INTO issue_log (issue_id, kind, comment_id, external, by_customer, at)
+	VALUES (NEW.issue_id, 'comment', NEW.id, NEW.visibility = 'external',
+		NEW.from_customer OR COALESCE((SELECT customer_id IS NOT NULL FROM users WHERE id = NEW.user_id), 0), NEW.created_at);
+END;
+`,
 }
 
 // contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case

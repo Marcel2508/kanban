@@ -125,7 +125,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
           <button role="tab" aria-selected={tab === 'activity'} className={tab === 'activity' ? 'on' : ''} onClick={() => setTab('activity')}>{t('issue.activity')}</button>
         </div>
         {tab === 'comments'
-          ? <Comments issue={issue} members={data.members} canEdit={canEdit} onChange={refresh} customer={customerOf(issue, data)?.name} />
+          ? <Comments key={issue.key} issue={issue} members={data.members} canEdit={canEdit} onChange={refresh} customer={customerOf(issue, data)?.name} />
           : <ActivityList activities={issue.activities} />}
         </div>
         </div>

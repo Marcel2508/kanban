@@ -4,7 +4,7 @@ import { SettingsSection } from '../../components/Settings'
 import { ListSkeleton } from '../../components/ui'
 import { useRun } from '../../hooks'
 import { useT } from '../../i18n'
-import { NameInput } from '../../pages/project-settings/fields'
+import { NameInput } from '../../components/NameInput'
 import { listCustomers, renameCustomer } from './api'
 import './support.css'
 
@@ -25,12 +25,13 @@ export default function CustomersAdmin() {
   return (
     <SettingsSection title={t('support.admin')} description={t('support.adminIntro')}>
       {q.data.length === 0 ? <p className="muted">{t('support.adminNone')}</p> : (
-        <table className="table cust-admin">
+        <table className="table">
+          <thead><tr><th>{t('support.customer')}</th><th>{t('support.accounts')}</th><th>{t('support.boards')}</th></tr></thead>
           <tbody>
             {q.data.map((c) => (
               <tr key={c.id}>
-                <td><NameInput className="cust-name" value={c.name} ariaLabel={`${t('support.rename')}: ${c.name}`} disabled={false} onSave={(name) => rename(c.id, name)} /></td>
-                <td className="muted small">{t('support.accountsN', { n: c.accounts })}</td>
+                <td><NameInput value={c.name} ariaLabel={`${t('support.rename')}: ${c.name}`} disabled={false} onSave={(name) => rename(c.id, name)} /></td>
+                <td className="muted small">{c.accounts}</td>
                 <td className="muted small">{(c.projects ?? []).join(', ')}</td>
               </tr>
             ))}

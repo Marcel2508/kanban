@@ -19,7 +19,7 @@ export const notificationsI18n = {
     'notif.kind.comment': '{actor} hat {key} kommentiert',
     'notif.kind.mention': '{actor} hat dich in {key} erwähnt',
     'notif.kind.gitlab_mr': '{actor}: Merge Request zu {key}',
-    'notif.kind.customer_ticket': '{actor} hat die Kundenanfrage {key} erstellt',
+    'notif.kind.customer_ticket': '{actor} hat das Kundenticket {key} angelegt',
     'notif.kind.generic': '{actor} hat {key} aktualisiert',
   },
   en: {
@@ -40,7 +40,7 @@ export const notificationsI18n = {
     'notif.kind.comment': '{actor} commented on {key}',
     'notif.kind.mention': '{actor} mentioned you in {key}',
     'notif.kind.gitlab_mr': '{actor}: merge request for {key}',
-    'notif.kind.customer_ticket': '{actor} opened the customer request {key}',
+    'notif.kind.customer_ticket': '{actor} opened the customer ticket {key}',
     'notif.kind.generic': '{actor} updated {key}',
   },
 }

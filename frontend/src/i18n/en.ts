@@ -471,6 +471,6 @@ export const en: Record<keyof typeof de, string> = {
   'err.self_delete': 'You cannot delete your own account.',
   'err.too_large': 'The file is too large.',
   'err.smtp_failed': 'Delivery failed: {m}',
-  'err.smtp_not_configured': 'SMTP is not configured.',
+  'err.smtp_not_configured': 'Email is not set up (Administration → Email).',
   'err.generic': 'Something went wrong: {m}',
 }

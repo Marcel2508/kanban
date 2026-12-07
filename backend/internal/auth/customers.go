@@ -1,8 +1,10 @@
 package auth
 
 // Customers (companies) and their accounts. A customer account (users.customer_id) only reaches
-// the customer portal. Admins manage every customer; owners of a support board create customers
-// there (see projects) and invite accounts of the customers that have access to their board.
+// the customer portal, where it sees its customer's tickets on every board the customer has access
+// to. So only someone responsible for all of those boards may add accounts: admins, or the owner
+// of every board the customer has access to. Owners create new customers for their board (see
+// projects); giving an existing customer access to another board is for admins.
 
 import (
 	"database/sql"
@@ -15,6 +17,7 @@ import (
 	"kanban/internal/store"
 	"kanban/internal/textx"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -25,38 +28,27 @@ type CustomerListItem struct {
 	Projects []string `json:"projects,omitempty"` // keys of the boards it has access to (admins)
 }
 
-// ownsSupportBoard reports whether u owns a support board (admins: always). customerID > 0
-// narrows it to boards that customer has access to.
-func (svc *Service) ownsSupportBoard(u *domain.User, customerID int64) (bool, error) {
+// managesCustomer reports whether u may see and add accounts of customer id: admins, and owners
+// of every board the customer has access to (at least one).
+func (svc *Service) managesCustomer(u *domain.User, id int64) (bool, error) {
 	if u.IsAdmin {
 		return true, nil
 	}
-	q := `SELECT COUNT(*) FROM projects p JOIN project_members m ON m.project_id = p.id AND m.user_id = ? AND m.role = 'owner' WHERE p.is_support = 1`
-	args := []any{u.ID}
-	if customerID > 0 {
-		q += ` AND p.id IN (SELECT project_id FROM project_customers WHERE customer_id = ?)`
-		args = append(args, customerID)
-	}
-	var n int
-	err := svc.DB.QueryRow(q, args...).Scan(&n)
-	return n > 0, err
+	var boards, owned int
+	err := svc.DB.QueryRow(`SELECT COUNT(*), COUNT(m.user_id) FROM project_customers pc
+		LEFT JOIN project_members m ON m.project_id = pc.project_id AND m.user_id = ? AND m.role = 'owner'
+		WHERE pc.customer_id = ?`, u.ID, id).Scan(&boards, &owned)
+	return boards > 0 && owned == boards, err
 }
 
-// ListCustomers serves GET /api/customers: every customer for admins (with accounts and boards),
-// names only for owners of a support board (to give one of them access).
+// ListCustomers serves GET /api/customers (admins): every customer with its active accounts and
+// the boards it has access to.
 func (svc *Service) ListCustomers(w http.ResponseWriter, r *http.Request, u *domain.User) error {
-	ok, err := svc.ownsSupportBoard(u, 0)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return httpx.ErrForbidden
-	}
 	out, err := store.ScanAll(svc.DB, func(s store.Scanner) (CustomerListItem, error) {
 		var c CustomerListItem
 		var keys string
 		err := s.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.Accounts, &keys)
-		if keys != "" && u.IsAdmin {
+		if keys != "" {
 			c.Projects = strings.Split(keys, ",")
 		}
 		return c, err
@@ -71,26 +63,6 @@ func (svc *Service) ListCustomers(w http.ResponseWriter, r *http.Request, u *dom
 	return nil
 }
 
-// InsertCustomer creates a customer (409 customer_exists when the name is taken).
-func InsertCustomer(q store.Querier, name string, now string) (*domain.Customer, error) {
-	name = textx.CleanName(name)
-	if name == "" {
-		return nil, httpx.BadRequest("name required")
-	}
-	if err := textx.TooLong(name, textx.MaxShortText, "name"); err != nil {
-		return nil, err
-	}
-	res, err := q.Exec(`INSERT INTO customers (name, created_at) VALUES (?, ?)`, name, now)
-	if store.IsUniqueErr(err) {
-		return nil, httpx.NewError(409, "customer_exists", "a customer with this name exists")
-	}
-	if err != nil {
-		return nil, err
-	}
-	id, _ := res.LastInsertId()
-	return &domain.Customer{ID: id, Name: name, CreatedAt: now}, nil
-}
-
 // CreateCustomer serves POST /api/customers {name} (admins).
 func (svc *Service) CreateCustomer(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	var in struct {
@@ -99,7 +71,7 @@ func (svc *Service) CreateCustomer(w http.ResponseWriter, r *http.Request, u *do
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	c, err := InsertCustomer(svc.DB, in.Name, clock.Stamp(svc.Clock))
+	c, err := projects.InsertCustomer(svc.DB, in.Name, clock.Stamp(svc.Clock))
 	if err != nil {
 		return err
 	}
@@ -150,8 +122,7 @@ func (svc *Service) customerName(id int64) (string, error) {
 	return name, err
 }
 
-// ListCustomerAccounts serves GET /api/customers/{id}/accounts (admins and owners of a support
-// board the customer has access to).
+// ListCustomerAccounts serves GET /api/customers/{id}/accounts (see managesCustomer).
 func (svc *Service) ListCustomerAccounts(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := svc.manageableCustomer(r, u)
 	if err != nil {
@@ -174,7 +145,7 @@ func (svc *Service) manageableCustomer(r *http.Request, u *domain.User) (int64, 
 	if _, err := svc.customerName(id); err != nil {
 		return 0, err
 	}
-	ok, err := svc.ownsSupportBoard(u, id)
+	ok, err := svc.managesCustomer(u, id)
 	if err != nil {
 		return 0, err
 	}
@@ -195,11 +166,33 @@ func (svc *Service) inviteBase(r *http.Request, u *domain.User, projectKey strin
 	return svc.Site.RequestURL(r)
 }
 
+// errNoMail refuses invitations while e-mail is not set up: the link would never arrive.
+var errNoMail = httpx.NewError(409, "smtp_not_configured", "e-mail is not configured (Administration → E-mail)")
+
+// invitesPerWindow limits the invitation e-mails one person sends within the limiter window.
+const invitesPerWindow = 30
+
+// inviteAllowed checks the mail setup and counts one invitation e-mail of u.
+func (svc *Service) inviteAllowed(u *domain.User) error {
+	if !svc.Mailer.Configured() {
+		return errNoMail
+	}
+	key := "invite:" + strconv.FormatInt(u.ID, 10)
+	if svc.Limiter.Blocked(key, invitesPerWindow) {
+		return httpx.NewError(429, "too_many_attempts", "too many invitations, try again later")
+	}
+	svc.Limiter.Fail(key)
+	return nil
+}
+
 // InviteAccount serves POST /api/customers/{id}/accounts {email, name, lang, project}: creates a
 // customer account without password and e-mails the invitation (link valid 14 days).
 func (svc *Service) InviteAccount(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	cid, err := svc.manageableCustomer(r, u)
 	if err != nil {
+		return err
+	}
+	if err := svc.inviteAllowed(u); err != nil {
 		return err
 	}
 	var in struct {
@@ -266,7 +259,8 @@ func (svc *Service) InviteAccount(w http.ResponseWriter, r *http.Request, u *dom
 }
 
 // ResendInvite serves POST /api/users/{id}/invite {project}: a new invitation link for a customer
-// account (the old one stops working). For accounts with a password it is a reset link.
+// account that has not chosen a password yet (the old link stops working). Accounts with a password
+// use "Forgot password" themselves.
 func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := httpx.PathInt(r, "id")
 	if err != nil {
@@ -279,12 +273,13 @@ func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *doma
 	if !acc.IsCustomer() || !acc.IsActive {
 		return httpx.ErrNotFound
 	}
-	ok, err := svc.ownsSupportBoard(u, *acc.CustomerID)
-	if err != nil {
+	if ok, err := svc.managesCustomer(u, *acc.CustomerID); err != nil {
 		return err
-	}
-	if !ok {
+	} else if !ok {
 		return httpx.ErrNotFound
+	}
+	if acc.HasPassword {
+		return httpx.NewError(409, "account_active", "the account has a password already")
 	}
 	var in struct {
 		Project string `json:"project"`
@@ -292,21 +287,15 @@ func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *doma
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	purpose, ttl := PurposeReset, InviteTTL
-	if !acc.HasPassword {
-		purpose = PurposeInvite
+	if err := svc.inviteAllowed(u); err != nil {
+		return err
 	}
-	token, err := svc.issueToken(svc.DB, acc.ID, purpose, ttl)
+	token, err := svc.issueToken(svc.DB, acc.ID, PurposeInvite, InviteTTL)
 	if err != nil {
 		return err
 	}
 	if svc.AccountMail != nil {
-		link := setPasswordLink(svc.inviteBase(r, u, in.Project), token)
-		if purpose == PurposeInvite {
-			svc.AccountMail.Invite(acc, u.Name, acc.CustomerName, link)
-		} else {
-			svc.AccountMail.PasswordReset(acc, link)
-		}
+		svc.AccountMail.Invite(acc, u.Name, acc.CustomerName, setPasswordLink(svc.inviteBase(r, u, in.Project), token))
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil

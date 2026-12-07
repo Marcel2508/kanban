@@ -10,6 +10,7 @@ package portal
 import (
 	"database/sql"
 	"errors"
+	"kanban/internal/access"
 	"kanban/internal/clock"
 	"kanban/internal/domain"
 	"kanban/internal/httpx"
@@ -107,10 +108,8 @@ var (
 	errTicketClosed  = httpx.NewError(409, "ticket_closed", "the ticket was closed too long ago; please open a new one")
 )
 
-// visibleSQL restricts issue i (projects p joined) to the tickets of customer ? (twice).
-const visibleSQL = `i.customer_id = ? AND p.is_support = 1
-	AND EXISTS (SELECT 1 FROM project_customers pc WHERE pc.project_id = p.id AND pc.customer_id = ?)
-	AND EXISTS (SELECT 1 FROM issue_types t WHERE t.id = i.type_id AND t.is_epic = 1)`
+// visibleSQL restricts issue i (projects p joined) to the tickets customer ? sees.
+const visibleSQL = access.VisibleToCustomerSQL
 
 const summarySelect = `SELECT p.key || '-' || i.number, p.key, p.name, i.title, l.name, l.is_done, COALESCE(l.id = p.waiting_lane_id, 0),
 	i.priority, COALESCE(r.name, ''), i.created_at,
@@ -141,7 +140,7 @@ func (svc *Service) ticket(u *domain.User, key string) (*ticketRow, error) {
 	}
 	num, _ := strconv.ParseInt(m[2], 10, 64)
 	t, err := scanSummary(svc.DB.QueryRow(summarySelect+`WHERE p.key = ? AND i.number = ? AND `+visibleSQL,
-		strings.ToUpper(m[1]), num, *u.CustomerID, *u.CustomerID))
+		strings.ToUpper(m[1]), num, *u.CustomerID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, httpx.ErrNotFound
 	}
@@ -168,7 +167,7 @@ func (svc *Service) Projects(w http.ResponseWriter, r *http.Request, u *domain.U
 func (svc *Service) List(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	q := r.URL.Query()
 	where := `WHERE ` + visibleSQL
-	args := []any{*u.CustomerID, *u.CustomerID}
+	args := []any{*u.CustomerID}
 	if k := q.Get("project"); k != "" {
 		where += ` AND p.key = ?`
 		args = append(args, strings.ToUpper(k))
@@ -217,11 +216,9 @@ func (svc *Service) detail(t *ticketRow) (*Ticket, error) {
 	var err error
 	out.Replies, err = store.ScanAll(svc.DB, func(s store.Scanner) (Reply, error) {
 		var c Reply
-		var customer bool
-		err := s.Scan(&c.ID, &c.Author, &customer, &c.Body, &c.CreatedAt, &c.Edited)
-		c.FromTeam = !customer
+		err := s.Scan(&c.ID, &c.Author, &c.FromTeam, &c.Body, &c.CreatedAt, &c.Edited)
 		return c, err
-	}, `SELECT c.id, COALESCE(u.name, ''), COALESCE(u.customer_id IS NOT NULL, 0), c.body, c.created_at, c.updated_at != c.created_at
+	}, `SELECT c.id, COALESCE(u.name, ''), NOT (c.from_customer OR COALESCE(u.customer_id IS NOT NULL, 0)), c.body, c.created_at, c.updated_at != c.created_at
 		FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.issue_id = ? AND c.visibility = 'external' ORDER BY c.created_at, c.id`, t.id)
 	if err != nil {
 		return nil, err
@@ -334,20 +331,21 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		if typeID == nil {
 			return errNoRequestType
 		}
-		var lane int64
-		if err := tx.QueryRow(`SELECT id FROM lanes WHERE project_id = ? ORDER BY position, id LIMIT 1`, pid).Scan(&lane); err != nil {
+		// the first lane that is neither done nor waiting for the customer
+		lane, err := firstLane(tx, pid, 0)
+		if err != nil {
 			return err
 		}
-		var num int64
-		if err := tx.QueryRow(`UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1, key || '-' || (next_number - 1)`, pid).Scan(&num, &key); err != nil {
+		num, err := issues.NextNumber(tx, pid)
+		if err != nil {
 			return err
 		}
-		var rank sql.NullFloat64
-		_ = tx.QueryRow(`SELECT MAX(rank) FROM issues WHERE project_id = ?`, pid).Scan(&rank)
+		key = r.PathValue("key")
+		key = strings.ToUpper(key) + "-" + strconv.FormatInt(num, 10)
 		now := clock.Stamp(svc.Clock)
-		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, priority, reporter_id, rank, created_at, updated_at, type_id, customer_id, customer_lane_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			pid, num, title, desc, lane, in.Priority, u.ID, rank.Float64+issues.RankStep, now, now, *typeID, *u.CustomerID, lane)
+		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, priority, reporter_id, rank, created_at, updated_at, type_id,
+			customer_id, conversation_customer_id, customer_lane_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			pid, num, title, desc, lane, in.Priority, u.ID, issues.BottomRank(tx, pid), now, now, *typeID, *u.CustomerID, *u.CustomerID, lane)
 		if err != nil {
 			return err
 		}
@@ -380,35 +378,69 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	return nil
 }
 
-// laneBefore is the lane the issue was in before it entered its current lane, when that lane
-// still exists and passes ok; else the board's first lane that passes ok.
-func laneBefore(q store.Querier, issueID, projectID, current int64, ok func(id int64, done bool) bool) (int64, error) {
-	rows, err := q.Query(`SELECT g.lane_id, l.is_done FROM issue_log g JOIN lanes l ON l.id = g.lane_id AND l.project_id = ?
-		WHERE g.issue_id = ? AND g.kind = 'lane' AND g.lane_id != ? ORDER BY g.id DESC LIMIT 1`, projectID, issueID, current)
+// laneOK says whether a customer's action may put a ticket into a lane: not done, not waiting.
+type laneOK func(id int64, done bool) bool
+
+// openLane rejects done lanes and the board's waiting lane.
+func openLane(q store.Querier, pid int64) (laneOK, error) {
+	var waiting sql.NullInt64
+	if err := q.QueryRow(`SELECT waiting_lane_id FROM projects WHERE id = ?`, pid).Scan(&waiting); err != nil {
+		return nil, err
+	}
+	return func(id int64, done bool) bool { return !done && (!waiting.Valid || id != waiting.Int64) }, nil
+}
+
+// firstLane is the board's first lane that is neither done nor waiting (except lane skip), else its
+// first lane.
+func firstLane(q store.Querier, pid, skip int64) (int64, error) {
+	ok, err := openLane(q, pid)
 	if err != nil {
 		return 0, err
 	}
-	var prev int64
-	var prevDone bool
-	found := rows.Next() && rows.Scan(&prev, &prevDone) == nil
-	rows.Close()
-	if found && ok(prev, prevDone) {
-		return prev, nil
-	}
-	lanes, err := store.ScanAll(q, func(s store.Scanner) ([2]int64, error) {
-		var id, done int64
-		err := s.Scan(&id, &done)
-		return [2]int64{id, done}, err
-	}, `SELECT id, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, projectID)
-	if err != nil {
+	lanes, err := store.ScanAll(q, func(s store.Scanner) (projectLane, error) {
+		var l projectLane
+		err := s.Scan(&l.id, &l.done)
+		return l, err
+	}, `SELECT id, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, pid)
+	if err != nil || len(lanes) == 0 {
 		return 0, err
 	}
 	for _, l := range lanes {
-		if l[0] != current && ok(l[0], l[1] == 1) {
-			return l[0], nil
+		if l.id != skip && ok(l.id, l.done) {
+			return l.id, nil
 		}
 	}
-	return current, nil
+	return lanes[0].id, nil
+}
+
+type projectLane struct {
+	id   int64
+	done bool
+}
+
+// laneBefore is the latest lane the issue was in that still exists on the board and is neither
+// done nor waiting (In Progress → Waiting → Done goes back to In Progress); else the board's first
+// such lane.
+func laneBefore(q store.Querier, issueID, projectID, current int64) (int64, error) {
+	ok, err := openLane(q, projectID)
+	if err != nil {
+		return 0, err
+	}
+	past, err := store.ScanAll(q, func(s store.Scanner) (projectLane, error) {
+		var l projectLane
+		err := s.Scan(&l.id, &l.done)
+		return l, err
+	}, `SELECT g.lane_id, l.is_done FROM issue_log g JOIN lanes l ON l.id = g.lane_id AND l.project_id = ?
+		WHERE g.issue_id = ? AND g.kind = 'lane' AND g.lane_id != ? ORDER BY g.id DESC LIMIT 100`, projectID, issueID, current)
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range past {
+		if ok(l.id, l.done) {
+			return l.id, nil
+		}
+	}
+	return firstLane(q, projectID, current)
 }
 
 // move puts the ticket into lane (as the customer), records it and remembers that the customer
@@ -458,14 +490,11 @@ func (svc *Service) Reply(w http.ResponseWriter, r *http.Request, u *domain.User
 	} else if !ok {
 		return errTicketClosed
 	}
-	svc.Limiter.Fail(limitKey)
-	var waiting sql.NullInt64
-	if err := svc.DB.QueryRow(`SELECT waiting_lane_id FROM projects WHERE id = ?`, t.projectID).Scan(&waiting); err != nil {
-		return err
-	}
+	moved := int64(0)
 	err = svc.DB.Tx(func(tx *sql.Tx) error {
 		now := clock.Stamp(svc.Clock)
-		if _, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility) VALUES (?, ?, ?, ?, ?, 'external')`, t.id, u.ID, body, now, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility, from_customer) VALUES (?, ?, ?, ?, ?, 'external', 1)`,
+			t.id, u.ID, body, now, now); err != nil {
 			return err
 		}
 		if err := issues.AddActivity(tx, t.id, u.ID, "commented", "", "", ""); err != nil {
@@ -477,21 +506,28 @@ func (svc *Service) Reply(w http.ResponseWriter, r *http.Request, u *domain.User
 		if _, err := tx.Exec(`UPDATE issues SET updated_at = ? WHERE id = ?`, now, t.id); err != nil {
 			return err
 		}
-		notWaiting := func(id int64, done bool) bool { return !done && (!waiting.Valid || id != waiting.Int64) }
-		if t.Done || (waiting.Valid && t.laneID == waiting.Int64) {
-			lane, err := laneBefore(tx, t.id, t.projectID, t.laneID, notWaiting)
-			if err != nil {
-				return err
-			}
-			return svc.move(tx, t, lane, u)
+		// a reply ends the wait for the customer, and reopens a done ticket
+		ok, err := openLane(tx, t.projectID)
+		if err != nil || ok(t.laneID, t.Done) {
+			return err
 		}
-		return nil
+		lane, err := laneBefore(tx, t.id, t.projectID, t.laneID)
+		if err != nil {
+			return err
+		}
+		if lane != t.laneID {
+			moved = lane
+		}
+		return svc.move(tx, t, lane, u)
 	})
 	if err != nil {
 		return err
 	}
 	svc.Events.Publish(t.projectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: t.Key, ActorID: u.ID})
 	svc.Issues.NotifyComment(t.id, u.ID, body)
+	if moved != 0 {
+		svc.Issues.NotifyStatus(t.id, u.ID, t.Status, moved)
+	}
 	nt, err := svc.ticket(u, t.Key)
 	if err != nil {
 		return err
@@ -562,65 +598,26 @@ func (svc *Service) Upload(w http.ResponseWriter, r *http.Request, u *domain.Use
 	return svc.Issues.StoreUploads(w, r, u, s, true)
 }
 
-// attachmentRef finds attachment links in Markdown (/api/attachments/12 or …/12?inline=1).
-var attachmentRef = regexp.MustCompile(`/api/attachments/(\d+)\b`)
-
-// referenced reports whether attachment id is linked in text.
-func referenced(text string, id int64) bool {
-	want := strconv.FormatInt(id, 10)
-	for _, m := range attachmentRef.FindAllStringSubmatch(text, -1) {
-		if m[1] == want {
-			return true
-		}
-	}
-	return false
-}
-
-// Download serves GET /api/portal/attachments/{id}[?inline=1]: a file of a visible ticket that
-// is external or linked in what the customer sees (the description or a reply). A file only
-// linked in an internal note is never served, whatever the portal shows.
+// Download serves GET /api/portal/attachments/{id}[?inline=1]: a shared file of a visible ticket.
+// Files become shared when the customer uploads them, when the team shares them, or when the team
+// links them in a reply or the description (issues.ShareLinkedFiles); a file only linked in an
+// internal note, or in something the customer wrote, is never served.
 func (svc *Service) Download(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := httpx.PathInt(r, "id")
 	if err != nil {
 		return err
 	}
 	var at domain.Attachment
-	var issueID int64
 	var stored string
-	err = svc.DB.QueryRow(`SELECT a.id, a.issue_id, a.filename, a.mime, a.size, a.stored_name, a.created_at, a.external FROM attachments a
-		JOIN issues i ON i.id = a.issue_id JOIN projects p ON p.id = i.project_id WHERE a.id = ? AND `+visibleSQL, id, *u.CustomerID, *u.CustomerID).
-		Scan(&at.ID, &issueID, &at.Filename, &at.Mime, &at.Size, &stored, &at.CreatedAt, &at.External)
+	err = svc.DB.QueryRow(`SELECT a.id, a.filename, a.mime, a.size, a.stored_name, a.created_at FROM attachments a
+		JOIN issues i ON i.id = a.issue_id JOIN projects p ON p.id = i.project_id WHERE a.id = ? AND a.external = 1 AND `+visibleSQL, id, *u.CustomerID).
+		Scan(&at.ID, &at.Filename, &at.Mime, &at.Size, &stored, &at.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if !at.External {
-		var desc string
-		if err := svc.DB.QueryRow(`SELECT description FROM issues WHERE id = ?`, issueID).Scan(&desc); err != nil {
-			return err
-		}
-		ok := referenced(desc, at.ID)
-		if !ok {
-			bodies, err := store.ScanAll(svc.DB, func(s store.Scanner) (string, error) {
-				var b string
-				err := s.Scan(&b)
-				return b, err
-			}, `SELECT body FROM comments WHERE issue_id = ? AND visibility = 'external'`, issueID)
-			if err != nil {
-				return err
-			}
-			for _, b := range bodies {
-				if referenced(b, at.ID) {
-					ok = true
-					break
-				}
-			}
-		}
-		if !ok {
-			return httpx.ErrNotFound
-		}
-	}
+	at.External = true
 	return svc.Issues.ServeAttachment(w, r, &at, stored, r.URL.Query().Get("inline") == "1")
 }

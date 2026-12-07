@@ -37,6 +37,7 @@ export const qk = {
   /** the team's preview of a customer ticket; nested, so the issue's live updates refresh it */
   portalPreview: (issueKey: string) => ['issue', issueKey, 'portal'] as const,
   customers: ['customers'] as const,
+  passwordToken: (token: string) => ['password-token', token] as const,
   customerAccounts: (id: number) => ['customers', id, 'accounts'] as const,
 
   // customer portal (customer accounts)

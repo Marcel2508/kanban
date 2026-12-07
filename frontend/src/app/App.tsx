@@ -16,7 +16,7 @@ const AdminPage = lazy(() => import('../pages/admin/AdminPage'))
 const ProfilePage = lazy(() => import('../pages/profile/ProfilePage'))
 const RoadmapRoute = lazy(() => import('../features/roadmap/RoadmapPage'))
 const PortalApp = lazy(() => import('../features/portal/PortalApp'))
-const SetPasswordPage = lazy(() => import('../features/portal/AccountPages').then((m) => ({ default: m.SetPasswordPage })))
+const SetPasswordPage = lazy(() => import('../features/account/AccountPages').then((m) => ({ default: m.SetPasswordPage })))
 
 /** Auth gate (setup → login → app), document language/title, theme and routes. */
 export default function App() {

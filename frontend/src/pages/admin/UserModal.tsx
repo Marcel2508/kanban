@@ -96,7 +96,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
         <Field label={user ? t('user.newPassword') : t('user.password')} hint={user ? t('admin.passwordKeep') : t('user.passwordHint')}>
           <input className="input" type="password" autoComplete="new-password" minLength={8} value={f.password} onChange={set('password')} required={!user} />
         </Field>
-        {external && <p className="muted small"><span className="ext-tag">{t('support.external')}</span> {user?.customer_name} · {t('support.adminIntro')}</p>}
+        {external && <p className="muted small">{t('support.externalAccount', { customer: user?.customer_name ?? '' })}</p>}
         <div className="row-gap">
           {!external && <label className="check"><input type="checkbox" checked={f.is_admin} disabled={isSelf} onChange={(e) => setF({ ...f, is_admin: e.target.checked })} /> {t('user.admin')}</label>}
           {user && <label className="check"><input type="checkbox" checked={f.is_active} disabled={isSelf} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> {t('user.active')}</label>}

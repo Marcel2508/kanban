@@ -375,8 +375,8 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return err
 	}
 
-	var num int64
-	if err := tx.QueryRow(`UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1`, p.ID).Scan(&num); err != nil {
+	num, err := NextNumber(tx, p.ID)
+	if err != nil {
 		return err
 	}
 	var rank float64
@@ -395,9 +395,7 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		_ = tx.QueryRow(`SELECT MIN(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
 		rank = m.Float64 - RankStep
 	} else {
-		var m sql.NullFloat64
-		_ = tx.QueryRow(`SELECT MAX(rank) FROM issues WHERE project_id = ?`, p.ID).Scan(&m)
-		rank = m.Float64 + RankStep
+		rank = BottomRank(tx, p.ID)
 	}
 	now := store.Now()
 	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, epic_id, start_date, target_date)
@@ -443,6 +441,20 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 	}
 	httpx.WriteJSON(w, 201, issue)
 	return nil
+}
+
+// NextNumber takes the next issue number of project pid (in the caller's transaction).
+func NextNumber(tx store.Querier, pid int64) (int64, error) {
+	var num int64
+	err := tx.QueryRow(`UPDATE projects SET next_number = next_number + 1 WHERE id = ? RETURNING next_number - 1`, pid).Scan(&num)
+	return num, err
+}
+
+// BottomRank is the rank of a new issue at the end of project pid's list.
+func BottomRank(q store.Querier, pid int64) float64 {
+	var m sql.NullFloat64
+	_ = q.QueryRow(`SELECT MAX(rank) FROM issues WHERE project_id = ?`, pid).Scan(&m)
+	return m.Float64 + RankStep
 }
 
 // optionalID is an id field that tells "absent" from null.
@@ -498,7 +510,7 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 	}
 
 	d.Comments = []domain.Comment{}
-	rows, err := svc.DB.Query(`SELECT c.id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at, c.visibility, COALESCE(u.customer_id IS NOT NULL, 0)
+	rows, err := svc.DB.Query(`SELECT c.id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at, c.visibility, c.from_customer OR COALESCE(u.customer_id IS NOT NULL, 0)
 		FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.issue_id = ? ORDER BY c.created_at, c.id`, s.ID)
 	if err != nil {
 		return nil, err
@@ -556,6 +568,11 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 		d.CustomerName = CustomerName(svc.DB, s.CustomerID)
 		if d.Contacts, err = ContactsOf(svc.DB, s.ID); err != nil {
 			return nil, err
+		}
+		if !access.CanEdit(role) { // viewers see who, not their addresses
+			for i := range d.Contacts {
+				d.Contacts[i].Email = ""
+			}
 		}
 	}
 	return d, nil
@@ -658,6 +675,17 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	ns, err := IssueByID(svc.DB, s.ID)
 	if err != nil {
 		return err
+	}
+	// Files the team links in a customer ticket's description are the customer's to see.
+	if _, edited := raw["description"]; edited || p.becameTicket {
+		if ok, err := IsCustomerTicket(svc.DB, ns); err != nil {
+			return err
+		} else if ok {
+			desc := store.ScalarString(svc.DB, `SELECT description FROM issues WHERE id = ?`, &ns.ID)
+			if err := ShareLinkedFiles(svc.DB, ns.ID, desc); err != nil {
+				return err
+			}
+		}
 	}
 	d, err := svc.issueDetail(ns, role)
 	if err != nil {

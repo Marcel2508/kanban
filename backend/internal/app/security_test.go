@@ -210,6 +210,7 @@ var adminOnlyRoutes = []string{
 	"POST /api/projects",
 	"DELETE /api/projects/{key}",
 	"POST /api/admin/import",
+	"GET /api/customers",
 	"POST /api/customers",
 	"PATCH /api/customers/{id}",
 }
@@ -253,9 +254,9 @@ type secFix struct {
 	opsIssue domain.IssueSummary
 }
 
-func newSecFixture(t *testing.T) *secFix {
+func newSecFixture(t *testing.T, mods ...func(*settings.Config)) *secFix {
 	t.Helper()
-	f := newFixture(t)
+	f := newFixture(t, mods...)
 	s := &secFix{fixture: f}
 	var p domain.Project
 	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Operations"}, 201, &p)

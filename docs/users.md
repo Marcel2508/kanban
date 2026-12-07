@@ -30,8 +30,8 @@ Accounts can also be created automatically:
 - **Project imports in the web UI** create such accounts **deactivated**; an admin activates them first.
 
 Sign-in works with the email address or the username. **Forgot password?** on the sign-in page sends a link (valid
-2 hours) to choose a new password; it is not offered to team accounts while password sign-in is switched off for
-SSO (admins keep it).
+2 hours) to choose a new password. It doesn't work for accounts that only sign in with SSO, nor for team accounts
+while password sign-in is switched off (admins keep it). A new password ends all sessions and revokes API tokens.
 
 ## Language
 

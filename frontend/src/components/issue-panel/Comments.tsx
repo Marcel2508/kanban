@@ -6,7 +6,7 @@ import { useMeData, useRun } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
 import { confirmDialog } from '../Dialog'
 import { Markdown } from '../markdown/Markdown'
-import { Avatar, toast } from '../ui'
+import { Avatar, Segmented, toast } from '../ui'
 import { isCoarsePointer } from '../../lib/viewport'
 import '../../features/support/support.css'
 
@@ -88,11 +88,8 @@ export function Comments({ issue, members, canEdit, onChange, customer }: { issu
           <div className="comment-main">
             {customer && (
               <>
-                <div className="cmt-mode" role="group" aria-label={t('support.mode')}>
-                  {(['internal', 'external'] as const).map((m) => (
-                    <button key={m} type="button" className={`${mode === m ? 'on' : ''} ${m}`} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(`support.mode.${m}`)}</button>
-                  ))}
-                </div>
+                <Segmented className="cmt-mode" ariaLabel={t('support.mode')} value={mode} onChange={setMode}
+                  options={(['internal', 'external'] as const).map((m) => ({ value: m, label: t(`support.mode.${m}`), className: m }))} />
                 {external && <p className="cmt-external-hint">{t('support.externalHint', { customer })}</p>}
               </>
             )}
@@ -103,10 +100,10 @@ export function Comments({ issue, members, canEdit, onChange, customer }: { issu
               members={members}
               minRows={2}
               maxRows={14}
-              placeholder={isCoarsePointer() ? t('issue.commentPlaceholderTouch') : t('issue.commentPlaceholder')}
+              placeholder={external ? t('support.replyPlaceholder', { customer }) : isCoarsePointer() ? t('issue.commentPlaceholderTouch') : t('issue.commentPlaceholder')}
               upload={{ issueKey: issue.key }}
               onUploadingChange={setUploading}
-              actions={<button type="button" className="btn btn-sm btn-primary" onClick={send} disabled={busy || uploading > 0 || !body.trim()}>{external ? t('support.mode.external') : t('issue.send')}</button>}
+              actions={<button type="button" className="btn btn-sm btn-primary" onClick={send} disabled={busy || uploading > 0 || !body.trim()}>{external ? t('support.send', { customer }) : t('issue.send')}</button>}
             />
           </div>
         </div>

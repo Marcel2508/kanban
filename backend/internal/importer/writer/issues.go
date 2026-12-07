@@ -9,6 +9,7 @@ import (
 	"kanban/internal/importer"
 	"kanban/internal/issues"
 	"kanban/internal/planning"
+	"kanban/internal/projects"
 	"kanban/internal/store"
 	"kanban/internal/textx"
 	"sort"
@@ -539,22 +540,26 @@ func (w *importWriter) writeCustomers(tx *sql.Tx) error {
 		cid, ok := customers[strings.ToLower(name)]
 		if !ok {
 			err := tx.QueryRow(`SELECT id FROM customers WHERE name = ?`, name).Scan(&cid)
-			if errors.Is(err, sql.ErrNoRows) {
-				res, err := tx.Exec(`INSERT INTO customers (name, created_at) VALUES (?, ?)`, name, store.Now())
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				c, err := projects.InsertCustomer(tx, name, store.Now())
 				if err != nil {
 					return err
 				}
-				cid, _ = res.LastInsertId()
+				cid = c.ID
 				w.rep.count("customers").Created++
-			} else if err != nil {
+			case err != nil:
 				return err
+			default:
+				// Same name, same customer: its accounts here see the imported tickets.
+				w.rep.warn("customer %q exists here already: its accounts see the imported tickets of it", name)
 			}
 			if _, err := tx.Exec(`INSERT OR IGNORE INTO project_customers (project_id, customer_id) VALUES (?, ?)`, w.pid, cid); err != nil {
 				return err
 			}
 			customers[strings.ToLower(name)] = cid
 		}
-		if _, err := tx.Exec(`UPDATE issues SET customer_id = ?, customer_lane_id = lane_id WHERE id = ?`, cid, id); err != nil {
+		if _, err := tx.Exec(`UPDATE issues SET customer_id = ?, conversation_customer_id = ?, customer_lane_id = lane_id WHERE id = ?`, cid, cid, id); err != nil {
 			return err
 		}
 	}

@@ -276,7 +276,8 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 	}
 	rows.Close()
 
-	rows, err = svc.DB.Query(`SELECT c.id, c.issue_id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at, c.visibility = 'external'
+	rows, err = svc.DB.Query(`SELECT c.id, c.issue_id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at, c.visibility = 'external',
+		c.from_customer OR COALESCE(u.customer_id IS NOT NULL, 0)
 		FROM comments c JOIN issues i ON i.id = c.issue_id LEFT JOIN users u ON u.id = c.user_id WHERE i.project_id = ? ORDER BY c.created_at, c.id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -285,7 +286,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 		var c importer.Comment
 		var cid, iid int64
 		var uid sql.NullInt64
-		if err := rows.Scan(&cid, &iid, &uid, &c.AuthorName, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.External); err != nil {
+		if err := rows.Scan(&cid, &iid, &uid, &c.AuthorName, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.External, &c.FromCustomer); err != nil {
 			rows.Close()
 			return nil, err
 		}

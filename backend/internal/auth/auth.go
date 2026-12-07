@@ -505,7 +505,8 @@ func (svc *Service) ChangePassword(w http.ResponseWriter, r *http.Request, u *do
 	if _, err := svc.DB.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, nh, u.ID); err != nil {
 		return err
 	}
-	// Log out other sessions.
+	// Open reset links are void now; log out other sessions.
+	_, _ = svc.DB.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, u.ID)
 	cur, _ := r.Cookie(SessionCookie)
 	if cur != nil {
 		_, _ = svc.DB.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, u.ID, tokenutil.Hash(cur.Value))
@@ -649,6 +650,8 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 		if err := set("email", e); err != nil {
 			return err
 		}
+		// open invitation / reset links went to the old address
+		_, _ = svc.DB.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, id)
 	}
 	if in.Username != nil {
 		un := strings.TrimSpace(*in.Username)
@@ -688,6 +691,7 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 		}
 		if !*in.IsActive {
 			_, _ = svc.DB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+			_, _ = svc.DB.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, id)
 		}
 	}
 	if in.Password != nil && *in.Password != "" {
@@ -773,7 +777,8 @@ func (svc *Service) DeleteUser(w http.ResponseWriter, r *http.Request, admin *do
 		}
 		// A customer's name is personal data of someone outside the team: it goes too (the team's
 		// names stay, so comments and history still show who wrote them).
-		_, err = tx.Exec(`UPDATE users SET name = ? WHERE id = ? AND customer_id IS NOT NULL`, formerCustomer(admin.Lang), id)
+		_, err = tx.Exec(`UPDATE users SET name = CASE lang WHEN 'en' THEN ? ELSE ? END WHERE id = ? AND customer_id IS NOT NULL`,
+			formerCustomer("en"), formerCustomer("de"), id)
 		return err
 	})
 	if err != nil {

@@ -25,8 +25,8 @@ const bodies = () => f.calls.filter((c) => c.method === 'POST').map((c) => JSON.
 describe('comments of a customer ticket', () => {
   it('marks replies to and from the customer', () => {
     renderWithProviders(<Comments issue={ticket} members={[]} canEdit onChange={() => {}} customer="Acme" />)
-    expect(screen.getByText('To customer')).toBeTruthy()
-    expect(screen.getByText('From customer')).toBeTruthy()
+    expect(screen.getByText('To the customer')).toBeTruthy()
+    expect(screen.getByText('From the customer')).toBeTruthy()
     expect(screen.getByText('internal one').closest('.comment')?.className).not.toContain('is-external')
   })
 
@@ -36,11 +36,11 @@ describe('comments of a customer ticket', () => {
     fireEvent.change(box, { target: { value: 'note' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(bodies()).toEqual([{ body: 'note' }]))
-    fireEvent.click(screen.getByRole('button', { name: 'Reply to customer' }))
-    expect(screen.getByText(/Goes to Acme/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to the customer' }))
+    expect(screen.getByText(/Acme sees the reply in the portal/)).toBeTruthy()
+    expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('Reply to Acme …')
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } })
-    const send = screen.getAllByRole('button', { name: 'Reply to customer' }).at(-1)!
-    fireEvent.click(send)
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Acme' }))
     await waitFor(() => expect(bodies()).toEqual([{ body: 'note' }, { body: 'hello', visibility: 'external' }]))
     // back to an internal note after sending
     await waitFor(() => expect(screen.getByRole('button', { name: 'Internal note' }).getAttribute('aria-pressed')).toBe('true'))
@@ -48,6 +48,6 @@ describe('comments of a customer ticket', () => {
 
   it('no choice on other issues', () => {
     renderWithProviders(<Comments issue={ticket} members={[]} canEdit onChange={() => {}} />)
-    expect(screen.queryByRole('button', { name: 'Reply to customer' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reply to the customer' })).toBeNull()
   })
 })

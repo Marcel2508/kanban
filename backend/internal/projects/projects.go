@@ -190,7 +190,7 @@ func (svc *Service) Get(w http.ResponseWriter, r *http.Request, u *domain.User) 
 	}
 	out := map[string]any{"project": p, "lanes": lanes, "members": members, "sprints": sprints, "versions": versions, "labels": labels, "issue_types": types}
 	if p.IsSupport {
-		if out["customers"], err = CustomersFor(svc.DB, p.ID); err != nil {
+		if out["customers"], err = CustomersFor(svc.DB, p.ID, access.CanEdit(p.Role)); err != nil {
 			return err
 		}
 	}
@@ -238,6 +238,9 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		if id != nil {
 			if err := CheckLane(svc.DB, p.ID, *id); err != nil {
 				return err
+			}
+			if store.ScalarString(svc.DB, `SELECT is_done FROM lanes WHERE id = ?`, id) == "1" {
+				return errWaitingDone
 			}
 		}
 		waiting = &id
@@ -431,6 +434,9 @@ func (svc *Service) UpdateLane(w http.ResponseWriter, r *http.Request, u *domain
 		l.Name = n
 	}
 	if in.IsDone != nil {
+		if *in.IsDone && isWaitingLane(svc.DB, l.ID) {
+			return errWaitingDone
+		}
 		l.IsDone = *in.IsDone
 	}
 	if in.WipLimit != nil {

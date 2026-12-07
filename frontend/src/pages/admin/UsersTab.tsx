@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import type { User } from '../../api'
 import { SettingsSection } from '../../components/Settings'
-import { Avatar, IconPlus, ListSkeleton } from '../../components/ui'
+import { Avatar, IconPlus, ListSkeleton, Segmented } from '../../components/ui'
 import { useUsers } from '../../hooks'
 import { useT } from '../../i18n'
 import { UserModal } from './UserModal'
-import '../../features/portal/portal.css'
 import '../../features/support/support.css'
 
 type Kind = 'all' | 'team' | 'external'
@@ -17,7 +16,9 @@ export function UsersTab() {
   const [kind, setKind] = useState<Kind>('all')
   if (!users.data) return <ListSkeleton />
   const hasExternal = users.data.some((u) => u.customer_id)
-  const list = users.data.filter((u) => kind === 'all' || (kind === 'external') === !!u.customer_id)
+  // without external accounts there is no filter (and none may stay stuck on "External")
+  const shown: Kind = hasExternal ? kind : 'all'
+  const list = users.data.filter((u) => shown === 'all' || (shown === 'external') === !!u.customer_id)
   return (
     <SettingsSection
       title={t('admin.users')}
@@ -25,11 +26,8 @@ export function UsersTab() {
       actions={<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}><IconPlus /> {t('admin.newUser')}</button>}
     >
       {hasExternal && (
-        <div className="pt-seg user-kind" role="group" aria-label={t('admin.users')}>
-          {(['all', 'team', 'external'] as const).map((k) => (
-            <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{t(`support.filter.${k}`)}</button>
-          ))}
-        </div>
+        <Segmented className="user-kind" ariaLabel={t('admin.users')} value={shown} onChange={setKind}
+          options={[{ value: 'all', label: t('support.filter.all') }, { value: 'team', label: t('support.filter.team') }, { value: 'external', label: t('support.external') }]} />
       )}
       <table className="table table-click user-table">
         <tbody>

@@ -80,7 +80,7 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
                 <span />
                 <span>{t('settings.laneName')}</span>
                 <span title={t('settings.laneDoneHint')}>{t('settings.laneDone')}</span>
-                {support && <span title={t('support.waitingHint')}>{t('support.waitingLane')}</span>}
+                {support && <span>{t('support.waitingLane')}</span>}
                 <span title={t('settings.wipHint')}>{t('settings.wip')}</span>
                 <span />
               </div>
@@ -96,8 +96,9 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
                         <span className="lane-inline-label">{t('settings.laneDone')}</span>
                       </label>
                       {support && (
-                        <label className="lane-waiting" title={t('support.waitingHint')}>
-                          <input type="radio" name="waiting-lane" disabled={!canManage} checked={waiting === l.id} onChange={() => setWaiting(l.id)} />
+                        <label className="lane-waiting">
+                          <input type="radio" name="waiting-lane" disabled={!canManage} checked={waiting === l.id} onChange={() => setWaiting(l.id)}
+                            aria-label={t('support.waitingFor', { lane: l.name })} />
                           <span className="lane-inline-label">{t('support.waitingLane')}</span>
                         </label>
                       )}
@@ -117,7 +118,7 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
       </DragDropContext>
       {support && (
         <p className="muted small lane-waiting-note">
-          {waiting ? t('support.waitingHint') : t('support.waitingNone')}
+          {t('support.waitingNote')}
           {waiting && canManage && <> <button type="button" className="link-btn" onClick={() => setWaiting(null)}>{t('support.waitingClear')}</button></>}
         </p>
       )}

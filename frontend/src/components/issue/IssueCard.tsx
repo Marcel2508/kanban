@@ -44,7 +44,7 @@ export function IssueCard({ issue, members, versions = [], labels = [], types = 
         <PriorityIcon p={issue.priority} />
       </div>
       {epic && <div className="card-epic"><EpicChip epic={epic} type={typeOf(types, epic.type_id)} /></div>}
-      {customer && <div className="card-epic"><span className="card-customer" title={t('support.cardCustomer', { name: customer })}>{customer}</span></div>}
+      {customer && <div className="card-epic"><span className="card-customer" title={`${t('support.customer')}: ${customer}`}>{customer}</span></div>}
       <div className="card-title">{issue.title}</div>
       {labelsOf(labels, issue.label_ids).length > 0 && <div className="card-labels"><LabelChips labels={labels} ids={issue.label_ids} max={4} /></div>}
       <div className="card-foot">

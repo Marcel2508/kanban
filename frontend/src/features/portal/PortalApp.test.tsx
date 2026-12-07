@@ -75,3 +75,12 @@ describe('customer portal', () => {
     expect(await screen.findByRole('heading', { name: 'Your tickets' })).toBeTruthy()
   })
 })
+
+describe('the team preview', () => {
+  it('keeps the team download links (the portal ones are for customer accounts)', async () => {
+    const { TicketView } = await import('./TicketView')
+    renderWithProviders(<TicketView ticket={{ ...ticket, files: [{ id: 5, filename: 'log.txt', mime: 'text/plain', size: 3, author: 'Clara', created_at: '2026-12-01T10:00:00Z' }] }} mode="preview" />)
+    expect((screen.getByRole('img', { name: 'shot' }) as HTMLImageElement).getAttribute('src')).toBe('/api/attachments/12?inline=1')
+    expect(screen.getByRole('link', { name: 'log.txt' }).getAttribute('href')).toBe('/api/attachments/5')
+  })
+})

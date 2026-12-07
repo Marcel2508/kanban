@@ -85,10 +85,14 @@ func (svc *Service) tokenUser(token string) (*domain.User, string, int64, error)
 
 var errTokenInvalid = httpx.NewError(400, "token_invalid", "the link is invalid or has expired")
 
-// passwordAllowed reports whether u may (re)set a local password: customer accounts always, team
-// accounts unless password login is switched off for them (admins keep it as break-glass access).
+// passwordAllowed reports whether u may (re)set a local password: customer accounts and admins
+// always; other team accounts while password login is on and they have a password already (an
+// SSO-only account must not get a second way in that switching it off in the provider misses).
 func (svc *Service) passwordAllowed(u *domain.User) bool {
-	return u.IsCustomer() || u.IsAdmin || !svc.Site.SSO().PasswordRestricted()
+	if u.IsCustomer() || u.IsAdmin {
+		return true
+	}
+	return !svc.Site.SSO().PasswordRestricted() && (u.HasPassword || !u.SSO)
 }
 
 // ForgotPassword serves POST /api/auth/password/forgot {email}: e-mails a reset link when the
@@ -190,11 +194,14 @@ func (svc *Service) ResetPassword(w http.ResponseWriter, r *http.Request) error 
 		if _, err := tx.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, u.ID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, u.ID); err != nil {
-			return err
+		// A reset is the way back into an account someone else may have used: everything that
+		// signs in as it ends here.
+		for _, q := range []string{`DELETE FROM user_tokens WHERE user_id = ?`, `DELETE FROM sessions WHERE user_id = ?`, `DELETE FROM api_tokens WHERE user_id = ?`} {
+			if _, err := tx.Exec(q, u.ID); err != nil {
+				return err
+			}
 		}
-		_, err = tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, u.ID)
-		return err
+		return nil
 	})
 	if err != nil {
 		return err

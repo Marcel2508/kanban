@@ -6,7 +6,6 @@ package projects
 
 import (
 	"database/sql"
-	"errors"
 	"kanban/internal/access"
 	"kanban/internal/domain"
 	"kanban/internal/httpx"
@@ -21,12 +20,42 @@ import (
 // InvitedHash is the password hash of an invited account that has not chosen a password yet.
 const InvitedHash = "!invited"
 
-var errSupportSprints = httpx.NewError(400, "support_no_sprints", "support boards run without sprints")
+var (
+	errSupportSprints = httpx.NewError(400, "support_no_sprints", "support boards run without sprints")
+	errWaitingDone    = httpx.NewError(400, "waiting_lane_done", "the lane waiting for the customer cannot be a done lane")
+)
+
+// isWaitingLane reports whether lane id is its project's "waiting for the customer" lane.
+func isWaitingLane(q store.Querier, id int64) bool {
+	var n int
+	_ = q.QueryRow(`SELECT COUNT(*) FROM projects WHERE waiting_lane_id = ?`, id).Scan(&n)
+	return n > 0
+}
 
 // ProjectCustomer is a customer with access to a support board, with its accounts (team view).
 type ProjectCustomer struct {
 	domain.Customer
 	Accounts []domain.Contact `json:"accounts"`
+}
+
+// InsertCustomer creates a customer (409 customer_exists when the name is taken).
+func InsertCustomer(q store.Querier, name, now string) (*domain.Customer, error) {
+	name = textx.CleanName(name)
+	if name == "" {
+		return nil, httpx.BadRequest("name required")
+	}
+	if err := textx.TooLong(name, textx.MaxShortText, "name"); err != nil {
+		return nil, err
+	}
+	res, err := q.Exec(`INSERT INTO customers (name, created_at) VALUES (?, ?)`, name, now)
+	if store.IsUniqueErr(err) {
+		return nil, httpx.NewError(409, "customer_exists", "a customer with this name exists")
+	}
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.LastInsertId()
+	return &domain.Customer{ID: id, Name: name, CreatedAt: now}, nil
 }
 
 // CustomerAccounts lists a customer's accounts (not deleted), pending invitations marked.
@@ -39,8 +68,9 @@ func CustomerAccounts(q store.Querier, customerID int64) ([]domain.Contact, erro
 		WHERE customer_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE`, InvitedHash, customerID)
 }
 
-// CustomersFor lists the customers with access to project pid, with their accounts.
-func CustomersFor(q store.Querier, pid int64) ([]ProjectCustomer, error) {
+// CustomersFor lists the customers with access to project pid, with their accounts when
+// withAccounts (editors pick contacts; viewers get the names only).
+func CustomersFor(q store.Querier, pid int64, withAccounts bool) ([]ProjectCustomer, error) {
 	out, err := store.ScanAll(q, func(s store.Scanner) (ProjectCustomer, error) {
 		var c ProjectCustomer
 		err := s.Scan(&c.ID, &c.Name, &c.CreatedAt)
@@ -51,6 +81,10 @@ func CustomersFor(q store.Querier, pid int64) ([]ProjectCustomer, error) {
 		return nil, err
 	}
 	for i := range out {
+		out[i].Accounts = []domain.Contact{}
+		if !withAccounts {
+			continue
+		}
 		if out[i].Accounts, err = CustomerAccounts(q, out[i].ID); err != nil {
 			return nil, err
 		}
@@ -83,6 +117,7 @@ func (svc *Service) setSupport(p *domain.Project, on bool, u *domain.User) error
 		for i := 2; i <= 20; i++ {
 			names = append(names, names[0]+" "+strconv.Itoa(i))
 		}
+		// The first free name wins ("Request", "Customer request", "Request 2" …).
 		for _, name := range names {
 			_, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, is_epic, created_at) VALUES (?, ?, 'question', 'purple', ?, 0, 1, ?)`,
 				p.ID, name, pos, store.Now())
@@ -90,7 +125,7 @@ func (svc *Service) setSupport(p *domain.Project, on bool, u *domain.User) error
 				return err
 			}
 		}
-		return nil
+		return httpx.NewError(409, "type_exists", "no free name for the customer ticket type; make one type the epic type first")
 	})
 }
 
@@ -112,7 +147,7 @@ func (svc *Service) supportBoard(r *http.Request, u *domain.User) (*domain.Proje
 // writeCustomers answers with the board's customers after a change and tells its clients.
 func (svc *Service) writeCustomers(w http.ResponseWriter, p *domain.Project, u *domain.User, status int) error {
 	svc.Events.Publish(p.ID, realtime.Event{Type: realtime.TypeProject, ActorID: u.ID})
-	out, err := CustomersFor(svc.DB, p.ID)
+	out, err := CustomersFor(svc.DB, p.ID, true)
 	if err != nil {
 		return err
 	}
@@ -120,8 +155,10 @@ func (svc *Service) writeCustomers(w http.ResponseWriter, p *domain.Project, u *
 	return nil
 }
 
-// AddCustomer serves POST /api/projects/{key}/customers {customer_id} or {name}: gives an existing
-// customer access, or creates one (409 customer_exists when the name is taken) and gives it access.
+// AddCustomer serves POST /api/projects/{key}/customers {name} or {customer_id}: creates a customer
+// with access to the board (409 customer_exists when the name is taken), or, admins only, gives an
+// existing customer access. An existing customer's accounts see its tickets on all its boards, so
+// an owner must not attach one to their board and then invite accounts into it.
 func (svc *Service) AddCustomer(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	p, err := svc.supportBoard(r, u)
 	if err != nil {
@@ -134,8 +171,11 @@ func (svc *Service) AddCustomer(w http.ResponseWriter, r *http.Request, u *domai
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
+	if in.CustomerID != nil && !u.IsAdmin {
+		return httpx.NewError(403, "admin_only", "only admins give an existing customer access to another board")
+	}
 	err = svc.DB.Tx(func(tx *sql.Tx) error {
-		id := int64(0)
+		var id int64
 		if in.CustomerID != nil {
 			id = *in.CustomerID
 			var n int
@@ -146,21 +186,11 @@ func (svc *Service) AddCustomer(w http.ResponseWriter, r *http.Request, u *domai
 				return httpx.ErrNotFound
 			}
 		} else {
-			name := textx.CleanName(in.Name)
-			if name == "" {
-				return httpx.BadRequest("name required")
-			}
-			if err := textx.TooLong(name, textx.MaxShortText, "name"); err != nil {
-				return err
-			}
-			res, err := tx.Exec(`INSERT INTO customers (name, created_at) VALUES (?, ?)`, name, store.Now())
-			if store.IsUniqueErr(err) {
-				return httpx.NewError(409, "customer_exists", "a customer with this name exists")
-			}
+			c, err := InsertCustomer(tx, in.Name, store.Now())
 			if err != nil {
 				return err
 			}
-			id, _ = res.LastInsertId()
+			id = c.ID
 		}
 		_, err := tx.Exec(`INSERT OR IGNORE INTO project_customers (project_id, customer_id) VALUES (?, ?)`, p.ID, id)
 		return err
@@ -193,15 +223,4 @@ func (svc *Service) RemoveCustomer(w http.ResponseWriter, r *http.Request, u *do
 		return httpx.ErrNotFound
 	}
 	return svc.writeCustomers(w, p, u, 200)
-}
-
-// HasCustomerAccess reports whether customer cid may use project pid in the portal: a support
-// board the customer has access to.
-func HasCustomerAccess(q store.Querier, pid, cid int64) (bool, error) {
-	var ok bool
-	err := q.QueryRow(`SELECT p.is_support AND EXISTS (SELECT 1 FROM project_customers WHERE project_id = p.id AND customer_id = ?) FROM projects p WHERE p.id = ?`, cid, pid).Scan(&ok)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return ok, err
 }

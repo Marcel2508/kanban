@@ -110,7 +110,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST | `/auth/login` · `/auth/logout` | Browser sign-in (`login`: username or e-mail, `password`; sets the session cookie) · sign-out |
 | POST | `/auth/password/forgot` | "Forgot password": `email`; sends a reset link (valid 2 hours) when the address belongs to an account that may use a password. Same answer for every address; at most 3 requests per address and 10 per client in 10 minutes (429) |
 | GET | `/auth/password/token?token=…` | Whom an invitation / reset link is for: `purpose` (`invite`/`reset`), `name`, `email`, `customer`; 400 `token_invalid` |
-| POST | `/auth/password/reset` | Redeem a link: `token`, `password`. Sets the password, ends all sessions, invalidates the account's other links and signs in |
+| POST | `/auth/password/reset` | Redeem a link: `token`, `password`. Sets the password, ends all sessions, revokes API tokens and the account's other links, and signs in. Links also stop working when the account's e-mail or password changes or it is deactivated |
 | GET | `/auth/oidc/config` · `/auth/oidc/start` · `/auth/oidc/callback` | Single sign-on (OIDC): whether it is enabled · redirect to the provider · return from it |
 | POST · GET | `/uploads/{link}` · `/downloads/{link}` | One-time upload/download links (see `upload-link` / `download-link` below); the link is the credential |
 | GET | `/healthz` (no `/api` prefix) | Liveness check: `ok`, or 503 when the database is unreachable |
@@ -126,7 +126,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET | `/projects` | Accessible projects |
 | POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |
 | GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels`, `issue_types`; for owners also `public_urls` (the addresses the project's links may use, the main one first); on support boards `customers` (with their `accounts`) |
-| PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`), `base_url` (one of `public_urls` for links in emails and the GitLab webhook URL, `""` = main address; other values: 400 `unknown_url`), `is_support` (support board; switches sprints off, `use_sprints: true` on one is 400 `support_no_sprints`), `waiting_lane_id` (the "waiting for customer" lane, `null` = none) |
+| PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`), `base_url` (one of `public_urls` for links in emails and the GitLab webhook URL, `""` = main address; other values: 400 `unknown_url`), `is_support` (support board; switches sprints off, `use_sprints: true` on one is 400 `support_no_sprints`), `waiting_lane_id` (the "waiting for customer" lane, `null` = none; never a done lane: 400 `waiting_lane_done`) |
 | DELETE | `/projects/{key}` | Delete a project with all its issues and attachments (admin) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
@@ -144,7 +144,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
 | POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, type, priority, estimate, version, labels, sprint (unless closed), parent, epic and roadmap dates; not assignee, comments, attachments, links. Links the copy to the original (relates) |
 | DELETE | `/issues/{KEY-n}` | Delete (including subtasks; an epic's issues stay, without epic) |
-| POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body`; on create `visibility` (`internal`, default, or `external`: a reply to the customer, customer tickets only, else 400 `not_customer_ticket`). Comments carry `visibility` and `by_customer` |
+| POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body`; on create `visibility` (`internal`, default, or `external`: a reply to the customer, customer tickets only, else 400 `not_customer_ticket`; files it links become visible to the customer). Comments carry `visibility` and `by_customer` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
 | POST | `/attachments/{id}/download-link` | One-time download link: `{path, expires_at, filename, size}`. `GET {path}` then needs no token or cookie; valid 15 minutes, single use |
 | POST | `/issues/{KEY-n}/upload-link` | One-time upload link: `{path, expires_at, max_upload_mb}`. `POST {path}` with `multipart/form-data` (field `file`) then needs no token or cookie; valid 15 minutes, single use |
@@ -163,12 +163,12 @@ How it works: [support.md](support.md). Customer accounts (users with `customer_
 
 | Method | Path | Description |
 |---|---|---|
-| GET · POST · PATCH | `/customers` · `/customers/{id}` | Customers (companies): list (admins: with `accounts` and `projects`; owners of a support board: names only) · create / rename (admins; `name`, 409 `customer_exists`) |
-| GET · POST | `/customers/{id}/accounts` | A customer's accounts (`pending`: invited, no password yet) · invite one: `email`, `name`, `lang`, `project` (the board whose address the link uses). Admins, and owners of a support board the customer has access to. 409 `email_is_team` / `user_exists` |
-| POST | `/users/{id}/invite` | A new invitation link for a customer account (a reset link once it has a password); `project` as above |
-| POST · DELETE | `/projects/{key}/customers` · `/projects/{key}/customers/{customerId}` | Owner of a support board: give access (`customer_id`, or `name` to create the customer) · remove it. Both answer the board's customers |
-| PATCH | `/issues/{KEY-n}` | Also `customer_id` (epics of a support board only: 400 `customer_not_epic`, `customer_no_access`; clears the contacts) and `contact_ids` (active accounts of that customer, else 400 `invalid_contact`). Details of a customer ticket carry `customer_id`, `customer_name` and `contacts` |
-| PATCH | `/attachments/{id}` | `external`: share a file of a customer ticket with the customer (editors) |
+| GET · POST · PATCH | `/customers` · `/customers/{id}` | Customers (companies), admins: list (with active `accounts` and `projects`) · create · rename (`name`, 409 `customer_exists`) |
+| GET · POST | `/customers/{id}/accounts` | A customer's accounts (`pending`: invited, no password yet) · invite one: `email`, `name`, `lang`, `project` (the board whose address the link uses). Admins, and owners of *every* board the customer has access to (else 404). 409 `email_is_team` / `user_exists` / `smtp_not_configured`; 30 invitations per person in 10 minutes |
+| POST | `/users/{id}/invite` | A new invitation link for a customer account without password (409 `account_active` once it has one); `project` as above |
+| POST · DELETE | `/projects/{key}/customers` · `/projects/{key}/customers/{customerId}` | Owner of a support board: create a customer with access (`name`; 409 `customer_exists`) or, admins only, give an existing one access (`customer_id`; else 403 `admin_only`) · remove the access. Both answer the board's customers (viewers get them without accounts) |
+| PATCH | `/issues/{KEY-n}` | Also `customer_id` (epics of a support board only: 400 `customer_not_epic`, `customer_no_access`; 409 `customer_has_history` when the ticket holds replies or shared files of another customer; clears the contacts) and `contact_ids` (active accounts of that customer, else 400 `invalid_contact`). Details of a customer ticket carry `customer_id`, `customer_name` and `contacts` (viewers: without e-mail). Files linked in the description of a customer ticket become visible to the customer |
+| PATCH | `/attachments/{id}` | `external`: show a file of a customer ticket to the customer, or not (editors) |
 | GET | `/issues/{KEY-n}/portal` | The ticket exactly as its customer sees it (team, read only) |
 | GET | `/portal/projects` | Customer accounts: the support boards of their customer (`key`, `name`) |
 | GET | `/portal/tickets?state=open\|done\|all&project=KEY` | Their customer's tickets, latest activity first: `key`, `project_key`, `project_name`, `title`, `status` (lane name), `done`, `waiting`, `priority`, `reporter`, `created_at`, `updated_at` |
@@ -176,7 +176,7 @@ How it works: [support.md](support.md). Customer accounts (users with `customer_
 | POST | `/portal/projects/{key}/tickets` | Open a ticket: `title`, `description`, `priority` (20 per 10 minutes) |
 | POST | `/portal/tickets/{KEY-n}/comments` | Reply: `body`. Leaves the "waiting for customer" lane, reopens a done ticket (409 `ticket_closed` after 30 days) |
 | POST | `/portal/tickets/{KEY-n}/close` | "Problem solved": moves it to the first done lane |
-| POST · GET | `/portal/tickets/{KEY-n}/attachments` · `/portal/attachments/{id}` | Upload files (multipart `file`, shared) · download one that is shared or linked in the description or a reply (`?inline=1` as for team downloads) |
+| POST · GET | `/portal/tickets/{KEY-n}/attachments` · `/portal/attachments/{id}` | Upload files (multipart `file`, visible to the customer) · download a file visible to the customer (`?inline=1` as for team downloads) |
 
 ### Epics
 

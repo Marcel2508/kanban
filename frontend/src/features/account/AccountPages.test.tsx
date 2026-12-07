@@ -23,7 +23,7 @@ describe('account pages', () => {
     window.history.replaceState(null, '', '/set-password?token=abc')
     renderWithProviders(<SetPasswordPage appName="Kanban" />, { me: null })
     expect(await screen.findByRole('heading', { name: 'Welcome, Clara Berg' })).toBeTruthy()
-    expect(screen.getByText(/customer portal \(Acme\): account clara@acme.test/)).toBeTruthy()
+    expect(screen.getByText('Choose a password for clara@acme.test. You\'ll be signed in right away.')).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: 'secret-pass-1' } })
     fireEvent.change(screen.getByLabelText('Repeat password'), { target: { value: 'other-pass-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Choose a password' }))
@@ -32,7 +32,6 @@ describe('account pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose a password' }))
     await waitFor(() => expect(f.calls.some((c) => c.method === 'POST')).toBe(true))
     expect(JSON.parse(String(f.calls.find((c) => c.method === 'POST')!.init?.body))).toEqual({ token: 'abc', password: 'secret-pass-1' })
-    await waitFor(() => expect(window.location.search).toBe(''))
   })
 
   it('an invalid link offers a new one', async () => {

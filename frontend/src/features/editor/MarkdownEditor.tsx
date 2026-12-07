@@ -37,6 +37,8 @@ interface Props {
   ariaLabel?: string
   variant?: 'boxed' | 'plain'
   mono?: boolean
+  /** for people who don't know Markdown (customer portal): bold, list, link and files only, no syntax hints */
+  simple?: boolean
 }
 
 /** Unique token that ties an upload placeholder in the text to its file. */
@@ -44,7 +46,7 @@ const newToken = () => Math.random().toString(36).slice(2, 10) + Date.now().toSt
 
 export default function MarkdownEditor({
   value, onChange, onSubmit, onCancel, members = [], placeholder, autoFocus, minRows = 3, maxRows = 18,
-  upload, actions, onUploadingChange, ariaLabel, variant = 'boxed', mono = false,
+  upload, actions, onUploadingChange, ariaLabel, variant = 'boxed', mono = false, simple = false,
 }: Props) {
   const t = useT()
   const me = useMeData()
@@ -280,14 +282,14 @@ export default function MarkdownEditor({
     >
       <div className="mde-toolbar" role="toolbar" aria-label={t('editor.toolbar')}>
         {tb(t('editor.bold'), `${modKey}B`, cmd.bold, <b>B</b>)}
-        {tb(t('editor.italic'), `${modKey}I`, cmd.italic, <i>I</i>)}
-        {tb(t('editor.code'), `${modKey}E`, cmd.code, <Ico d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" />)}
+        {!simple && tb(t('editor.italic'), `${modKey}I`, cmd.italic, <i>I</i>)}
+        {!simple && tb(t('editor.code'), `${modKey}E`, cmd.code, <Ico d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" />)}
         {tb(t('editor.link'), `${modKey}K`, cmd.link, <Ico d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" />)}
         <span className="mde-sep" />
         {tb(t('editor.bullet'), null, () => cmd.prefix('bullet'), <Ico d="M6 4h7.5M6 8h7.5M6 12h7.5" dots />)}
-        {tb(t('editor.numbered'), null, () => cmd.prefix('numbered'), <span className="mde-num">1.</span>)}
-        {tb(t('editor.checklist'), null, () => cmd.prefix('task'), <Ico d="M2.5 3.5h4v4h-4zM3.5 5.5l1 1 1.5-2M8.5 5.5h5M2.5 9.5h4v4h-4zM8.5 11.5h5" />)}
-        {tb(t('editor.quote'), null, () => cmd.prefix('quote'), <Ico d="M3 4v8M6.5 5.5h7M6.5 8h7M6.5 10.5h5" />)}
+        {!simple && tb(t('editor.numbered'), null, () => cmd.prefix('numbered'), <span className="mde-num">1.</span>)}
+        {!simple && tb(t('editor.checklist'), null, () => cmd.prefix('task'), <Ico d="M2.5 3.5h4v4h-4zM3.5 5.5l1 1 1.5-2M8.5 5.5h5M2.5 9.5h4v4h-4zM8.5 11.5h5" />)}
+        {!simple && tb(t('editor.quote'), null, () => cmd.prefix('quote'), <Ico d="M3 4v8M6.5 5.5h7M6.5 8h7M6.5 10.5h5" />)}
         {upload && (
           <>
             <span className="mde-sep" />
@@ -347,7 +349,7 @@ export default function MarkdownEditor({
 
       <div className="composer-foot">
         <span className="muted small mde-hint">
-          {uploading > 0 ? <span className="mde-busy">{t('editor.uploading', { n: uploading })}</span> : uploadHint}
+          {uploading > 0 ? <span className="mde-busy">{t('editor.uploading', { n: uploading })}</span> : simple ? null : uploadHint}
         </span>
         {actions && <span className="row-gap mde-actions">{actions}</span>}
       </div>

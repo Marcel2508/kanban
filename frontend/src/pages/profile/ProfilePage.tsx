@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { changePassword, updateMe, type Lang } from '../../api'
+import { updateMe, type Lang } from '../../api'
 import { Select } from '../../components/Picker'
 import { Avatar, ErrorNote, Field, toast, Toggle } from '../../components/ui'
 import { useInvalidate, useMeData, useSubmit } from '../../hooks'
@@ -8,6 +8,7 @@ import { projectBadge } from '../../lib/format'
 import { ColorModeSwitch } from '../../features/theme/ColorModeSwitch'
 import { DEFAULT_DONE_DAYS } from '../board/useBoardColumns'
 import { ApiTokens } from './ApiTokens'
+import { PasswordSection } from '../../components/PasswordSection'
 
 /** Choices for how long finished issues stay in the done lane (plus 0 = all). */
 const DONE_DAY_CHOICES = [3, 7, 14, 30, 90]
@@ -103,44 +104,6 @@ function ProfileForm() {
         <Toggle checked={f.notify_email} onChange={(notify_email) => setF({ ...f, notify_email })} title={t('user.notify')} hint={t('user.notifyHint')} />
         <ErrorNote error={error} />
         <div className="row-end"><button className="btn btn-primary">{t('app.save')}</button></div>
-      </form>
-    </section>
-  )
-}
-
-/** Password change; SSO-only accounts (no local password) just see a hint. */
-function PasswordSection() {
-  const t = useT()
-  const me = useMeData()
-  const { error, submit } = useSubmit()
-  const [pw, setPw] = useState({ current: '', next: '' })
-
-  if (me.user.has_password === false) {
-    return (
-      <section className="card-section">
-        <h2>{t('user.password')}</h2>
-        <p className="muted">{t('sso.profileHint')}</p>
-      </section>
-    )
-  }
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!(await submit(() => changePassword(pw.current, pw.next)))) return
-    setPw({ current: '', next: '' })
-    toast(t('user.passwordChanged'))
-  }
-
-  return (
-    <section className="card-section">
-      <h2>{t('user.password')}</h2>
-      <form className="stack" onSubmit={save}>
-        <div className="grid2">
-          <Field label={t('user.currentPassword')}><input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required /></Field>
-          <Field label={t('user.newPassword')} hint={t('user.passwordHint')}><input className="input" type="password" autoComplete="new-password" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required /></Field>
-        </div>
-        <ErrorNote error={error} />
-        <div className="row-end"><button className="btn">{t('app.save')}</button></div>
       </form>
     </section>
   )

@@ -165,7 +165,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/users/{id}/invite", a.authed(a.auth.ResendInvite))
 
 	// customers (companies using the portal)
-	m.HandleFunc("GET /api/customers", a.authed(a.auth.ListCustomers))
+	m.HandleFunc("GET /api/customers", a.admin(a.auth.ListCustomers))
 	m.HandleFunc("POST /api/customers", a.admin(a.auth.CreateCustomer))
 	m.HandleFunc("PATCH /api/customers/{id}", a.admin(a.auth.UpdateCustomer))
 	m.HandleFunc("GET /api/customers/{id}/accounts", a.authed(a.auth.ListCustomerAccounts))

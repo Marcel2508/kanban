@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { qk, type IssueDetail, type IssuePatch, type ProjectData } from '../../api'
 import { Picker } from '../../components/Picker'
-import { Avatar, IconChevronDown, Modal } from '../../components/ui'
-import { useT } from '../../i18n'
+import { Avatar, ErrorNote, IconChevronDown, ListSkeleton, Modal } from '../../components/ui'
+import { errorText, useT } from '../../i18n'
 import { getPortalPreview } from '../portal/api'
 import { TicketView } from '../portal/TicketView'
 import '../portal/portal.css'
 import './support.css'
 
-/** Whether the issue is a customer ticket (an epic with a customer on a support board). */
+/** The customer of a customer ticket (an epic with a customer on a support board), else null. */
 export function customerOf(issue: IssueDetail, data: ProjectData) {
   if (!data.project.is_support || !issue.customer_id) return null
   return data.customers?.find((c) => c.id === issue.customer_id) ?? { id: issue.customer_id, name: issue.customer_name ?? '?', created_at: '', accounts: [] }
@@ -27,17 +27,32 @@ export function CustomerProps({ issue, data, canEdit, update, Prop }: {
   Prop: (p: { label: string; children: React.ReactNode; wide?: boolean }) => React.ReactNode
 }) {
   const t = useT()
+  const contacts = issue.contacts ?? []
+  // Local selection, so ticking several contacts quickly doesn't lose one to a slow round trip.
+  const serverIds = contacts.map((c) => String(c.id))
+  const [selected, setSelected] = useState(serverIds)
+  const latest = useRef(serverIds)
+  const serverKey = serverIds.join(',')
+  useEffect(() => {
+    const ids = serverKey ? serverKey.split(',') : []
+    latest.current = ids
+    setSelected(ids)
+  }, [serverKey])
   if (!data.project.is_support) return null
   const customers = data.customers ?? []
   const customer = customerOf(issue, data)
-  const contacts = issue.contacts ?? []
-  const contactIds = contacts.map((c) => String(c.id))
-  // accounts of the customer, plus contacts that are no longer active (still listed until removed)
-  const accounts = [...(customer?.accounts ?? []).filter((a) => a.is_active || contactIds.includes(String(a.id)))]
+  // the customer's active accounts, plus contacts that are no longer active (so they can be removed)
+  const accounts = [
+    ...(customer?.accounts ?? []).filter((a) => a.is_active),
+    ...contacts.filter((c) => !customer?.accounts.some((a) => a.id === c.id && a.is_active)),
+  ]
   const toggle = (v: string) => {
-    const next = contactIds.includes(v) ? contactIds.filter((x) => x !== v) : [...contactIds, v]
+    const next = latest.current.includes(v) ? latest.current.filter((x) => x !== v) : [...latest.current, v]
+    latest.current = next
+    setSelected(next)
     update({ contact_ids: next.map(Number) })
   }
+  const names = accounts.filter((a) => selected.includes(String(a.id))).map((a) => a.name)
   return (
     <>
       <Prop label={t('support.customer')}>
@@ -50,10 +65,9 @@ export function CustomerProps({ issue, data, canEdit, update, Prop }: {
       </Prop>
       {customer && (
         <Prop label={t('support.contacts')} wide>
-          <Picker className="full" ariaLabel={t('support.contacts')} disabled={!canEdit} multi={contactIds} width={300}
-            value="" onChange={toggle}
+          <Picker className="full" ariaLabel={t('support.contacts')} disabled={!canEdit} multi={selected} width={300} value="" onChange={toggle}
             options={accounts.map((a) => ({ value: String(a.id), label: a.name, hint: a.email, icon: <Avatar id={a.id} name={a.name} size={20} /> }))}>
-            <span className="label" title={t('support.contactsHint')}>{contacts.length ? contacts.map((c) => c.name).join(', ') : t('support.noContacts')}</span>
+            <span className="label">{names.length ? names.join(', ') : t('support.noContacts')}</span>
             <span className="caret"><IconChevronDown /></span>
           </Picker>
         </Prop>
@@ -84,7 +98,9 @@ function PreviewModal({ issueKey, customer, onClose }: { issueKey: string; custo
   return (
     <Modal title={t('portal.preview', { customer })} onClose={onClose} width={760}>
       <p className="pt-preview-note">{t('portal.previewNote')}</p>
-      {q.data && <TicketView ticket={q.data} />}
+      {q.isLoading && <ListSkeleton />}
+      {q.isError && <ErrorNote error={errorText(t, q.error)} />}
+      {q.data && <TicketView ticket={q.data} mode="preview" />}
     </Modal>
   )
 }

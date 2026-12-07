@@ -2,13 +2,16 @@ package notify
 
 // E-mails to customers (portal accounts) and account e-mails (invitation, password reset).
 //
-// Ticket e-mails to a customer ticket's contacts go through portal_mail, a queue in the database
-// (nothing is lost on a restart; failed deliveries are retried). Each event waits a moment
-// (portalDelay) so that a reply and the status change that usually follows it arrive as one
-// e-mail, and a reply edited or deleted right away goes out as it is then. Status changes are not
-// queued by the code that moves an issue (there are many: drag & drop, panel, GitLab, lane
-// deletion …) but found in issue_log by FlushPortal, which compares the ticket's lane with the
-// lane its customer was last told about (issues.customer_lane_id).
+// Ticket e-mails to a customer ticket's contacts go through portal_mail, a queue in the database:
+// nothing is lost on a restart, failed deliveries are retried. Every event waits portalDelay, and
+// all queued events of an account and ticket go out together once one of them is due, so a reply
+// and the status change that usually follows it arrive as one e-mail, and a reply edited or
+// deleted right away goes out as it is then.
+//
+// Status changes are not queued by the code that moves an issue (drag & drop, panel, GitLab, lane
+// deletion …) but found in issue_log, which triggers write. Each run of FlushPortal handles the
+// lane changes the previous run saw (so quick moves settle first) and compares the ticket's lane
+// with the one its customer last heard of (issues.customer_lane_id).
 
 import (
 	"database/sql"
@@ -17,6 +20,7 @@ import (
 	"html/template"
 	"kanban/internal/access"
 	"kanban/internal/domain"
+	"kanban/internal/httpx"
 	"kanban/internal/mail"
 	"kanban/internal/store"
 	"kanban/internal/textx"
@@ -27,12 +31,13 @@ import (
 )
 
 const (
-	portalDelay       = 90 * time.Second // events wait this long before they are sent
-	portalStatusQuiet = time.Minute      // a lane change is mailed once it is this old (settled)
+	portalDelay       = 2 * time.Minute // events wait this long before they are sent
 	portalMaxAttempts = 6
-	portalMaxAge      = 3 * 24 * time.Hour // unsent rows (e.g. no SMTP) are dropped after this
-	portalBatch       = 100
-	portalCursorKey   = "portal_log_cursor"
+	portalMaxAge      = 3 * 24 * time.Hour  // unsent rows (e.g. no SMTP) are dropped after this
+	portalBatch       = 100                 // account/ticket pairs per run
+	portalCursorKey   = "portal_log_cursor" // issue_log handled up to this id
+	portalSeenKey     = "portal_log_seen"   // highest issue_log id the previous run saw
+	laneSep           = "\n"                // between the old and the new lane name of a status event
 )
 
 // portalRetry is the wait after the n-th failed delivery (1-based).
@@ -45,49 +50,48 @@ const (
 	PortalReceived = "received" // the customer's own new ticket arrived
 	PortalOpened   = "opened"   // the team opened a ticket for the customer (or added them as contact)
 	PortalReply    = "reply"    // external comment of the team (detail: comment id)
-	PortalStatus   = "status"   // lane changed (detail: "old → new")
+	PortalStatus   = "status"   // lane changed (detail: old and new lane, laneSep between)
 	PortalClosed   = "closed"
 	PortalReopened = "reopened"
 )
 
 var portalTexts = map[string]map[string]string{
 	"de": {
-		"c.received": "Ihre Anfrage ist bei %s eingegangen",
+		"c.received": "Ihr Ticket ist eingegangen",
 		"c.opened":   "%s hat ein Ticket für Sie angelegt",
 		"c.reply":    "%s hat geantwortet",
-		"c.status":   "%s hat den Status geändert",
-		"c.closed":   "%s hat das Ticket als erledigt markiert",
-		"c.reopened": "%s hat das Ticket wieder geöffnet",
+		"c.status":   "Neuer Status",
+		"c.closed":   "Das Ticket ist erledigt",
+		"c.reopened": "Das Ticket wurde wieder geöffnet",
 		"c.open":     "Ticket ansehen",
 		"c.footer":   "Sie erhalten diese E-Mail als Ansprechpartner für Tickets bei %s.",
 		"c.manage":   "E-Mail-Benachrichtigungen abbestellen",
 		"c.updates":  "%d Neuigkeiten",
 
-		"inviteSubject": "Einladung: %s",
-		"inviteBody":    "Hallo %s,\n\n%s hat Sie zum Kundenportal von %s eingeladen%s. Dort sehen Sie Ihre Tickets, legen neue an und antworten dem Team.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n",
-		"inviteFor":     " (für %s)",
+		"inviteSubject": "Ihr Zugang zum Kundenportal von %s",
+		"inviteBody":    "Hallo %s,\n\n%s hat Sie%s zum Kundenportal von %s eingeladen. Dort sehen Sie Ihre Tickets, legen neue an und antworten dem Team.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n\nSie melden sich mit Ihrer E-Mail-Adresse an.\n",
+		"inviteFor":     " für %s",
 		"resetSubject":  "Passwort zurücksetzen: %s",
-		"resetBody":     "Hallo %s,\n\nfür Ihr Konto bei %s wurde ein neues Passwort angefordert. Wählen Sie es hier:\n%s\n\nDer Link ist nur kurz gültig und funktioniert einmal. Wenn Sie nichts angefordert haben, ignorieren Sie diese E-Mail einfach.\n",
-		"resetBodyTeam": "Hallo %s,\n\nfür dein Konto bei %s wurde ein neues Passwort angefordert. Wähle es hier:\n%s\n\nDer Link ist nur kurz gültig und funktioniert einmal. Wenn du nichts angefordert hast, ignoriere diese E-Mail einfach.\n",
+		"resetBody":     "Hallo %s,\n\nfür Ihr Konto bei %s wurde ein neues Passwort angefordert. Wählen Sie es hier:\n%s\n\nDer Link ist zwei Stunden gültig und funktioniert einmal. Wenn Sie nichts angefordert haben, ignorieren Sie diese E-Mail einfach.\n",
+		"resetBodyTeam": "Hallo %s,\n\nfür dein Konto bei %s wurde ein neues Passwort angefordert. Wähle es hier:\n%s\n\nDer Link ist zwei Stunden gültig und funktioniert einmal. Wenn du nichts angefordert hast, ignoriere diese E-Mail einfach.\n",
 	},
 	"en": {
-		"c.received": "Your request has reached %s",
+		"c.received": "Your ticket has been received",
 		"c.opened":   "%s opened a ticket for you",
 		"c.reply":    "%s replied",
-		"c.status":   "%s changed the status",
-		"c.closed":   "%s marked the ticket as done",
-		"c.reopened": "%s reopened the ticket",
+		"c.status":   "Status changed",
+		"c.closed":   "The ticket is done",
+		"c.reopened": "The ticket was reopened",
 		"c.open":     "View ticket",
-		"c.footer":   "You receive this email as a contact for tickets at %s.",
+		"c.footer":   "You're receiving this email because you're a contact for tickets at %s.",
 		"c.manage":   "Unsubscribe from email notifications",
 		"c.updates":  "%d updates",
 
-		"inviteSubject": "Invitation: %s",
-		"inviteBody":    "Hello %s,\n\n%s invited you to the customer portal of %s%s. There you see your tickets, open new ones and reply to the team.\n\nChoose your password here (the link is valid for 14 days):\n%s\n",
-		"inviteFor":     " (for %s)",
+		"inviteSubject": "Your access to the %s customer portal",
+		"inviteBody":    "Hello %s,\n\n%s invited you%s to the %s customer portal. There you can see your tickets, open new ones and reply to the team.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address.\n",
+		"inviteFor":     " for %s",
 		"resetSubject":  "Reset password: %s",
-		"resetBody":     "Hello %s,\n\na new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for a short time and works once. If you didn't ask for it, just ignore this email.\n",
-		"resetBodyTeam": "Hello %s,\n\na new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for a short time and works once. If you didn't ask for it, just ignore this email.\n",
+		"resetBody":     "Hello %s,\n\nA new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for two hours and works once. If you didn't ask for it, just ignore this email.\n",
 	},
 }
 
@@ -109,16 +113,16 @@ func (svc *Service) Invite(to *domain.User, inviter, customer, link string) {
 		forCustomer = fmt.Sprintf(t["inviteFor"], customer)
 	}
 	svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: fmt.Sprintf(t["inviteSubject"], app),
-		Body: fmt.Sprintf(t["inviteBody"], to.Name, inviter, app, forCustomer, link)})
+		Body: fmt.Sprintf(t["inviteBody"], to.Name, inviter, forCustomer, app, link)})
 }
 
 // PasswordReset e-mails a password reset link (auth.AccountMail).
 func (svc *Service) PasswordReset(to *domain.User, link string) {
 	t := portalTemplates(to.Lang)
 	app := svc.Site.AppName()
-	body := t["resetBodyTeam"]
-	if to.IsCustomer() {
-		body = t["resetBody"]
+	body := t["resetBody"]
+	if b := t["resetBodyTeam"]; b != "" && !to.IsCustomer() {
+		body = b // German: "du" for the team
 	}
 	svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: fmt.Sprintf(t["resetSubject"], app), Body: fmt.Sprintf(body, to.Name, app, link)})
 }
@@ -126,51 +130,47 @@ func (svc *Service) PasswordReset(to *domain.User, link string) {
 // ---------- ticket e-mails ----------
 
 // queuePortal queues one event for customer account uid.
-func (svc *Service) queuePortal(q store.Querier, uid, issueID int64, kind, actor, detail string) {
+func (svc *Service) queuePortal(q store.Querier, uid, issueID int64, kind, actor, detail string) error {
 	now := svc.Clock.Now().UTC()
-	if _, err := q.Exec(`INSERT INTO portal_mail (user_id, issue_id, kind, actor_name, detail, created_at, next_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		uid, issueID, kind, textx.Truncate(actor, 120), detail, now.Format(time.RFC3339), now.Add(portalDelay).Format(time.RFC3339)); err != nil {
-		log.Printf("queue portal mail for user %d: %v", uid, err)
+	_, err := q.Exec(`INSERT INTO portal_mail (user_id, issue_id, kind, actor_name, detail, created_at, next_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		uid, issueID, kind, textx.Truncate(actor, 120), detail, now.Format(time.RFC3339), now.Add(portalDelay).Format(time.RFC3339))
+	return err
+}
+
+// queueAll queues an event for several accounts; failures are logged (the action that caused the
+// event is done already).
+func (svc *Service) queueAll(uids []int64, issueID int64, kind, actor, detail string) {
+	for _, uid := range uids {
+		if err := svc.queuePortal(svc.DB, uid, issueID, kind, actor, detail); err != nil {
+			log.Printf("queue portal mail for user %d: %v", uid, err)
+		}
 	}
 }
 
 // contacts lists the active customer accounts that are contacts of an issue.
-func (svc *Service) contacts(issueID int64) []int64 {
-	rows, err := svc.DB.Query(`SELECT u.id FROM issue_contacts c JOIN users u ON u.id = c.user_id
+func contacts(q store.Querier, issueID int64) ([]int64, error) {
+	return store.IDs(q, `SELECT u.id FROM issue_contacts c JOIN users u ON u.id = c.user_id
 		WHERE c.issue_id = ? AND u.customer_id IS NOT NULL AND u.is_active = 1 AND u.deleted_at IS NULL`, issueID)
-	if err != nil {
-		log.Printf("portal mail contacts of issue %d: %v", issueID, err)
-		return nil
-	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if rows.Scan(&id) == nil {
-			ids = append(ids, id)
-		}
-	}
-	return ids
 }
 
 // Received confirms a new ticket to the customer account that opened it.
 func (svc *Service) Received(issueID, userID int64) {
-	svc.queuePortal(svc.DB, userID, issueID, PortalReceived, "", "")
+	svc.queueAll([]int64{userID}, issueID, PortalReceived, "", "")
 }
 
 // Opened tells customer accounts that the team opened a ticket for them (issues.CustomerMail).
 func (svc *Service) Opened(issueID, actorID int64, userIDs []int64) {
-	actor := access.UserName(svc.DB, &actorID)
-	for _, id := range userIDs {
-		svc.queuePortal(svc.DB, id, issueID, PortalOpened, actor, "")
-	}
+	svc.queueAll(userIDs, issueID, PortalOpened, access.UserName(svc.DB, &actorID), "")
 }
 
 // Replied sends the team's external comment to the ticket's contacts (issues.CustomerMail).
 func (svc *Service) Replied(issueID, commentID int64) {
-	for _, id := range svc.contacts(issueID) {
-		svc.queuePortal(svc.DB, id, issueID, PortalReply, "", strconv.FormatInt(commentID, 10))
+	ids, err := contacts(svc.DB, issueID)
+	if err != nil {
+		log.Printf("portal mail contacts of issue %d: %v", issueID, err)
+		return
 	}
+	svc.queueAll(ids, issueID, PortalReply, "", strconv.FormatInt(commentID, 10))
 }
 
 // FlushPortal finds settled status changes of customer tickets and sends the due e-mails.
@@ -181,55 +181,67 @@ func (svc *Service) FlushPortal() error {
 	return svc.sendPortal()
 }
 
-// customerTicketSQL matches issue i (joined with projects p) as a customer ticket.
-const customerTicketSQL = `i.customer_id IS NOT NULL AND p.is_support = 1 AND EXISTS (SELECT 1 FROM issue_types t WHERE t.id = i.type_id AND t.is_epic = 1)`
-
-// detectStatusChanges reads the lane changes in issue_log since the last run (once they are
-// portalStatusQuiet old) and queues a status e-mail for each customer ticket whose lane differs
-// from the one its customer last heard of.
-func (svc *Service) detectStatusChanges() error {
-	var cursor int64
-	if v := svcSetting(svc.DB, portalCursorKey); v != "" {
-		cursor, _ = strconv.ParseInt(v, 10, 64)
-	} else {
-		// First run: start at the end of the log; earlier changes were never meant for customers.
-		if err := svc.DB.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM issue_log`).Scan(&cursor); err != nil {
-			return err
-		}
-		return setSetting(svc.DB, portalCursorKey, strconv.FormatInt(cursor, 10))
+// setting reads an app_settings value; ok is false when it is not set.
+func setting(q store.Querier, key string) (int64, bool, error) {
+	var v string
+	err := q.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
 	}
-	cutoff := svc.Clock.Now().Add(-portalStatusQuiet).UTC().Format(time.RFC3339)
-	rows, err := svc.DB.Query(`SELECT id, issue_id, kind, at FROM issue_log WHERE id > ? ORDER BY id LIMIT 1000`, cursor)
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	return n, err == nil, err
+}
+
+func setSetting(q store.Querier, key string, v int64) error {
+	_, err := q.Exec(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, strconv.FormatInt(v, 10))
+	return err
+}
+
+// detectStatusChanges handles the lane changes in issue_log that the previous run saw (so they had
+// a run's time to settle): for each customer ticket among them it queues a status e-mail if its
+// lane differs from the one its customer last heard of. A ticket that fails is tried again in the
+// next run.
+func (svc *Service) detectStatusChanges() error {
+	var last int64
+	if err := svc.DB.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM issue_log`).Scan(&last); err != nil {
+		return err
+	}
+	cursor, ok, err := setting(svc.DB, portalCursorKey)
 	if err != nil {
 		return err
 	}
-	touched := map[int64]bool{}
-	last := cursor
-	for rows.Next() {
-		var id, issueID int64
-		var kind, at string
-		if err := rows.Scan(&id, &issueID, &kind, &at); err != nil {
-			rows.Close()
+	if !ok { // first run: earlier changes were never meant for customers
+		if err := setSetting(svc.DB, portalCursorKey, last); err != nil {
 			return err
 		}
-		if at > cutoff {
-			break // not settled yet; the next run continues here
+		return setSetting(svc.DB, portalSeenKey, last)
+	}
+	seen, _, err := setting(svc.DB, portalSeenKey)
+	if err != nil {
+		return err
+	}
+	if seen > cursor {
+		issues, err := store.IDs(svc.DB, `SELECT DISTINCT issue_id FROM issue_log WHERE kind = 'lane' AND id > ? AND id <= ?`, cursor, seen)
+		if err != nil {
+			return err
 		}
-		last = id
-		if kind == "lane" {
-			touched[issueID] = true
+		failed := false
+		for _, id := range issues {
+			if err := svc.statusChanged(id); err != nil {
+				log.Printf("portal status of issue %d: %v", id, err)
+				failed = true
+			}
+		}
+		if !failed {
+			if err := setSetting(svc.DB, portalCursorKey, seen); err != nil {
+				return err
+			}
 		}
 	}
-	rows.Close()
-	for issueID := range touched {
-		if err := svc.statusChanged(issueID); err != nil {
-			log.Printf("portal status of issue %d: %v", issueID, err)
-		}
-	}
-	if last != cursor {
-		return setSetting(svc.DB, portalCursorKey, strconv.FormatInt(last, 10))
-	}
-	return nil
+	return setSetting(svc.DB, portalSeenKey, last)
 }
 
 // statusChanged queues the status e-mail of one customer ticket if its lane changed since its
@@ -241,7 +253,7 @@ func (svc *Service) statusChanged(issueID int64) error {
 	var done, wasDone bool
 	err := svc.DB.QueryRow(`SELECT i.lane_id, i.customer_lane_id, l.name, l.is_done, COALESCE(ol.name, ''), COALESCE(ol.is_done, 0)
 		FROM issues i JOIN projects p ON p.id = i.project_id JOIN lanes l ON l.id = i.lane_id LEFT JOIN lanes ol ON ol.id = i.customer_lane_id
-		WHERE i.id = ? AND `+customerTicketSQL, issueID).Scan(&lane, &told, &name, &done, &oldName, &wasDone)
+		WHERE i.id = ? AND `+access.CustomerTicketSQL, issueID).Scan(&lane, &told, &name, &done, &oldName, &wasDone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil // not a customer ticket (any more)
 	}
@@ -255,22 +267,21 @@ func (svc *Service) statusChanged(issueID int64) error {
 	case !done && wasDone:
 		kind = PortalReopened
 	}
-	detail := name
-	if oldName != "" {
-		detail = oldName + " → " + name
-	}
-	tx, err := svc.DB.Begin()
+	to, err := contacts(svc.DB, issueID)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE issues SET customer_lane_id = ? WHERE id = ?`, lane, issueID); err != nil {
-		return err
-	}
-	for _, uid := range svc.contacts(issueID) {
-		svc.queuePortal(tx, uid, issueID, kind, "", detail)
-	}
-	return tx.Commit()
+	return svc.DB.Tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE issues SET customer_lane_id = ? WHERE id = ?`, lane, issueID); err != nil {
+			return err
+		}
+		for _, uid := range to {
+			if err := svc.queuePortal(tx, uid, issueID, kind, "", oldName+laneSep+name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // portalRow is one queued event.
@@ -280,7 +291,8 @@ type portalRow struct {
 	attempts            int
 }
 
-// sendPortal sends the due events, one e-mail per account and ticket.
+// sendPortal sends, for every account and ticket with a due event, one e-mail with all their
+// queued events.
 func (svc *Service) sendPortal() error {
 	now := svc.Clock.Now().UTC()
 	if _, err := svc.DB.Exec(`DELETE FROM portal_mail WHERE created_at < ?`, now.Add(-portalMaxAge).Format(time.RFC3339)); err != nil {
@@ -289,100 +301,105 @@ func (svc *Service) sendPortal() error {
 	if !svc.Mailer.Configured() {
 		return nil // rows wait (for a while) until SMTP is set up
 	}
-	rows, err := svc.DB.Query(`SELECT id, user_id, issue_id, kind, actor_name, detail, attempts FROM portal_mail WHERE next_at <= ? ORDER BY id LIMIT ?`,
-		now.Format(time.RFC3339), portalBatch)
+	pairs, err := store.ScanAll(svc.DB, func(s store.Scanner) ([2]int64, error) {
+		var p [2]int64
+		err := s.Scan(&p[0], &p[1])
+		return p, err
+	}, `SELECT user_id, issue_id FROM portal_mail GROUP BY user_id, issue_id HAVING MIN(next_at) <= ? LIMIT ?`, now.Format(time.RFC3339), portalBatch)
 	if err != nil {
 		return err
 	}
-	type group struct {
-		userID, issueID int64
-		rows            []portalRow
-	}
-	var groups []*group
-	idx := map[[2]int64]*group{}
-	for rows.Next() {
-		var r portalRow
-		if err := rows.Scan(&r.id, &r.userID, &r.issueID, &r.kind, &r.actor, &r.detail, &r.attempts); err != nil {
-			rows.Close()
+	for _, pair := range pairs {
+		rows, err := store.ScanAll(svc.DB, func(s store.Scanner) (portalRow, error) {
+			var r portalRow
+			err := s.Scan(&r.id, &r.userID, &r.issueID, &r.kind, &r.actor, &r.detail, &r.attempts)
+			return r, err
+		}, `SELECT id, user_id, issue_id, kind, actor_name, detail, attempts FROM portal_mail WHERE user_id = ? AND issue_id = ? ORDER BY id`, pair[0], pair[1])
+		if err != nil {
 			return err
 		}
-		k := [2]int64{r.userID, r.issueID}
-		g := idx[k]
-		if g == nil {
-			g = &group{userID: r.userID, issueID: r.issueID}
-			idx[k] = g
-			groups = append(groups, g)
-		}
-		g.rows = append(g.rows, r)
-	}
-	rows.Close()
-	for _, g := range groups {
-		msg, ok := svc.portalMessage(g.userID, g.issueID, g.rows)
-		ids := make([]string, len(g.rows))
-		for i, r := range g.rows {
-			ids[i] = strconv.FormatInt(r.id, 10)
-		}
-		in := strings.Join(ids, ",") // ids from the database, not user input
-		if ok {
-			if err := svc.Mailer.Deliver(msg); err != nil {
-				attempts := g.rows[0].attempts + 1
-				if attempts >= portalMaxAttempts {
-					log.Printf("portal mail to user %d about issue %d failed %d times, dropped: %v", g.userID, g.issueID, attempts, err)
-				} else {
-					log.Printf("portal mail to user %d about issue %d failed (attempt %d): %v", g.userID, g.issueID, attempts, err)
-					_, _ = svc.DB.Exec(`UPDATE portal_mail SET attempts = ?, next_at = ? WHERE id IN (`+in+`)`,
-						attempts, now.Add(portalRetry(attempts)).Format(time.RFC3339))
-					continue
-				}
-			}
-		}
-		if _, err := svc.DB.Exec(`DELETE FROM portal_mail WHERE id IN (` + in + `)`); err != nil {
+		if err := svc.sendGroup(now, rows); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// portalMessage builds the e-mail of one account about one ticket. ok is false when nothing is
-// to be sent: the account is gone, opted out or no longer sees the ticket, or every event lapsed
-// (a reply deleted in the meantime).
-func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Message, bool) {
+// sendGroup sends one account's queued events about one ticket: delivered or lapsed rows go, a
+// failure is retried later (up to portalMaxAttempts).
+func (svc *Service) sendGroup(now time.Time, rows []portalRow) error {
+	ids := make([]string, len(rows))
+	attempts := 0
+	for i, r := range rows {
+		ids[i] = strconv.FormatInt(r.id, 10)
+		attempts = max(attempts, r.attempts)
+	}
+	in := strings.Join(ids, ",") // ids from the database, not user input
+	uid, issueID := rows[0].userID, rows[0].issueID
+	msg, ok, err := svc.portalMessage(uid, issueID, rows)
+	if err == nil && ok {
+		err = svc.Mailer.Deliver(msg)
+	}
+	if err != nil {
+		attempts++
+		if attempts < portalMaxAttempts {
+			log.Printf("portal mail to user %d about issue %d failed (attempt %d): %v", uid, issueID, attempts, err)
+			_, err := svc.DB.Exec(`UPDATE portal_mail SET attempts = ?, next_at = ? WHERE id IN (`+in+`)`, attempts, now.Add(portalRetry(attempts)).Format(time.RFC3339))
+			return err
+		}
+		log.Printf("portal mail to user %d about issue %d failed %d times, dropped: %v", uid, issueID, attempts, err)
+	}
+	_, err = svc.DB.Exec(`DELETE FROM portal_mail WHERE id IN (` + in + `)`)
+	return err
+}
+
+// portalMessage builds the e-mail of one account about one ticket. ok is false when there is
+// nothing to send: the account is gone, opted out or no longer sees the ticket, or every event
+// lapsed (a reply deleted in the meantime).
+func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Message, bool, error) {
 	u, err := access.UserByID(svc.DB, uid)
-	if err != nil || !u.IsActive || !u.IsCustomer() || !u.NotifyEmail {
-		return mail.Message{}, false
+	if errors.Is(err, httpx.ErrNotFound) {
+		return mail.Message{}, false, nil
+	}
+	if err != nil {
+		return mail.Message{}, false, err
+	}
+	if !u.IsActive || !u.IsCustomer() || !u.NotifyEmail {
+		return mail.Message{}, false, nil
 	}
 	var it mailItem
 	var visible bool
-	err = svc.DB.QueryRow(`SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, p.base_url,
-		i.customer_id = ? AND `+customerTicketSQL+` AND EXISTS (SELECT 1 FROM project_customers WHERE project_id = p.id AND customer_id = ?)
-		FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, *u.CustomerID, *u.CustomerID, issueID).
+	err = svc.DB.QueryRow(`SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, p.base_url, `+access.VisibleToCustomerSQL+`
+		FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, *u.CustomerID, issueID).
 		Scan(&it.IssueKey, &it.IssueTitle, &it.Project, &it.ProjectID, &it.BaseURL, &visible)
-	if err != nil || !visible {
-		return mail.Message{}, false
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !visible) {
+		return mail.Message{}, false, nil
+	}
+	if err != nil {
+		return mail.Message{}, false, err
 	}
 	t := portalTemplates(u.Lang)
-	base := svc.Site.ProjectURL(it.BaseURL)
 	var events []eventView
-	var first string
 	for _, r := range rows {
-		e, ok := svc.portalEvent(t, it.Project, r)
-		if !ok {
-			continue
+		e, ok, err := svc.portalEvent(t, it.Project, r)
+		if err != nil {
+			return mail.Message{}, false, err
 		}
-		if first == "" {
-			first = e.line()
+		if ok {
+			events = append(events, e)
 		}
-		events = append(events, e)
 	}
 	if len(events) == 0 {
-		return mail.Message{}, false
+		return mail.Message{}, false, nil
 	}
+	base := svc.Site.ProjectURL(it.BaseURL)
 	v := svc.newMailView(u.Lang, []mailItem{it})
 	v.Issues[0].URL = base + "/portal/t/" + it.IssueKey
 	v.Issues[0].Events = events
 	v.OpenLabel = t["c.open"]
 	v.Footer = fmt.Sprintf(t["c.footer"], it.Project)
 	v.Manage, v.ManageURL = t["c.manage"], base+"/portal/profile"
+	first := events[0].line()
 	short := first
 	if len(events) > 1 {
 		short = fmt.Sprintf(t["c.updates"], len(events))
@@ -399,53 +416,40 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	} else {
 		log.Printf("render portal mail: %v", err)
 	}
-	return msg, true
+	return msg, true, nil
 }
 
-// portalEvent renders one queued event; ok is false when it lapsed.
-func (svc *Service) portalEvent(t map[string]string, project string, r portalRow) (eventView, bool) {
+// portalEvent renders one queued event; ok is false when it lapsed (a reply deleted meanwhile).
+func (svc *Service) portalEvent(t map[string]string, project string, r portalRow) (eventView, bool, error) {
+	format := t["c."+r.kind]
+	if format == "" {
+		return eventView{}, false, nil
+	}
 	actor := r.actor
 	var quote string
 	if r.kind == PortalReply {
 		id, _ := strconv.ParseInt(r.detail, 10, 64)
-		var body, author string
 		err := svc.DB.QueryRow(`SELECT c.body, COALESCE(u.name, '') FROM comments c LEFT JOIN users u ON u.id = c.user_id
-			WHERE c.id = ? AND c.issue_id = ? AND c.visibility = 'external'`, id, r.issueID).Scan(&body, &author)
-		if err != nil {
-			return eventView{}, false // deleted (or no longer a reply) before it went out
+			WHERE c.id = ? AND c.issue_id = ? AND c.visibility = 'external'`, id, r.issueID).Scan(&quote, &actor)
+		if errors.Is(err, sql.ErrNoRows) {
+			return eventView{}, false, nil
 		}
-		actor, quote = author, body
+		if err != nil {
+			return eventView{}, false, err
+		}
 	}
-	if actor == "" {
-		actor = project
+	// Events without a person ("Status changed") show the board's initials.
+	before, after, hasActor := strings.Cut(format, "%s")
+	face := actor
+	if !hasActor || face == "" {
+		actor, face = "", project
 	}
-	format := t["c."+r.kind]
-	if format == "" {
-		return eventView{}, false
-	}
-	before, after, _ := strings.Cut(format, "%s")
-	e := eventView{Before: before, Actor: actor, After: after, Initials: initials(actor), AvatarBg: template.CSS(avatarColor(actor))}
+	e := eventView{Before: before, Actor: actor, After: after, Initials: initials(face), AvatarBg: template.CSS(avatarColor(face))}
 	switch r.kind {
 	case PortalStatus, PortalClosed, PortalReopened:
-		old, nw, ok := strings.Cut(r.detail, " → ")
-		if !ok {
-			old, nw = "", r.detail
-		}
-		e.Old, e.New = old, nw
+		e.Old, e.New, _ = strings.Cut(r.detail, laneSep)
 	case PortalReply:
 		e.Quote, e.More = quoteText(quote)
 	}
-	return e, true
-}
-
-// svcSetting reads an app_settings value ("" when unset).
-func svcSetting(q store.Querier, key string) string {
-	var v string
-	_ = q.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, key).Scan(&v)
-	return v
-}
-
-func setSetting(q store.Querier, key, value string) error {
-	_, err := q.Exec(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
-	return err
+	return e, true, nil
 }

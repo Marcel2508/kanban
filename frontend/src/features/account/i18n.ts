@@ -1,0 +1,43 @@
+// Translations of the account pages: "Forgot password?" on the sign-in page and the link that sets
+// a password (invitation of a customer account, password reset). They speak to team members and
+// customers alike, so German uses "Sie". Keep de/en keys identical (type-checked in i18n.tsx).
+export const accountI18n = {
+  de: {
+    'auth.forgot': 'Passwort vergessen?',
+    'auth.forgotTitle': 'Passwort zurücksetzen',
+    'auth.forgotIntro': 'Geben Sie die E-Mail-Adresse Ihres Kontos ein. Sie bekommen einen Link, mit dem Sie ein neues Passwort festlegen.',
+    'auth.forgotSent': 'Falls es zu {email} ein Konto gibt, ist der Link unterwegs. Er ist zwei Stunden gültig.',
+    'auth.email': 'E-Mail-Adresse',
+    'auth.sendLink': 'Link senden',
+    'auth.backToLogin': 'Zur Anmeldung',
+    'auth.setPassword': 'Passwort festlegen',
+    'auth.welcome': 'Willkommen, {name}',
+    'auth.inviteIntro': 'Legen Sie ein Passwort für {email} fest. Danach sind Sie direkt angemeldet.',
+    'auth.resetIntro': 'Neues Passwort für {email}. Danach sind alle anderen Sitzungen abgemeldet.',
+    'auth.newPassword': 'Neues Passwort',
+    'auth.repeatPassword': 'Passwort wiederholen',
+    'auth.mismatch': 'Die Passwörter stimmen nicht überein.',
+    'auth.linkInvalid': 'Dieser Link ist ungültig oder abgelaufen.',
+    'auth.requestNew': 'Neuen Link anfordern',
+    'err.token_invalid': 'Der Link ist ungültig oder abgelaufen.',
+  },
+  en: {
+    'auth.forgot': 'Forgot password?',
+    'auth.forgotTitle': 'Reset password',
+    'auth.forgotIntro': "Enter your account's email address and we'll send you a link to choose a new password.",
+    'auth.forgotSent': 'If there is an account for {email}, the link is on its way. It is valid for two hours.',
+    'auth.email': 'Email address',
+    'auth.sendLink': 'Send link',
+    'auth.backToLogin': 'Back to sign in',
+    'auth.setPassword': 'Choose a password',
+    'auth.welcome': 'Welcome, {name}',
+    'auth.inviteIntro': "Choose a password for {email}. You'll be signed in right away.",
+    'auth.resetIntro': 'New password for {email}. All other sessions are signed out afterwards.',
+    'auth.newPassword': 'New password',
+    'auth.repeatPassword': 'Repeat password',
+    'auth.mismatch': 'The passwords do not match.',
+    'auth.linkInvalid': 'This link is invalid or has expired.',
+    'auth.requestNew': 'Request a new link',
+    'err.token_invalid': 'The link is invalid or has expired.',
+  },
+}

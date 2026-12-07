@@ -484,6 +484,6 @@ export const de = {
   'err.self_delete': 'Du kannst dein eigenes Konto nicht löschen.',
   'err.too_large': 'Die Datei ist zu groß.',
   'err.smtp_failed': 'Versand fehlgeschlagen: {m}',
-  'err.smtp_not_configured': 'SMTP ist nicht konfiguriert.',
+  'err.smtp_not_configured': 'E-Mail ist nicht eingerichtet (Administration → E-Mail).',
   'err.generic': 'Etwas ist schiefgelaufen: {m}',
 }

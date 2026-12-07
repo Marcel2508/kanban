@@ -14,9 +14,11 @@ import (
 	"kanban/internal/httpx"
 	"kanban/internal/notify"
 	"kanban/internal/planning"
+	"kanban/internal/projects"
 	"kanban/internal/realtime"
 	"kanban/internal/store"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -34,6 +36,7 @@ var (
 	errCustomerNoAccess   = httpx.NewError(400, "customer_no_access", "the customer has no access to this board")
 	errContactNotCustomer = httpx.NewError(400, "invalid_contact", "contacts must be active accounts of the ticket's customer")
 	errNotCustomerTicket  = httpx.NewError(400, "not_customer_ticket", "only customer tickets have replies to the customer")
+	errCustomerHistory    = httpx.NewError(409, "customer_has_history", "the ticket holds the conversation with another customer; open a new ticket for this one")
 )
 
 // CustomerName returns the name of customer id ("" for nil or unknown ids).
@@ -48,8 +51,7 @@ func IsCustomerTicket(q store.Querier, s *domain.IssueSummary) (bool, error) {
 		return false, nil
 	}
 	var ok bool
-	err := q.QueryRow(`SELECT p.is_support AND COALESCE(t.is_epic, 0) FROM issues i JOIN projects p ON p.id = i.project_id
-		LEFT JOIN issue_types t ON t.id = i.type_id WHERE i.id = ?`, s.ID).Scan(&ok)
+	err := q.QueryRow(`SELECT `+access.CustomerTicketSQL+` FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, s.ID).Scan(&ok)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -60,10 +62,25 @@ func IsCustomerTicket(q store.Querier, s *domain.IssueSummary) (bool, error) {
 func ContactsOf(q store.Querier, issueID int64) ([]domain.Contact, error) {
 	return store.ScanAll(q, func(s store.Scanner) (domain.Contact, error) {
 		var c domain.Contact
-		err := s.Scan(&c.ID, &c.Name, &c.Email, &c.IsActive)
+		err := s.Scan(&c.ID, &c.Name, &c.Email, &c.IsActive, &c.Pending)
 		return c, err
-	}, `SELECT u.id, u.name, u.email, u.is_active FROM issue_contacts c JOIN users u ON u.id = c.user_id
+	}, `SELECT u.id, u.name, u.email, u.is_active, u.password_hash = '`+projects.InvitedHash+`' FROM issue_contacts c JOIN users u ON u.id = c.user_id
 		WHERE c.issue_id = ? AND u.deleted_at IS NULL ORDER BY u.name COLLATE NOCASE`, issueID)
+}
+
+// attachmentLink finds attachment links in Markdown (/api/attachments/12, …/12?inline=1).
+var attachmentLink = regexp.MustCompile(`/api/attachments/(\d+)\b`)
+
+// ShareLinkedFiles shares the attachments of issue issueID that text links with the customer. It is
+// called for text the customer sees and the team wrote (a reply, the description of a customer
+// ticket); the portal serves only shared files, so links a customer writes share nothing.
+func ShareLinkedFiles(q store.Querier, issueID int64, text string) error {
+	for _, m := range attachmentLink.FindAllStringSubmatch(text, -1) {
+		if _, err := q.Exec(`UPDATE attachments SET external = 1 WHERE id = ? AND issue_id = ?`, m[1], issueID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AddContact makes customer account userID a contact of the issue.
@@ -102,15 +119,32 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 	if !eqPtr(customer, s.CustomerID) {
 		if customer != nil {
 			var ok bool
-			if err := tx.QueryRow(`SELECT p.is_support AND EXISTS (SELECT 1 FROM project_customers WHERE project_id = p.id AND customer_id = ?)
-				FROM projects p WHERE p.id = ?`, *customer, s.ProjectID).Scan(&ok); err != nil {
+			var conversation sql.NullInt64
+			if err := tx.QueryRow(`SELECT p.is_support AND EXISTS (SELECT 1 FROM project_customers WHERE project_id = p.id AND customer_id = ?),
+				i.conversation_customer_id FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, *customer, s.ID).Scan(&ok, &conversation); err != nil {
 				return err
 			}
 			if !ok {
 				return errCustomerNoAccess
 			}
-			// From now on the customer hears about changes of the lane it is in.
-			p.set("customer_lane_id", s.LaneID)
+			// Replies and shared files were for one customer: they never move to another one.
+			if conversation.Int64 != *customer {
+				var shared bool
+				if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM comments WHERE issue_id = ? AND visibility = 'external')
+					OR EXISTS (SELECT 1 FROM attachments WHERE issue_id = ? AND external = 1)`, s.ID, s.ID).Scan(&shared); err != nil {
+					return err
+				}
+				if shared {
+					return errCustomerHistory
+				}
+			}
+			p.set("conversation_customer_id", *customer)
+			// From now on the customer hears about changes of the lane the ticket ends up in.
+			lane := s.LaneID
+			if v, ok := raw["lane_id"]; ok {
+				_ = json.Unmarshal(v, &lane) // validated by applyLane
+			}
+			p.set("customer_lane_id", lane)
 			if s.CustomerID == nil {
 				p.becameTicket = true
 			}
@@ -138,6 +172,10 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 	if err != nil {
 		return err
 	}
+	if sameIDs(old, ids) {
+		return nil
+	}
+	oldNames := contactNames(tx, s.ID)
 	if _, err := tx.Exec(`DELETE FROM issue_contacts WHERE issue_id = ?`, s.ID); err != nil {
 		return err
 	}
@@ -160,7 +198,33 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 		}
 	}
 	p.touched = true
-	return p.record("contacts", "", strings.Join(names, ", "))
+	return p.record("contacts", oldNames, strings.Join(names, ", "))
+}
+
+// sameIDs reports whether a and b hold the same ids (order and duplicates ignored).
+func sameIDs(a, b []int64) bool {
+	in := map[int64]bool{}
+	for _, x := range a {
+		in[x] = true
+	}
+	seen := map[int64]bool{}
+	for _, x := range b {
+		if !in[x] {
+			return false
+		}
+		seen[x] = true
+	}
+	return len(seen) == len(in)
+}
+
+// contactNames lists the names of an issue's contacts for the history.
+func contactNames(q store.Querier, issueID int64) string {
+	names, _ := store.ScanAll(q, func(s store.Scanner) (string, error) {
+		var n string
+		err := s.Scan(&n)
+		return n, err
+	}, `SELECT u.name FROM issue_contacts c JOIN users u ON u.id = c.user_id WHERE c.issue_id = ? ORDER BY u.name COLLATE NOCASE`, issueID)
+	return strings.Join(names, ", ")
 }
 
 // customerTicketDone sends what follows a change of the customer fields (after the commit): the

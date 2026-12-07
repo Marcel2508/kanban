@@ -15,7 +15,7 @@ import { Picker } from '../Picker'
 import { confirmDialog } from '../Dialog'
 import { Avatar, IconChevronDown, IconTarget, IconX, PriorityIcon, StatusDot } from '../ui'
 import { DatePicker } from '../DatePicker'
-import { CustomerProps } from '../../features/support/CustomerTicket'
+import { CustomerProps, customerOf } from '../../features/support/CustomerTicket'
 
 interface Props {
   issue: IssueDetail
@@ -41,6 +41,10 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
           // An epic that becomes another type lets go of its issues and dates: ask first.
           if (wasEpic && !toEpic && (issue.child_count > 0 || issue.start_date || issue.target_date)
             && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: issue.child_count > 0 ? t('issue.unEpicMessage', { n: issue.child_count }) : t('issue.unEpicDatesMessage'), confirmLabel: t('issue.unEpicConfirm') }))) return
+          // A customer ticket that stops being an epic is taken away from its customer.
+          const customer = customerOf(issue, data)
+          if (wasEpic && !toEpic && customer
+            && !(await confirmDialog({ title: t('support.typeTitle'), message: t('support.typeMessage', { customer: customer.name }), confirmLabel: t('issue.unEpicConfirm') }))) return
           // Becoming an epic takes the issue out of its sprint, parent and epic: ask first.
           const openSprint = data.sprints.some((s) => s.id === issue.sprint_id && s.state !== 'closed')
           if (!wasEpic && toEpic && (openSprint || issue.parent_id !== null || issue.epic_id !== null)
@@ -75,9 +79,10 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
     [allIssues.data, issue.id, data.issue_types],
   )
   const currentSprint = data.sprints.find((s) => s.id === issue.sprint_id)
-  // a customer ticket opened in the portal: the reporter is an account of a customer, not a member
-  const reporter = memberName(data.members, issue.reporter_id) ||
-    (data.customers ?? []).flatMap((c) => c.accounts.map((a) => ({ ...a, customer: c.name }))).filter((a) => a.id === issue.reporter_id).map((a) => `${a.name} (${a.customer})`)[0] || ''
+  // a customer ticket opened in the portal: the reporter is an account of its customer, not a member
+  const customer = customerOf(issue, data)
+  const reporterAccount = customer?.accounts.find((a) => a.id === issue.reporter_id)
+  const reporter = memberName(data.members, issue.reporter_id) || reporterAccount?.name || ''
   const epicMode = isEpic(issue, data.issue_types)
   const epicType = data.issue_types.find((x) => x.is_epic)
   // Issues of a closed sprint (and their parents) are not in the default list: look them up with the closed ones.
@@ -190,6 +195,7 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
         <span className="static">
           <Avatar id={issue.reporter_id} name={reporter || '?'} size={20} />
           {reporter || t('app.none')}
+          {reporterAccount && <span className="muted"> · {customer?.name}</span>}
         </span>
       </Prop>
       <Prop label={t('issue.created')}><span className="static" title={formatDate(issue.created_at, lang, true)}>{formatDate(issue.created_at, lang)}</span></Prop>

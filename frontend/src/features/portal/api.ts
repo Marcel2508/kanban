@@ -68,15 +68,3 @@ export const portalFileURL = (id: number, inline = false) => `/api/portal/attach
 
 /** The team's preview of a customer ticket (exactly what the customer sees). */
 export const getPortalPreview = (issueKey: string) => get<Ticket>(`/issues/${seg(issueKey)}/portal`)
-
-// ---------- account pages (signed out) ----------
-
-export interface TokenInfo {
-  purpose: 'invite' | 'reset'
-  name: string
-  email: string
-  customer: string
-}
-export const checkPasswordToken = (token: string) => get<TokenInfo>(`/auth/password/token?token=${encodeURIComponent(token)}`)
-export const setPasswordWithToken = (token: string, password: string) => post('/auth/password/reset', { token, password })
-export const forgotPassword = (email: string) => post('/auth/password/forgot', { email })

@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { qk } from '../../api'
 import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { ErrorNote, Field, Spinner } from '../../components/ui'
@@ -8,8 +10,8 @@ import { useT } from '../../i18n'
 import { Brand } from '../theme/Brand'
 import { checkPasswordToken, forgotPassword, setPasswordWithToken } from './api'
 
-/** Frame of the signed-out account pages (like the login page). */
-function AuthFrame({ appName, children }: { appName: string; children: React.ReactNode }) {
+/** Frame of the signed-out pages: sign-in, forgot password, set password. */
+export function AuthFrame({ appName, children }: { appName: string; children: ReactNode }) {
   return (
     <div className="auth-screen">
       <div className="auth-card">
@@ -24,7 +26,7 @@ function AuthFrame({ appName, children }: { appName: string; children: React.Rea
   )
 }
 
-/** "Forgot password?" on the login page: asks for the address and sends a reset link. */
+/** "Forgot password?" on the sign-in page: asks for the address and sends a reset link. */
 export function ForgotPassword({ onBack }: { onBack: () => void }) {
   const t = useT()
   const { busy, error, submit } = useSubmit()
@@ -51,28 +53,34 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
       </Field>
       <ErrorNote error={error} />
       <button className="btn btn-primary btn-block" disabled={busy}>{t('auth.sendLink')}</button>
-      <button type="button" className="link-btn" onClick={onBack}>{t('auth.backToLogin')}</button>
+      <button type="button" className="link-btn auth-forgot" onClick={onBack}>{t('auth.backToLogin')}</button>
     </form>
   )
 }
 
-/** /set-password?token=…: the invitation or reset link. Choosing the password signs the user in. */
+/**
+ * /set-password?token=…: the invitation or reset link. The token moves from the address into the
+ * page right away (so it doesn't stay in the history); choosing the password signs the user in.
+ */
 export function SetPasswordPage({ appName }: { appName: string }) {
   const t = useT()
+  const navigate = useNavigate()
   const invalidate = useInvalidate()
-  const token = new URLSearchParams(window.location.search).get('token') ?? ''
-  const info = useQuery({ queryKey: ['password-token', token], queryFn: () => checkPasswordToken(token), retry: false, enabled: !!token })
+  const [token] = useState(() => new URLSearchParams(window.location.search).get('token') ?? '')
+  useEffect(() => {
+    if (window.location.search) navigate('/set-password', { replace: true })
+  }, [navigate])
+  const info = useQuery({ queryKey: qk.passwordToken(token), queryFn: () => checkPasswordToken(token), retry: false, enabled: !!token })
   const { busy, error, setError, submit } = useSubmit()
   const [pw, setPw] = useState({ a: '', b: '' })
 
-  const toLogin = () => { window.location.href = '/' }
   if (token && info.isLoading) return <AuthFrame appName={appName}><div className="center"><Spinner /></div></AuthFrame>
   if (!token || info.isError || !info.data) {
     return (
       <AuthFrame appName={appName}>
         <h1>{t('auth.setPassword')}</h1>
         <p className="error-note" role="alert">{t('auth.linkInvalid')}</p>
-        <button type="button" className="btn btn-block" onClick={toLogin}>{t('auth.requestNew')}</button>
+        <button type="button" className="btn btn-block" onClick={() => navigate('/?forgot=1', { replace: true })}>{t('auth.requestNew')}</button>
       </AuthFrame>
     )
   }
@@ -84,20 +92,15 @@ export function SetPasswordPage({ appName }: { appName: string }) {
       return
     }
     if (await submit(() => setPasswordWithToken(token, pw.a))) {
-      // signed in now: leave the link (and its token) behind
-      window.history.replaceState(null, '', '/')
       await invalidate.me()
+      navigate('/', { replace: true })
     }
   }
   return (
     <AuthFrame appName={appName}>
       <form className="stack" onSubmit={save}>
         <h1>{d.purpose === 'invite' ? t('auth.welcome', { name: d.name }) : t('auth.forgotTitle')}</h1>
-        <p className="muted">
-          {d.purpose === 'invite'
-            ? t('auth.inviteIntro', { email: d.email, customer: d.customer ? ` (${d.customer})` : '' })
-            : t('auth.resetIntro', { email: d.email })}
-        </p>
+        <p className="muted">{d.purpose === 'invite' ? t('auth.inviteIntro', { email: d.email }) : t('auth.resetIntro', { email: d.email })}</p>
         <input type="email" autoComplete="username" value={d.email} readOnly hidden />
         <Field label={t('auth.newPassword')} hint={t('user.passwordHint')}>
           <input className="input" type="password" autoComplete="new-password" minLength={8} autoFocus required value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />

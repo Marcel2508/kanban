@@ -58,15 +58,13 @@ export function Attachments({ issue, canEdit, onChange, customerTicket }: { issu
                 <div className="att-info">
                   <a href={attachmentItem(a).url} className="att-name" title={a.filename} onClick={(e) => view(e, i)}>{a.filename}</a>
                   <span className="muted small">{formatSize(a.size)} · {relativeTime(a.created_at, lang)}</span>
-                  {customerTicket && (a.external || canEdit) && (
-                    canEdit ? (
-                      <button type="button" className={`link-btn att-share ${a.external ? 'on' : ''}`} aria-pressed={!!a.external}
-                        title={a.external ? t('support.unshare') : t('support.share')}
-                        onClick={async () => { if ((await run(() => setAttachmentExternal(a.id, !a.external))).ok) onChange() }}>
-                        {a.external ? t('support.fileShared') : t('support.share')}
-                      </button>
-                    ) : <span className="ext-tag">{t('support.fileShared')}</span>
-                  )}
+                  {customerTicket && (canEdit ? (
+                    <label className="att-share">
+                      <input type="checkbox" checked={!!a.external}
+                        onChange={async (e) => { if ((await run(() => setAttachmentExternal(a.id, e.target.checked))).ok) onChange() }} />
+                      {t('support.share')}
+                    </label>
+                  ) : a.external && <span className="ext-tag">{t('support.share')}</span>)}
                 </div>
                 {canDelete(a.user_id) && (
                   <button className="icon-btn danger" title={t('app.delete')} onClick={() => remove(a.id, a.filename)}><IconTrash /></button>

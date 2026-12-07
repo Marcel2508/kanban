@@ -172,6 +172,9 @@ type Comment struct {
 	CreatedAt  string `json:"created_at"`
 	UpdatedAt  string `json:"updated_at"`
 	External   bool   `json:"external,omitempty"` // a reply to or from the customer (customer tickets)
+	// FromCustomer marks a reply written by a customer account (customer accounts are not exported,
+	// so the author alone can't tell).
+	FromCustomer bool `json:"from_customer,omitempty"`
 }
 
 type Attachment struct {

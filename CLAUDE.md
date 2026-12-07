@@ -97,8 +97,9 @@ internal/secrets, blob (Store: Dir + Memory), clock (System, Fake), ratelimit, h
 ```
 
 Dependencies: `app` wires everything. Service-to-service calls go through small consumer-side interfaces that `app`
-satisfies (`issues.Notifier`, `issues.Limits`, `gitlab.Issues`/`Notifier`/`Site`, `auth.Site`/`Assignments`,
-`notify.Site`, `access.Authorizer`, `auth.AccountMail`, `issues.CustomerMail`, `portal.Mail`). Feature packages may import *lower* ones for helpers and types only
+satisfies (`issues.Notifier`, `issues.Limits`, `gitlab.Issues`/`Notifier`/`Site`, `auth.Site`/`Assignments`/
+`AccountMail`, `issues.CustomerMail`, `portal.Mail`, `notify.Site`, `access.Authorizer`). Feature packages may import
+*lower* ones for helpers and types only
 (`planning` ← `projects` ← `issues`; `notify.Notification`; `settings` types in `auth`; `writer` uses `issues`,
 `planning`, `projects`). Never create cycles or import upwards. Import adapters depend only on the `importer` model.
 
@@ -122,10 +123,11 @@ components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,
              gitlab, links, notifications, oidc, roadmap, settings, theme, transfer (project export ZIP, admin
-             import), portal (customer portal app: PortalApp, TicketView, AccountPages = set-password / forgot;
-             German texts use "Sie"), support (team side: CustomersTab, CustomerTicket panel parts, CustomersAdmin). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden epics,
-             release flags, PDF options: all in the URL), Filters, Timeline, RoadmapList (phones), Pdf.tsx (print
-             view + browser print dialog, no PDF library)
+             import), account (set-password page, "Forgot password?"), portal (customer portal app: PortalApp,
+             TicketView; German texts use "Sie"), support (team side: CustomersTab, CustomerTicket panel parts,
+             CustomersAdmin). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden
+             epics, release flags, PDF options: all in the URL), Filters, Timeline, RoadmapList (phones), Pdf.tsx
+             (print view + browser print dialog, no PDF library)
 test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicker.ts (pickDate)
 ```
 
@@ -141,8 +143,11 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
   404 for them, `access.Role` is always "" for them, their API tokens never authenticate. Only `/me`, `/me/password`
   (`a.anyUser`) and `/api/portal/*` (`a.customer`) serve them. Portal handlers expose their own DTOs; never return a
   team type (IssueDetail, Comment …) to a customer. A customer ticket = an epic with `customer_id` on a support
-  board the customer has access to; comments/attachments are internal unless `visibility = 'external'` /
-  `external = 1`. Customers are never watchers, members or mention targets.
+  board the customer has access to (`access.CustomerTicketSQL` / `VisibleToCustomerSQL`, the one definition);
+  comments/attachments are internal unless `visibility = 'external'` / `external = 1`, and the portal serves only
+  external files (`issues.ShareLinkedFiles` shares what the team links in replies and descriptions, never what a
+  customer links). Customers are never watchers, members or mention targets. Adding accounts to a customer needs
+  admin or owner of all its boards (`auth.managesCustomer`): its accounts see its tickets on every board.
 - **New routes:** handler in the feature package, registered in `internal/app/http.go` `routes()` with `public` /
   `a.authed` / `a.admin` (or `a.anyUser` / `a.customer`, see above). Every `/api/…` route must be listed in
   `internal/app/security_test.go` (`publicRoutes`, `protectedRoutes` or `customerRoutes`), or the inventory test
@@ -214,8 +219,9 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
 - **Ranks** are floats (midpoint insertion); rebalancing renumbers when gaps get too small.
 - **issue_log** (SLA raw data, all projects) is written by SQLite triggers (issue insert / lane change, lane done
   toggle, comment insert), so every code path is covered; don't write it from Go. Lane timestamps use the issue's
-  `updated_at` when it changed, so set `updated_at` with a lane change. The portal mailer reads it for status mails
-  (`issues.customer_lane_id` = the lane the customer last heard of).
+  `updated_at` when it changed, so set `updated_at` with a lane change. The portal mailer reads lane rows by id (a
+  run handles what the previous run saw) for status mails; `issues.customer_lane_id` is the lane the customer last
+  heard of.
 
 ## Tests
 

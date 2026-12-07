@@ -28,10 +28,11 @@ function rehypeTaskIndex() {
 }
 
 /**
- * Markdown below this provider renders for the customer portal: attachment links go to the portal's
- * download (which checks what the customer may see), issue keys stay plain text.
+ * Markdown below this provider renders what a customer sees: issue keys stay plain text, and in the
+ * portal ('portal') attachment links go to the portal's download, which checks what the customer
+ * may see. The team's preview ('preview') keeps the team's download links.
  */
-export const PortalMarkdown = createContext(false)
+export const PortalMarkdown = createContext<'portal' | 'preview' | false>(false)
 
 /** The portal address of an attachment link (/api/attachments/12?inline=1 → /api/portal/…). */
 export const portalAttachmentURL = (src: string) => src.replace(/^\/api\/attachments\//, '/api/portal/attachments/')
@@ -61,11 +62,11 @@ export function Markdown({ text, onToggleTask, preview }: { text: string; onTogg
               // a pasted link to one of our issues reads as its key
               return <IssueRef issueKey={key} newTab={preview}>{childrenAre(children, href) ? undefined : children}</IssueRef>
             }
-            return <a href={portal && href ? portalAttachmentURL(href) : href} target="_blank" rel="noopener noreferrer">{children}</a>
+            return <a href={portal === 'portal' && href ? portalAttachmentURL(href) : href} target="_blank" rel="noopener noreferrer">{children}</a>
           },
           img: ({ src, alt }) => {
             const raw = typeof src === 'string' ? src : ''
-            const s = portal && isAttachmentImage(raw) ? portalAttachmentURL(raw) : raw
+            const s = portal === 'portal' && isAttachmentImage(raw) ? portalAttachmentURL(raw) : raw
             if (!s) return <span className="md-img-pending">{alt}</span>
             if (!isAttachmentImage(raw)) {
               return <a href={s} target="_blank" rel="noopener noreferrer" className="md-img-external" title={t('editor.externalImage')}>{alt || s}</a>

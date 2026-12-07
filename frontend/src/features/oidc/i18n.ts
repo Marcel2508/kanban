@@ -3,7 +3,7 @@ export const oidcI18n = {
   de: {
     'sso.button': 'Mit {name} anmelden',
     'sso.or': 'oder',
-    'sso.passwordToggle': 'Mit Passwort anmelden (Administratoren und Kunden)',
+    'sso.passwordToggle': 'Mit Passwort anmelden',
     'sso.passwordHidden': 'Die Anmeldung erfolgt über Single Sign-On.',
     'sso.badge': 'SSO',
     'sso.badgeTitle': 'Mit Single Sign-On verknüpft',
@@ -18,7 +18,7 @@ export const oidcI18n = {
     'sso.err.sso_inactive': 'Dein Konto ist deaktiviert. Wende dich an einen Administrator.',
     'sso.err.sso_not_allowed': 'Für dein Single-Sign-On-Konto gibt es hier noch keinen Zugang. Bitte einen Administrator, dich anzulegen.',
     'sso.err.sso_no_email': 'Der Identity Provider hat keine E-Mail-Adresse übermittelt (Scope „email“ fehlt?).',
-    'sso.err.sso_customer': 'Zu dieser E-Mail-Adresse gibt es ein Kunden-Konto. Kunden melden sich mit ihrem Passwort an.',
+    'sso.err.sso_customer': 'Zu dieser E-Mail-Adresse gibt es ein Kundenkonto. Kunden melden sich mit ihrem Passwort an.',
     'sso.err.sso_email_taken': 'Zu deiner E-Mail-Adresse gibt es bereits ein Konto, das nicht automatisch verknüpft werden konnte (E-Mail nicht bestätigt oder bereits mit einem anderen Login verknüpft). Bitte einen Administrator um Hilfe.',
     'err.password_login_disabled': 'Die Anmeldung mit Passwort ist deaktiviert. Bitte über Single Sign-On anmelden.',
     'err.no_local_password': 'Dieses Konto hat kein lokales Passwort, die Anmeldung erfolgt über Single Sign-On.',
@@ -26,7 +26,7 @@ export const oidcI18n = {
   en: {
     'sso.button': 'Sign in with {name}',
     'sso.or': 'or',
-    'sso.passwordToggle': 'Sign in with password (administrators and customers)',
+    'sso.passwordToggle': 'Sign in with password',
     'sso.passwordHidden': 'Sign-in uses single sign-on.',
     'sso.badge': 'SSO',
     'sso.badgeTitle': 'Linked to single sign-on',

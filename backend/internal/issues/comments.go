@@ -88,6 +88,11 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 		return err
 	}
 	cid, _ := res.LastInsertId()
+	if in.Visibility == domain.VisibilityExternal {
+		if err := ShareLinkedFiles(tx, s.ID, body); err != nil {
+			return err
+		}
+	}
 	if err := AddActivity(tx, s.ID, u.ID, "commented", "", "", ""); err != nil {
 		return err
 	}
@@ -171,6 +176,12 @@ func (svc *Service) UpdateComment(w http.ResponseWriter, r *http.Request, u *dom
 	}
 	if _, err := svc.DB.Exec(`UPDATE comments SET body = ?, updated_at = ? WHERE id = ?`, body, store.Now(), id); err != nil {
 		return err
+	}
+	// an edited reply to the customer may link further files
+	if store.ScalarString(svc.DB, `SELECT visibility FROM comments WHERE id = ?`, &id) == domain.VisibilityExternal {
+		if err := ShareLinkedFiles(svc.DB, s.ID, body); err != nil {
+			return err
+		}
 	}
 	svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: s.Key, ActorID: u.ID})
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})

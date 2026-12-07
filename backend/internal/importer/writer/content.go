@@ -71,8 +71,8 @@ func (w *importWriter) writeComments() error {
 					if c.External {
 						vis = domain.VisibilityExternal
 					}
-					res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility) VALUES (?, ?, ?, ?, ?, ?)`,
-						issueID, author, body, created, importTime(c.UpdatedAt, created), vis)
+					res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility, from_customer) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						issueID, author, body, created, importTime(c.UpdatedAt, created), vis, c.FromCustomer)
 					if err != nil {
 						return err
 					}
