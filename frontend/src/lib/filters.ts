@@ -22,11 +22,24 @@ export interface Filter {
   more?: 'all' | 'blocked' | 'unestimated'
   /** 'all' | 'none' | '<epic issue id>': issues of an epic (subtasks by their parent's epic) and the epic itself */
   epic?: string
-  /** board/backlog list epics themselves (hidden by default; they have no sprint) */
+  /**
+   * Board/backlog list epics themselves. Unset: the project's default (hidden, since epics have no
+   * sprint; shown on support boards, where epics are the customers' tickets).
+   */
   showEpics?: boolean
 }
 
-export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', label: 'all', type: 'all', status: 'open', more: 'all', epic: 'all', showEpics: false }
+export const emptyFilter: Filter = { text: '', assignee: 'all', priority: 'all', version: 'all', label: 'all', type: 'all', status: 'open', more: 'all', epic: 'all' }
+
+/** Whether the page lists epics: the filter's choice, else the project's default. */
+export const showsEpics = (f: Filter, byDefault: boolean) => f.showEpics ?? byDefault
+
+/** The filter after switching "show epics": back to unset when that is the project's default. */
+export const toggleEpics = (f: Filter, byDefault: boolean): Filter => {
+  const next = !showsEpics(f, byDefault)
+  const { showEpics: _, ...rest } = f
+  return next === byDefault ? rest : { ...rest, showEpics: next }
+}
 
 const isId = (v: string | undefined): v is string => !!v && /^\d+$/.test(v)
 
@@ -48,7 +61,10 @@ export function sanitizeFilter(f: Filter, members: Member[], versions: Version[]
   if (isId(f.assignee) && !members.some((m) => String(m.user_id) === f.assignee)) out = { ...out, assignee: 'all' }
   if (isId(f.version) && !versions.some((v) => String(v.id) === f.version)) out = { ...out, version: 'all' }
   if (isId(f.status) && lanes.length > 0 && !lanes.some((l) => String(l.id) === f.status)) out = { ...out, status: 'open' }
-  if (!types.some((t) => t.is_epic) && ((f.epic ?? 'all') !== 'all' || f.showEpics)) out = { ...out, epic: 'all', showEpics: false }
+  if (!types.some((t) => t.is_epic) && ((f.epic ?? 'all') !== 'all' || f.showEpics !== undefined)) {
+    const { showEpics: _, ...rest } = out
+    out = { ...rest, epic: 'all' }
+  }
   return out
 }
 
@@ -59,7 +75,7 @@ export function dropMissingEpic(f: Filter, epics: Pick<Issue, 'id'>[]): Filter {
 
 export function isFiltered(f: Filter) {
   return f.text !== '' || f.assignee !== 'all' || f.priority !== 'all' || (f.version ?? 'all') !== 'all' || (f.label ?? 'all') !== 'all' || (f.type ?? 'all') !== 'all' ||
-    (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all' || (f.epic ?? 'all') !== 'all' || !!f.showEpics
+    (f.status ?? 'open') !== 'open' || (f.more ?? 'all') !== 'all' || (f.epic ?? 'all') !== 'all' || f.showEpics !== undefined
 }
 
 /** Project context some filters need: done lanes (status) and blocked issues (more: blocked). */

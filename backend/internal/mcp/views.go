@@ -204,6 +204,9 @@ func (c *session) issueView(key string) (any, error) {
 		Body      string `json:"body"`
 		CreatedAt string `json:"created_at"`
 		EditedAt  string `json:"edited_at,omitempty"`
+		// Visibility is set for replies to and from the customer (customer tickets): external.
+		Visibility string `json:"visibility,omitempty"`
+		Customer   bool   `json:"by_customer,omitempty"`
 	}
 	comments := make([]comment, 0, len(d.Comments))
 	for _, cm := range d.Comments {
@@ -215,7 +218,11 @@ func (c *session) issueView(key string) (any, error) {
 		if cm.UpdatedAt != "" && cm.UpdatedAt != cm.CreatedAt {
 			edited = cm.UpdatedAt
 		}
-		comments = append(comments, comment{cm.ID, author, cm.Body, cm.CreatedAt, edited})
+		vis := ""
+		if cm.Visibility == domain.VisibilityExternal {
+			vis = cm.Visibility
+		}
+		comments = append(comments, comment{cm.ID, author, cm.Body, cm.CreatedAt, edited, vis, cm.ByCustomer})
 	}
 	atts := make([]map[string]any, 0, len(d.Attachments))
 	for _, at := range d.Attachments {
@@ -251,6 +258,13 @@ func (c *session) issueView(key string) (any, error) {
 		"attachments":    atts,
 		"recent_history": history,
 		"your_role":      d.Role,
+	}
+	if d.CustomerID != nil {
+		contacts := []string{}
+		for _, ct := range d.Contacts {
+			contacts = append(contacts, ct.Name+" <"+ct.Email+">")
+		}
+		out["customer_ticket"] = map[string]any{"customer": d.CustomerName, "contacts": contacts}
 	}
 	watchers, watching := []string{}, false
 	for _, id := range d.WatcherIDs {

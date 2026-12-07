@@ -13,6 +13,10 @@ The same events as for emails, to everyone involved except the person who made t
 | New comment | watchers of the issue |
 | @mention in a new comment | the mentioned person, if they are an active member of the project (instead of “comment”, so nothing arrives twice) |
 | Issue moved by GitLab (merge request opened or merged, when the integration is enabled) | watchers of the issue, as a status change by “GitLab” |
+| A customer opened a ticket on a [support board](support.md) | the board's team (everyone watches the new ticket) |
+
+Customer accounts never get in-app notifications or these e-mails, not even when mentioned: they get their own
+e-mails about their tickets, see [support.md](support.md#e-mails-to-customers).
 
 Watchers are the reporter, the assignee, commenters and mentioned people (and whoever duplicates an issue, for the copy). The eye icon in the issue lets you start or stop watching yourself. Linked merge requests and commits notify nobody.
 

@@ -11,10 +11,12 @@ import (
 
 var toolAddComment = tool{
 	Name: "add_comment", Title: "Add comment",
-	Description: "Adds a Markdown comment to an issue. Mention users with @username to notify them.",
+	Description: "Adds a Markdown comment to an issue. Mention users with @username to notify them. Comments are internal notes; " +
+		"on a customer ticket (an epic with a customer on a support board) visibility \"external\" sends it to the customer as a reply.",
 	Schema: obj([]string{"issue_key", "body"}, map[string]any{
-		"issue_key": p("string", "Issue key, e.g. WEB-42"),
-		"body":      p("string", "Comment text (Markdown)"),
+		"issue_key":  p("string", "Issue key, e.g. WEB-42"),
+		"body":       p("string", "Comment text (Markdown)"),
+		"visibility": map[string]any{"type": "string", "enum": []string{"internal", "external"}, "description": "internal (default): team only; external: reply to the customer (customer tickets only)"},
 	}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("issue_key")
@@ -25,11 +27,15 @@ var toolAddComment = tool{
 		if err != nil {
 			return nil, err
 		}
+		in := map[string]any{"body": body}
+		if v, ok := a.str("visibility"); ok && v != "" {
+			in["visibility"] = v
+		}
 		var cm domain.Comment
-		if err := c.api("POST", "/issues/"+url.PathEscape(key)+"/comments", map[string]any{"body": body}, &cm); err != nil {
+		if err := c.api("POST", "/issues/"+url.PathEscape(key)+"/comments", in, &cm); err != nil {
 			return nil, err
 		}
-		return map[string]any{"comment_id": cm.ID, "issue_key": strings.ToUpper(key), "created_at": cm.CreatedAt}, nil
+		return map[string]any{"comment_id": cm.ID, "issue_key": strings.ToUpper(key), "created_at": cm.CreatedAt, "visibility": cm.Visibility}, nil
 	},
 }
 

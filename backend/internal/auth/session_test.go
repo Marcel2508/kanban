@@ -28,6 +28,8 @@ func (fakeSite) OIDCRedirectURL(*http.Request) string {
 	return "http://kanban.test/api/auth/oidc/callback"
 }
 func (fakeSite) ClientIP(r *http.Request) string { return "192.0.2.1" }
+func (fakeSite) RequestURL(*http.Request) string { return "http://kanban.test" }
+func (fakeSite) ProjectURL(string) string        { return "http://kanban.test" }
 
 func newService(t *testing.T) (*Service, *clock.Fake, int64) {
 	t.Helper()

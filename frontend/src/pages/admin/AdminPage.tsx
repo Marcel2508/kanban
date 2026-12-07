@@ -4,6 +4,7 @@ import { EmailSettingsView, GeneralSettingsView, SecuritySettingsView, SsoSettin
 import AppearanceSettings from '../../features/theme/AppearanceSettings'
 import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
+import CustomersAdmin from '../../features/support/CustomersAdmin'
 import { ProjectsTab } from './ProjectsTab'
 import { UsersTab } from './UsersTab'
 import '../../features/oidc/oidc.css'
@@ -13,10 +14,11 @@ import '../../features/oidc/oidc.css'
  * components/Settings.tsx (SettingsSection, SettingsRow, SaveBar, SecretInput, …).
  * The active tab lives in ?tab=… so it can be linked.
  */
-type AdminTab = 'users' | 'projects' | 'general' | 'email' | 'sso' | 'security' | 'appearance'
+type AdminTab = 'users' | 'customers' | 'projects' | 'general' | 'email' | 'sso' | 'security' | 'appearance'
 
 const TAB_VIEWS: Record<AdminTab, () => React.JSX.Element> = {
   users: UsersTab,
+  customers: CustomersAdmin,
   projects: ProjectsTab,
   general: GeneralSettingsView,
   email: EmailSettingsView,
@@ -30,6 +32,7 @@ export default function AdminPage() {
   const me = useMeData()
   const tabs: TabDef<AdminTab>[] = [
     { id: 'users', label: t('admin.users') },
+    { id: 'customers', label: t('support.admin') },
     { id: 'projects', label: t('admin.projects') },
     { id: 'general', label: t('cfg.tab.general') },
     { id: 'email', label: t('cfg.tab.email') },

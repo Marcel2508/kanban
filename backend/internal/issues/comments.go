@@ -50,7 +50,8 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 		return httpx.ErrForbidden
 	}
 	var in struct {
-		Body string `json:"body"`
+		Body       string `json:"body"`
+		Visibility string `json:"visibility"` // internal (default) | external: a reply to the customer
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -62,6 +63,18 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 	if err := textx.TooLong(body, textx.MaxComment, "comment"); err != nil {
 		return err
 	}
+	switch in.Visibility {
+	case "", domain.VisibilityInternal:
+		in.Visibility = domain.VisibilityInternal
+	case domain.VisibilityExternal:
+		if ok, err := IsCustomerTicket(svc.DB, s); err != nil {
+			return err
+		} else if !ok {
+			return errNotCustomerTicket
+		}
+	default:
+		return httpx.BadRequest("visibility must be internal or external")
+	}
 	mentioned := svc.MentionedUsers(s.ProjectID, body)
 
 	tx, err := svc.DB.Begin()
@@ -70,7 +83,7 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 	}
 	defer tx.Rollback()
 	now := store.Now()
-	res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`, s.ID, u.ID, body, now, now)
+	res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility) VALUES (?, ?, ?, ?, ?, ?)`, s.ID, u.ID, body, now, now, in.Visibility)
 	if err != nil {
 		return err
 	}
@@ -98,8 +111,11 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 		svc.Notifier.Notify(notify.Notification{Kind: "mention", IssueID: s.ID, ActorID: u.ID, Recipients: mentioned, Detail: body})
 	}
 	svc.Notifier.Notify(notify.Notification{Kind: "comment", IssueID: s.ID, ActorID: u.ID, Detail: body, Exclude: mentioned})
+	if in.Visibility == domain.VisibilityExternal && svc.CustomerMail != nil {
+		svc.CustomerMail.Replied(s.ID, cid)
+	}
 
-	httpx.WriteJSON(w, 201, domain.Comment{ID: cid, UserID: &u.ID, UserName: u.Name, Body: body, CreatedAt: now, UpdatedAt: now})
+	httpx.WriteJSON(w, 201, domain.Comment{ID: cid, UserID: &u.ID, UserName: u.Name, Body: body, CreatedAt: now, UpdatedAt: now, Visibility: in.Visibility})
 	return nil
 }
 

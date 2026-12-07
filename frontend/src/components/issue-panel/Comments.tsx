@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addComment, deleteComment, updateComment, type Comment, type IssueDetail, type Member } from '../../api'
+import { addComment, deleteComment, updateComment, type Comment, type IssueDetail, type Member, type Visibility } from '../../api'
 import MarkdownEditor from '../../features/editor/MarkdownEditor'
 import { setTask } from '../../features/editor/markdown'
 import { useMeData, useRun } from '../../hooks'
@@ -8,9 +8,14 @@ import { confirmDialog } from '../Dialog'
 import { Markdown } from '../markdown/Markdown'
 import { Avatar, toast } from '../ui'
 import { isCoarsePointer } from '../../lib/viewport'
+import '../../features/support/support.css'
 
-/** Comment thread with composer. Authors edit/delete their own comments; owners may delete any. */
-export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDetail; members: Member[]; canEdit: boolean; onChange: () => void }) {
+/**
+ * Comment thread with composer. Authors edit/delete their own comments; owners may delete any. On a
+ * customer ticket (`customer`: its customer's name) a comment is an internal note or a reply to the
+ * customer; internal is the default after every send.
+ */
+export function Comments({ issue, members, canEdit, onChange, customer }: { issue: IssueDetail; members: Member[]; canEdit: boolean; onChange: () => void; customer?: string }) {
   const t = useT()
   const lang = useLang()
   const me = useMeData()
@@ -19,16 +24,19 @@ export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDe
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const [uploading, setUploading] = useState(0)
+  const [mode, setMode] = useState<Visibility>('internal')
+  const external = !!customer && mode === 'external'
   const isOwner = issue.role === 'owner'
   const isAuthor = (c: Comment) => canEdit && c.user_id === me.user.id
 
   const send = async () => {
     if (!body.trim() || busy || uploading > 0) return
     setBusy(true)
-    const res = await run(() => addComment(issue.key, body))
+    const res = await run(() => addComment(issue.key, body, external ? 'external' : undefined))
     setBusy(false)
     if (!res.ok) return
     setBody('')
+    setMode('internal')
     onChange()
   }
 
@@ -51,13 +59,14 @@ export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDe
     <div className="comments">
       {issue.comments.length === 0 && !canEdit && <p className="muted small">{t('issue.noComments')}</p>}
       {issue.comments.map((c) => (
-        <div key={c.id} className="comment">
+        <div key={c.id} className={`comment ${c.visibility === 'external' ? 'is-external' : ''}`}>
           <Avatar id={c.user_id} name={c.user_name} size={30} />
           <div className="comment-main">
             <div className="comment-head">
               <strong>{c.user_name || '?'}</strong>
               <span className="muted small" title={formatDate(c.created_at, lang, true)}>{relativeTime(c.created_at, lang)}</span>
               {c.updated_at !== c.created_at && <span className="muted small">· {t('issue.edited')}</span>}
+              {c.visibility === 'external' && <span className="ext-tag">{c.by_customer ? t('support.badge.customer') : t('support.badge.external')}</span>}
               <span className="comment-actions">
                 {isAuthor(c) && <button className="link-btn" onClick={() => setEditing(c.id)}>{t('app.edit')}</button>}
                 {(isAuthor(c) || isOwner) && <button className="link-btn" onClick={() => remove(c)}>{t('app.delete')}</button>}
@@ -74,9 +83,19 @@ export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDe
         </div>
       ))}
       {canEdit && (
-        <div className="comment-new">
+        <div className={`comment-new ${external ? 'composer-external' : ''}`}>
           <Avatar id={me.user.id} name={me.user.name} size={30} />
           <div className="comment-main">
+            {customer && (
+              <>
+                <div className="cmt-mode" role="group" aria-label={t('support.mode')}>
+                  {(['internal', 'external'] as const).map((m) => (
+                    <button key={m} type="button" className={`${mode === m ? 'on' : ''} ${m}`} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(`support.mode.${m}`)}</button>
+                  ))}
+                </div>
+                {external && <p className="cmt-external-hint">{t('support.externalHint', { customer })}</p>}
+              </>
+            )}
             <MarkdownEditor
               value={body}
               onChange={setBody}
@@ -87,7 +106,7 @@ export function Comments({ issue, members, canEdit, onChange }: { issue: IssueDe
               placeholder={isCoarsePointer() ? t('issue.commentPlaceholderTouch') : t('issue.commentPlaceholder')}
               upload={{ issueKey: issue.key }}
               onUploadingChange={setUploading}
-              actions={<button type="button" className="btn btn-sm btn-primary" onClick={send} disabled={busy || uploading > 0 || !body.trim()}>{t('issue.send')}</button>}
+              actions={<button type="button" className="btn btn-sm btn-primary" onClick={send} disabled={busy || uploading > 0 || !body.trim()}>{external ? t('support.mode.external') : t('issue.send')}</button>}
             />
           </div>
         </div>

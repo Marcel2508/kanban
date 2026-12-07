@@ -19,6 +19,7 @@ const fromProject = (d: ProjectData): ProjectUpdate => ({
   use_sprints: d.project.use_sprints,
   estimation: d.project.estimation,
   base_url: addressOf(d),
+  is_support: !!d.project.is_support,
 })
 
 /** Name, description, sprints on/off, estimation mode and (with several public addresses) the address of links. */
@@ -34,6 +35,17 @@ export function GeneralTab({ data, canManage }: { data: ProjectData; canManage: 
     e.preventDefault()
     // the address only when changed: a project keeps a choice the admin removed for now
     const body = f.base_url === addressOf(data) ? { ...f, base_url: undefined } : f
+    if (f.is_support !== !!data.project.is_support) {
+      const on = !!f.is_support
+      const hasEpicType = data.issue_types.some((x) => x.is_epic)
+      const ok = await confirmDialog({
+        title: t(on ? 'support.onTitle' : 'support.offTitle'),
+        message: t(on ? (hasEpicType ? 'support.onMessage' : 'support.onMessageType') : 'support.offMessage'),
+        confirmLabel: t('app.save'),
+        danger: !on,
+      })
+      if (!ok) return
+    }
     if (!(await submit(() => updateProject(data.project.key, body)))) return
     invalidate.project(data.project.key)
     invalidate.me()
@@ -49,7 +61,10 @@ export function GeneralTab({ data, canManage }: { data: ProjectData; canManage: 
           <Field label={t('settings.projectKey')}><input className="input mono" value={data.project.key} disabled /></Field>
         </div>
         <Field label={t('settings.description')}><textarea className="input" rows={3} disabled={!canManage} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-        <Toggle disabled={!canManage} checked={f.use_sprints} onChange={(use_sprints) => setF({ ...f, use_sprints })} title={t('settings.useSprints')} hint={t('settings.useSprintsHint')} />
+        <Toggle disabled={!canManage || f.is_support} checked={f.use_sprints && !f.is_support} onChange={(use_sprints) => setF({ ...f, use_sprints })} title={t('settings.useSprints')}
+          hint={f.is_support ? t('support.sprintsOff') : t('settings.useSprintsHint')} />
+        <Toggle disabled={!canManage} checked={!!f.is_support} onChange={(is_support) => setF({ ...f, is_support, use_sprints: is_support ? false : f.use_sprints })}
+          title={t('support.board')} hint={t('support.boardHint')} />
         <Field label={t('est.mode')} hint={t('est.modeHint')}>
           <div>
             <Picker

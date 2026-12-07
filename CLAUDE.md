@@ -6,7 +6,8 @@ Guidance for AI coding agents (Claude Code & co.) working in this repository.
 
 **Kanban** is a lean, self-hosted project tracker (a deliberately simple alternative to Jira/OpenProject): board,
 backlog with optional sprints, issues (subtasks, links, attachments, comments, labels, types, estimates, versions),
-epics + roadmap, search, notifications, GitLab, OIDC, theming, Jira/OpenProject/JSON import, REST API + MCP server.
+epics + roadmap, support boards + customer portal, search, notifications, GitLab, OIDC, theming,
+Jira/OpenProject/JSON import, REST API + MCP server.
 One Go binary serves the API and the embedded React build; one Docker image; SQLite. License: AGPL-3.0-or-later.
 
 Product philosophy: **keep it simple.** One good default over configuration; no workflow engines, custom field
@@ -63,16 +64,22 @@ bin/kanban import json --file seed.json --create-users --yes --data-dir "$D"   #
 ```
 cmd/kanban            entry point → app.Main
 web                   embeds web/dist (filled by `make web` / the Dockerfile)
-internal/app          wiring: app.go (services, cleanup + mail digest loops), http.go (EVERY route, authed/admin/public
-                      wrappers, CSRF guard, security headers/CSP, SPA), events.go (SSE), mcp_backend.go,
+internal/app          wiring: app.go (services, cleanup + mail digest/portal mail loops), http.go (EVERY route,
+                      authed/admin/anyUser/customer/public wrappers, CSRF guard, security headers/CSP, SPA), events.go
+                      (SSE), mcp_backend.go,
                       import_cli.go (CLI). Integration + security tests live here (*_test.go).
-internal/auth         login + rate limits, sessions (cookie), setup, user admin; tokens.go (API tokens), oidc.go (SSO)
-internal/projects     projects, lanes, members
+internal/auth         login + rate limits, sessions (cookie), setup, user admin; tokens.go (API tokens), oidc.go (SSO),
+                      passwords.go (invitation / reset links), customers.go (customers = companies, their accounts)
+internal/projects     projects, lanes, members; support.go (support board on/off, customers with access)
+internal/portal       customer portal API (/api/portal/*): own DTOs, visibility (visibleSQL), tickets, replies, files
 internal/planning     sprints, versions, labels, issue types (types.go: is_epic, adopt_links)
 internal/issues       issues.go (CRUD, activity, watchers), rank.go (drag & drop), search.go (/api/search),
                       comments (@mentions), attachments, onetime.go (one-time upload/download links), links,
-                      clone.go (duplicate), epics.go (membership, roadmap dates, type changes)
-internal/notify       in-app inbox, e-mail (DE/EN templates, mail.html), digest.go (bundled mails), SMTP status/test
+                      clone.go (duplicate), epics.go (membership, roadmap dates, type changes), customer.go
+                      (customer tickets: customer_id, contacts, shared files)
+internal/notify       in-app inbox, e-mail (DE/EN templates, mail.html), digest.go (bundled mails), SMTP status/test,
+                      portal.go (e-mails to customers: durable queue portal_mail, status changes from issue_log;
+                      invitation / reset e-mails)
 internal/gitlab       per-project settings, webhook receiver, issue refs (MRs/commits)
 internal/settings     bootstrap Config (env), admin settings with encrypted secrets, effective values, theme, manifest
 internal/mcp          MCP server at /mcp (doc.go explains the files); tools call the REST API in-process (Backend)
@@ -91,7 +98,7 @@ internal/secrets, blob (Store: Dir + Memory), clock (System, Fake), ratelimit, h
 
 Dependencies: `app` wires everything. Service-to-service calls go through small consumer-side interfaces that `app`
 satisfies (`issues.Notifier`, `issues.Limits`, `gitlab.Issues`/`Notifier`/`Site`, `auth.Site`/`Assignments`,
-`notify.Site`, `access.Authorizer`). Feature packages may import *lower* ones for helpers and types only
+`notify.Site`, `access.Authorizer`, `auth.AccountMail`, `issues.CustomerMail`, `portal.Mail`). Feature packages may import *lower* ones for helpers and types only
 (`planning` ← `projects` ← `issues`; `notify.Notification`; `settings` types in `auth`; `writer` uses `issues`,
 `planning`, `projects`). Never create cycles or import upwards. Import adapters depend only on the `importer` model.
 
@@ -115,7 +122,8 @@ components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,
              gitlab, links, notifications, oidc, roadmap, settings, theme, transfer (project export ZIP, admin
-             import). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden epics,
+             import), portal (customer portal app: PortalApp, TicketView, AccountPages = set-password / forgot;
+             German texts use "Sie"), support (team side: CustomersTab, CustomerTicket panel parts, CustomersAdmin). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden epics,
              release flags, PDF options: all in the URL), Filters, Timeline, RoadmapList (phones), Pdf.tsx (print
              view + browser print dialog, no PDF library)
 test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicker.ts (pickDate)
@@ -129,9 +137,16 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
   epic, assignee, labels, type, prev/next) must belong to the same project. Issue links are the one exception: they
   may cross projects (`issues/links.go`: edit the source, read the target; a reader without access to the other
   project gets only its key and done state, `foreign.hidden`).
+- **Customer accounts** (`users.customer_id`, `User.IsCustomer()`) only reach the portal: `a.authed`/`a.admin` answer
+  404 for them, `access.Role` is always "" for them, their API tokens never authenticate. Only `/me`, `/me/password`
+  (`a.anyUser`) and `/api/portal/*` (`a.customer`) serve them. Portal handlers expose their own DTOs; never return a
+  team type (IssueDetail, Comment …) to a customer. A customer ticket = an epic with `customer_id` on a support
+  board the customer has access to; comments/attachments are internal unless `visibility = 'external'` /
+  `external = 1`. Customers are never watchers, members or mention targets.
 - **New routes:** handler in the feature package, registered in `internal/app/http.go` `routes()` with `public` /
-  `a.authed` / `a.admin`. Every `/api/…` route must be listed in `internal/app/security_test.go` (`publicRoutes` or
-  `protectedRoutes`), or the inventory test fails. The suite then checks 401, CSRF and (for project-scoped
+  `a.authed` / `a.admin` (or `a.anyUser` / `a.customer`, see above). Every `/api/…` route must be listed in
+  `internal/app/security_test.go` (`publicRoutes`, `protectedRoutes` or `customerRoutes`), or the inventory test
+  fails; `TestSecCustomerAccountsReachOnlyThePortal` calls every protected route as a customer. The suite then checks 401, CSRF and (for project-scoped
   prefixes in `projectScoped()`, with placeholders filled by `secFix.path()`) cross-project and viewer access;
   extend those two helpers for a new prefix or placeholder, or the automatic checks skip the route.
 - **CSRF:** cookie-authenticated mutations need `X-Requested-With` (frontend `api()` sends it). Bearer requests,
@@ -197,6 +212,10 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
 - **Issue keys in text** (`lib/issueKeys.ts`): `Markdown` and the panel title link `KEY-123` of projects the user can
   see (`useProjectKeys`), never inside code or links; clicks go through `IssueRef` → `useOpenIssue`.
 - **Ranks** are floats (midpoint insertion); rebalancing renumbers when gaps get too small.
+- **issue_log** (SLA raw data, all projects) is written by SQLite triggers (issue insert / lane change, lane done
+  toggle, comment insert), so every code path is covered; don't write it from Go. Lane timestamps use the issue's
+  `updated_at` when it changed, so set `updated_at` with a lane change. The portal mailer reads it for status mails
+  (`issues.customer_lane_id` = the lane the customer last heard of).
 
 ## Tests
 

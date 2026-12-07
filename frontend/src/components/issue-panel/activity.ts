@@ -19,6 +19,8 @@ export function activityText(t: T, a: ActivityLike, lang: Lang = 'en'): string {
     case 'cloned':
     case 'attached':
     case 'detached':
+    case 'attachment_external':
+    case 'attachment_internal':
     case 'subtask_added':
     case 'subtask_deleted':
       return t(`act.${a.action}`, { v })

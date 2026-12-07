@@ -15,6 +15,7 @@ import { Picker } from '../Picker'
 import { confirmDialog } from '../Dialog'
 import { Avatar, IconChevronDown, IconTarget, IconX, PriorityIcon, StatusDot } from '../ui'
 import { DatePicker } from '../DatePicker'
+import { CustomerProps } from '../../features/support/CustomerTicket'
 
 interface Props {
   issue: IssueDetail
@@ -74,7 +75,9 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
     [allIssues.data, issue.id, data.issue_types],
   )
   const currentSprint = data.sprints.find((s) => s.id === issue.sprint_id)
-  const reporter = memberName(data.members, issue.reporter_id)
+  // a customer ticket opened in the portal: the reporter is an account of a customer, not a member
+  const reporter = memberName(data.members, issue.reporter_id) ||
+    (data.customers ?? []).flatMap((c) => c.accounts.map((a) => ({ ...a, customer: c.name }))).filter((a) => a.id === issue.reporter_id).map((a) => `${a.name} (${a.customer})`)[0] || ''
   const epicMode = isEpic(issue, data.issue_types)
   const epicType = data.issue_types.find((x) => x.is_epic)
   // Issues of a closed sprint (and their parents) are not in the default list: look them up with the closed ones.
@@ -113,6 +116,7 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
           <Prop label={t('issue.target')}>
             <DateField value={issue.target_date} min={issue.start_date} disabled={!canEdit} ariaLabel={t('issue.target')} onSave={(v) => update({ target_date: v })} />
           </Prop>
+          <CustomerProps issue={issue} data={data} canEdit={canEdit} update={update} Prop={Prop} />
         </>
       )}
       {!epicMode && epicType && (

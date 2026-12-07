@@ -17,10 +17,10 @@ const EPIC: IssueType = { ...TASK, id: 7, name: 'Epic', icon: 'epic', is_default
 const epics = [issue({ id: 10, key: 'WEB-10', title: 'Checkout', type_id: 7 })]
 
 let current: Filter = emptyFilter
-function Harness({ types = [], canShowEpics }: { types?: IssueType[]; canShowEpics?: boolean }) {
+function Harness({ types = [], canShowEpics, epicsByDefault }: { types?: IssueType[]; canShowEpics?: boolean; epicsByDefault?: boolean }) {
   const [f, setF] = useState<Filter>(emptyFilter)
   current = f
-  return <FilterBar filter={f} onChange={setF} members={members} versions={versions} types={types} epics={types.length ? epics : []} canShowEpics={canShowEpics} shown={1} total={4} />
+  return <FilterBar filter={f} onChange={setF} members={members} versions={versions} types={types} epics={types.length ? epics : []} canShowEpics={canShowEpics} epicsByDefault={epicsByDefault} shown={1} total={4} />
 }
 
 describe('FilterBar', () => {
@@ -80,7 +80,19 @@ describe('FilterBar', () => {
     expect(current).toMatchObject({ showEpics: true, more: 'all' })
     await user.click(screen.getByRole('button', { name: 'More' }))
     await user.click(screen.getByRole('option', { name: /Show epics/ }))
+    // back to the board's default (hidden): no trace in the filter
+    expect(current.showEpics).toBeUndefined()
+  })
+  it('support boards show epics by default; hiding them is the filter', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Harness types={[TASK, EPIC]} epicsByDefault />)
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('option', { name: /Show epics/ }).textContent).toContain('✓')
+    await user.click(screen.getByRole('option', { name: /Show epics/ }))
     expect(current.showEpics).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('option', { name: /Show epics/ }))
+    expect(current.showEpics).toBeUndefined()
   })
   it('no "Show epics" on a sprint board', async () => {
     const user = userEvent.setup()

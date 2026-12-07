@@ -4,6 +4,7 @@ import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { ErrorNote, Field } from '../../components/ui'
 import { SsoButton, useOidcConfig, useSsoError } from '../../features/oidc/Sso'
+import { ForgotPassword } from '../../features/portal/AccountPages'
 import { Brand } from '../../features/theme/Brand'
 import { useInvalidate, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
@@ -17,6 +18,7 @@ export default function LoginPage({ appName }: { appName: string }) {
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [forgot, setForgot] = useState(false)
 
   const sso = oidc.data?.enabled ? oidc.data : null
   // Password login is either fully available, or (SSO-only mode) hidden behind a break-glass toggle for admins.
@@ -29,6 +31,21 @@ export default function LoginPage({ appName }: { appName: string }) {
       await signIn(login, password)
       await invalidate.me()
     })
+  }
+
+  if (forgot) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <div className="auth-brand"><Brand size={32} name={appName} /></div>
+          <ForgotPassword onBack={() => setForgot(false)} />
+        </div>
+        <div className="auth-foot">
+          <SourceLink />
+          <LangSwitch signedIn={false} />
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -49,6 +66,7 @@ export default function LoginPage({ appName }: { appName: string }) {
             </Field>
             <ErrorNote error={error} />
             <button className={`btn btn-block ${sso ? '' : 'btn-primary'}`} disabled={busy}>{t('auth.login')}</button>
+            <button type="button" className="link-btn auth-forgot" onClick={() => setForgot(true)}>{t('auth.forgot')}</button>
           </>
         )}
         {!passwordAllowed && !showPassword && (

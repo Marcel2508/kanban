@@ -20,7 +20,14 @@ type User struct {
 	SSO              bool   `json:"sso"`          // linked to an OIDC identity
 	HasPassword      bool   `json:"has_password"` // has a usable local password
 	DoneDays         int    `json:"done_days"`    // board without sprints: done lanes show the last N days (0 = all)
+	// CustomerID marks an external account: it belongs to this customer (company) and only reaches
+	// the customer portal, never a team page or API.
+	CustomerID   *int64 `json:"customer_id"`
+	CustomerName string `json:"customer_name,omitempty"`
 }
+
+// IsCustomer reports whether u is an external (customer) account.
+func (u *User) IsCustomer() bool { return u.CustomerID != nil }
 
 // Project is a board with its own issue keys (KEY-n), lanes, members, sprints and versions.
 type Project struct {
@@ -31,8 +38,13 @@ type Project struct {
 	UseSprints  bool   `json:"use_sprints"`
 	Estimation  string `json:"estimation"` // points | hours | none
 	BaseURL     string `json:"base_url"`   // address of links without a request (e-mails, GitLab webhook); "" = main public URL
-	CreatedAt   string `json:"created_at"`
-	Role        string `json:"role"`
+	// IsSupport makes the project a support board: customers (companies) get access through the
+	// portal, its epics are customer tickets. WaitingLaneID is the lane meaning "waiting for the
+	// customer" (a reply moves the ticket back, the SLA clock pauses).
+	IsSupport     bool   `json:"is_support"`
+	WaitingLaneID *int64 `json:"waiting_lane_id"`
+	CreatedAt     string `json:"created_at"`
+	Role          string `json:"role"`
 }
 
 // Lane is a board column; IsDone lanes count as finished, WIPLimit 0 means unlimited.
@@ -142,6 +154,8 @@ type IssueSummary struct {
 	// ChildCount / ChildDone count an epic's issues (all of them, closed sprints included).
 	ChildCount int `json:"child_count"`
 	ChildDone  int `json:"child_done"`
+	// CustomerID is the customer (company) of a customer ticket: an epic of a support board.
+	CustomerID *int64 `json:"customer_id"`
 }
 
 // SearchHit is a search result: the issue plus what a hit list shows without loading the project
@@ -174,7 +188,32 @@ type IssueDetail struct {
 	Attachments []Attachment   `json:"attachments"`
 	Activities  []Activity     `json:"activities"`
 	WatcherIDs  []int64        `json:"watcher_ids"`
+	// CustomerName and Contacts (the customer accounts that get its e-mails) of a customer ticket.
+	CustomerName string    `json:"customer_name,omitempty"`
+	Contacts     []Contact `json:"contacts,omitempty"`
 }
+
+// Contact is a customer account involved in a customer ticket.
+type Contact struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	IsActive bool   `json:"is_active"`
+	Pending  bool   `json:"pending,omitempty"` // invited, no password chosen yet
+}
+
+// Customer is a company whose accounts use the customer portal.
+type Customer struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+}
+
+// Comment visibilities: internal notes are for the team only, external replies reach the customer.
+const (
+	VisibilityInternal = "internal"
+	VisibilityExternal = "external"
+)
 
 // Comment is a Markdown comment on an issue.
 type Comment struct {
@@ -184,6 +223,10 @@ type Comment struct {
 	Body      string `json:"body"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+	// Visibility is internal or external (reply to / from the customer).
+	Visibility string `json:"visibility"`
+	// ByCustomer marks a comment written by a customer account (always external).
+	ByCustomer bool `json:"by_customer,omitempty"`
 }
 
 // Attachment is a file attached to an issue (content in the blob store).
@@ -195,6 +238,8 @@ type Attachment struct {
 	Mime      string `json:"mime"`
 	Size      int64  `json:"size"`
 	CreatedAt string `json:"created_at"`
+	// External attachments are listed for the customer in the portal.
+	External bool `json:"external"`
 }
 
 // Activity is one history entry of an issue (UserID nil = system, e.g. GitLab).

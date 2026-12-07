@@ -24,6 +24,9 @@ export interface User {
   /** false for SSO-only accounts without a local password */
   has_password?: boolean
   created_at: string
+  /** set for customer (external) accounts: they only use the customer portal */
+  customer_id?: number | null
+  customer_name?: string
 }
 
 export interface Project {
@@ -35,6 +38,10 @@ export interface Project {
   estimation: Estimation
   /** address of the project's links in e-mails ('' = the main public address) */
   base_url: string
+  /** support board: customers get access through the portal, its epics are their tickets */
+  is_support?: boolean
+  /** the lane meaning "waiting for the customer" (support boards) */
+  waiting_lane_id?: number | null
   created_at: string
   role: Role
 }
@@ -123,6 +130,8 @@ export interface Issue {
   /** an epic's issues: all of them / those in a done lane */
   child_count: number
   child_done: number
+  /** the customer (company) of a customer ticket: an epic of a support board */
+  customer_id?: number | null
 }
 
 /** A search result (search spans projects, so it carries the names a hit list shows). */
@@ -149,7 +158,13 @@ export interface Comment {
   body: string
   created_at: string
   updated_at: string
+  /** internal note (team only) or external reply (to / from the customer) */
+  visibility?: Visibility
+  /** written by a customer account */
+  by_customer?: boolean
 }
+
+export type Visibility = 'internal' | 'external'
 
 export interface Attachment {
   id: number
@@ -159,6 +174,8 @@ export interface Attachment {
   mime: string
   size: number
   created_at: string
+  /** shown to the customer in the portal */
+  external?: boolean
 }
 
 export interface Activity {
@@ -183,6 +200,27 @@ export interface IssueDetail extends Issue {
   attachments: Attachment[]
   activities: Activity[]
   watcher_ids: number[]
+  /** customer tickets: the customer's name and the accounts that get its e-mails */
+  customer_name?: string
+  contacts?: Contact[]
+}
+
+/** A customer account (contact of a customer ticket, account of a customer). */
+export interface Contact {
+  id: number
+  name: string
+  email: string
+  is_active: boolean
+  /** invited, no password chosen yet */
+  pending?: boolean
+}
+
+/** A customer (company) with access to a support board, with its accounts. */
+export interface ProjectCustomer {
+  id: number
+  name: string
+  created_at: string
+  accounts: Contact[]
 }
 
 export interface ProjectData {
@@ -195,6 +233,8 @@ export interface ProjectData {
   issue_types: IssueType[]
   /** owners only: the public addresses the project's links may use, the main one first */
   public_urls?: string[]
+  /** support boards: the customers with access */
+  customers?: ProjectCustomer[]
 }
 
 export type TypeIcon = 'task' | 'bug' | 'story' | 'feature' | 'epic' | 'improvement' | 'question' | 'chore'
@@ -286,4 +326,8 @@ export type IssuePatch = Partial<{
   epic_id: number | null
   start_date: string | null
   target_date: string | null
+  /** support boards: the customer of an epic (customer ticket), null = internal */
+  customer_id: number | null
+  /** customer accounts that get the ticket's e-mails */
+  contact_ids: number[]
 }>

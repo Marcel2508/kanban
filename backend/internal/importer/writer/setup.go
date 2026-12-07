@@ -31,8 +31,12 @@ func (w *importWriter) setup(tx *sql.Tx) error {
 		if !domain.ValidEstimation(est) {
 			est = "points"
 		}
-		res, err := tx.Exec(`INSERT INTO projects (key, name, description, use_sprints, estimation, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			w.projectKey, name, desc, w.useSprints, est, store.Now())
+		if w.b.Project.IsSupport && w.useSprints {
+			w.rep.warn("project %s is a support board: support boards run without sprints", w.projectKey)
+			w.useSprints = false
+		}
+		res, err := tx.Exec(`INSERT INTO projects (key, name, description, use_sprints, estimation, is_support, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			w.projectKey, name, desc, w.useSprints, est, w.b.Project.IsSupport, store.Now())
 		if err != nil {
 			if store.IsUniqueErr(err) {
 				return fmt.Errorf("project %s already exists", w.projectKey)
@@ -580,7 +584,9 @@ func (w *importWriter) setupMembers(tx *sql.Tx) error {
 		if r == "" {
 			r = access.RoleMember
 		}
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)`, w.pid, id, r); err != nil {
+		// Customer accounts (matched by e-mail) never become members.
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO project_members (project_id, user_id, role)
+			SELECT ?, id, ? FROM users WHERE id = ? AND customer_id IS NULL`, w.pid, r, id); err != nil {
 			return err
 		}
 	}

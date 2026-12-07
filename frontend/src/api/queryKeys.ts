@@ -33,4 +33,15 @@ export const qk = {
   unreadCount: ['notifications', 'count'] as const,
 
   adminSettings: (section: string) => ['admin-settings', section] as const,
+
+  /** the team's preview of a customer ticket; nested, so the issue's live updates refresh it */
+  portalPreview: (issueKey: string) => ['issue', issueKey, 'portal'] as const,
+  customers: ['customers'] as const,
+  customerAccounts: (id: number) => ['customers', id, 'accounts'] as const,
+
+  // customer portal (customer accounts)
+  portal: ['portal'] as const,
+  portalProjects: ['portal', 'projects'] as const,
+  portalTickets: (state: string, project: string) => ['portal', 'tickets', state, project] as const,
+  portalTicket: (key: string) => ['portal', 'ticket', key] as const,
 }

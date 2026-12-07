@@ -133,8 +133,8 @@ func (a *Archive) Write(w io.Writer) error {
 // export builds the bundle; place (optional) puts each attachment file somewhere and sets its Path.
 func (svc *Writer) export(projectKey string, place func(at *importer.Attachment, stored string) error) (*importer.Bundle, error) {
 	var p domain.Project
-	err := svc.DB.QueryRow(`SELECT id, key, name, description, use_sprints, estimation FROM projects WHERE key = ?`, strings.ToUpper(projectKey)).
-		Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation)
+	err := svc.DB.QueryRow(`SELECT id, key, name, description, use_sprints, estimation, is_support FROM projects WHERE key = ?`, strings.ToUpper(projectKey)).
+		Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation, &p.IsSupport)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("project %s not found", strings.ToUpper(projectKey))
 	}
@@ -144,7 +144,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 	id := func(n int64) string { return strconv.FormatInt(n, 10) }
 	b := &importer.Bundle{
 		Source: "kanban", SourceURL: svc.Site.AppURL(), SourceID: svc.Site.InstanceID(),
-		Project:  importer.Project{ExternalID: id(p.ID), Key: p.Key, Name: p.Name, Description: p.Description, UseSprints: p.UseSprints, Estimation: p.Estimation},
+		Project:  importer.Project{ExternalID: id(p.ID), Key: p.Key, Name: p.Name, Description: p.Description, UseSprints: p.UseSprints, Estimation: p.Estimation, IsSupport: p.IsSupport},
 		Users:    []importer.User{},
 		Statuses: []importer.Status{}, Sprints: []importer.Sprint{}, Versions: []importer.Version{}, Issues: []importer.Issue{}, Links: []importer.Link{},
 	}
@@ -214,7 +214,8 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 	}
 	issueIdx := map[int64]int{}
 	rows, err = svc.DB.Query(`SELECT id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, created_at, updated_at, estimate, version_id,
-		COALESCE((SELECT t.name FROM issue_types t WHERE t.id = issues.type_id), ''), epic_id, COALESCE(start_date, ''), COALESCE(target_date, '')
+		COALESCE((SELECT t.name FROM issue_types t WHERE t.id = issues.type_id), ''), epic_id, COALESCE(start_date, ''), COALESCE(target_date, ''),
+		COALESCE((SELECT c.name FROM customers c WHERE c.id = issues.customer_id), '')
 		FROM issues WHERE project_id = ? ORDER BY rank, id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -225,7 +226,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 		var sprint, parent, assignee, reporter, version, epic sql.NullInt64
 		var est sql.NullFloat64
 		if err := rows.Scan(&iid, &is.Number, &is.Title, &is.Description, &lane, &sprint, &parent, &is.Priority, &assignee, &reporter, &is.CreatedAt, &is.UpdatedAt, &est, &version, &is.Type,
-			&epic, &is.StartDate, &is.TargetDate); err != nil {
+			&epic, &is.StartDate, &is.TargetDate, &is.Customer); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -275,7 +276,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 	}
 	rows.Close()
 
-	rows, err = svc.DB.Query(`SELECT c.id, c.issue_id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at
+	rows, err = svc.DB.Query(`SELECT c.id, c.issue_id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at, c.visibility = 'external'
 		FROM comments c JOIN issues i ON i.id = c.issue_id LEFT JOIN users u ON u.id = c.user_id WHERE i.project_id = ? ORDER BY c.created_at, c.id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -284,7 +285,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 		var c importer.Comment
 		var cid, iid int64
 		var uid sql.NullInt64
-		if err := rows.Scan(&cid, &iid, &uid, &c.AuthorName, &c.Body, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&cid, &iid, &uid, &c.AuthorName, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.External); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -295,7 +296,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 	}
 	rows.Close()
 
-	rows, err = svc.DB.Query(`SELECT a.id, a.issue_id, a.user_id, a.filename, a.mime, a.size, a.stored_name, a.created_at
+	rows, err = svc.DB.Query(`SELECT a.id, a.issue_id, a.user_id, a.filename, a.mime, a.size, a.stored_name, a.created_at, a.external
 		FROM attachments a JOIN issues i ON i.id = a.issue_id WHERE i.project_id = ? ORDER BY a.id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -311,7 +312,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 		var aid, iid int64
 		var uid sql.NullInt64
 		var stored string
-		if err := rows.Scan(&aid, &iid, &uid, &at.Filename, &at.Mime, &at.Size, &stored, &at.CreatedAt); err != nil {
+		if err := rows.Scan(&aid, &iid, &uid, &at.Filename, &at.Mime, &at.Size, &stored, &at.CreatedAt, &at.External); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -366,7 +367,9 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 		users[uid], roles[uid] = true, role
 	}
 	rows.Close()
-	urows, err := svc.DB.Query(`SELECT id, name, email, username, is_active FROM users WHERE deleted_at IS NULL ORDER BY id`)
+	// Customer accounts are not exported: an import must never turn them into team accounts with
+	// access to internal notes. Their comments keep the author's name.
+	urows, err := svc.DB.Query(`SELECT id, name, email, username, is_active FROM users WHERE deleted_at IS NULL AND customer_id IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

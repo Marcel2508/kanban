@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../../i18n'
@@ -7,6 +7,8 @@ import { useProjectKeys } from '../../hooks/queries'
 import { issueKeyOfHref, projectOfKey, remarkIssueKeys } from '../../lib/issueKeys'
 import { highlightMentions, isAttachmentImage } from '../../lib/markdown'
 import { childrenAre, IssueRef } from '../issue/IssueRef'
+
+const NO_PROJECTS: ReadonlySet<string> = new Set()
 
 // Minimal hast shape for the plugin below (avoids a dependency on @types/hast).
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] }
@@ -26,6 +28,15 @@ function rehypeTaskIndex() {
 }
 
 /**
+ * Markdown below this provider renders for the customer portal: attachment links go to the portal's
+ * download (which checks what the customer may see), issue keys stay plain text.
+ */
+export const PortalMarkdown = createContext(false)
+
+/** The portal address of an attachment link (/api/attachments/12?inline=1 → /api/portal/…). */
+export const portalAttachmentURL = (src: string) => src.replace(/^\/api\/attachments\//, '/api/portal/attachments/')
+
+/**
  * Renders user Markdown safely (no raw HTML, safe URL protocols via react-markdown's default
  * urlTransform). With `onToggleTask`, GFM checkboxes are clickable; the callback receives the
  * index in document order (matching findTasks in features/editor/markdown.ts). Issue keys of projects the
@@ -34,7 +45,9 @@ function rehypeTaskIndex() {
  */
 export function Markdown({ text, onToggleTask, preview }: { text: string; onToggleTask?: (index: number, checked: boolean) => void; preview?: boolean }) {
   const t = useT()
-  const projects = useProjectKeys()
+  const portal = useContext(PortalMarkdown)
+  const teamProjects = useProjectKeys()
+  const projects = portal ? NO_PROJECTS : teamProjects
   const remarkPlugins = useMemo(() => [remarkGfm, remarkIssueKeys(projects)], [projects])
   return (
     <div className="md">
@@ -48,12 +61,13 @@ export function Markdown({ text, onToggleTask, preview }: { text: string; onTogg
               // a pasted link to one of our issues reads as its key
               return <IssueRef issueKey={key} newTab={preview}>{childrenAre(children, href) ? undefined : children}</IssueRef>
             }
-            return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+            return <a href={portal && href ? portalAttachmentURL(href) : href} target="_blank" rel="noopener noreferrer">{children}</a>
           },
           img: ({ src, alt }) => {
-            const s = typeof src === 'string' ? src : ''
+            const raw = typeof src === 'string' ? src : ''
+            const s = portal && isAttachmentImage(raw) ? portalAttachmentURL(raw) : raw
             if (!s) return <span className="md-img-pending">{alt}</span>
-            if (!isAttachmentImage(s)) {
+            if (!isAttachmentImage(raw)) {
               return <a href={s} target="_blank" rel="noopener noreferrer" className="md-img-external" title={t('editor.externalImage')}>{alt || s}</a>
             }
             return (

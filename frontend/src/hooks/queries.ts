@@ -65,7 +65,9 @@ export function useUsers(enabled = true) {
 }
 
 export function useProjects() {
-  return useQuery({ queryKey: qk.projects, queryFn: listProjects })
+  // Customer accounts (portal) have no team projects.
+  const me = useMe()
+  return useQuery({ queryKey: qk.projects, queryFn: listProjects, enabled: !!me.data && !me.data.user.customer_id })
 }
 
 const NO_KEYS: ReadonlySet<string> = new Set()

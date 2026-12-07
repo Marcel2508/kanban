@@ -13,7 +13,7 @@ import { useIssues, useMeData, useMoveIssue, useProject, useProjectEvents } from
 import { errorText, useT } from '../../i18n'
 import { sumEstimates } from '../../lib/estimates'
 import { epicIndex } from '../../lib/epics'
-import { applyFilter } from '../../lib/filters'
+import { applyFilter, showsEpics } from '../../lib/filters'
 import { doneLaneIds } from '../../lib/lanes'
 import { neighbours } from '../../lib/ranking'
 import { BoardColumn } from './BoardColumn'
@@ -49,16 +49,20 @@ function Board() {
 
   const activeSprint = data?.sprints.find((s) => s.state === 'active')
   const useSprints = !!data?.project.use_sprints
+  // support boards list their epics (the customers' tickets) unless the filter hides them
+  const support = !!data?.project.is_support
+  const withEpics = showsEpics(filter, support)
+  const customerNames = useMemo(() => new Map((data?.customers ?? []).map((c) => [c.id, c.name])), [data?.customers])
 
   const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
   useDropMissingEpic(filter, setFilter, issues.data && data ? epics.epics : undefined)
   // Issues in board scope: all of them, or only the active sprint's. Epics (never in a sprint) only on request.
   const scoped = useMemo(() => {
-    const all = (issues.data ?? []).filter((i) => filter.showEpics || !epics.isEpic(i))
+    const all = (issues.data ?? []).filter((i) => withEpics || !epics.isEpic(i))
     if (!useSprints) return all
     if (!activeSprint) return []
     return all.filter((i) => i.sprint_id === activeSprint.id)
-  }, [issues.data, useSprints, activeSprint, epics, filter.showEpics])
+  }, [issues.data, useSprints, activeSprint, epics, withEpics])
   const visible = useMemo(() => applyFilter(scoped, filter, me.user.id, { blocked, epicOf: epics.epicOf }), [scoped, filter, me.user.id, blocked, epics])
   // With sprints the done lane shows the sprint's issues; without, only recently finished ones (per-user setting).
   const doneDays = useSprints ? 0 : (me.user.done_days ?? DEFAULT_DONE_DAYS)
@@ -124,7 +128,7 @@ function Board() {
         <EmptyState icon={<IconInbox />} title={t('empty.boardTitle')} hint={canEdit ? t('empty.boardHint') : undefined} action={newIssueBtn} />
       ) : (
         <>
-          <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} canShowEpics={!useSprints} shown={visible.length} total={scoped.length} />
+          <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} canShowEpics={!useSprints} epicsByDefault={support} shown={visible.length} total={scoped.length} />
           <DragDropContext onDragEnd={onDragEnd}>
             <div className="board">
               {data.lanes.map((lane) => (
@@ -143,6 +147,7 @@ function Board() {
                   sprintId={activeSprint?.id ?? null}
                   blocked={blocked}
                   epics={epics.epicFor}
+                  customers={customerNames}
                   filtered={visible.length < scoped.length}
                   quickAdd={quickLane === lane.id}
                   setQuickAdd={(on) => setQuickLane(on ? lane.id : null)}

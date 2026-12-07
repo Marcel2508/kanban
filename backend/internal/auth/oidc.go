@@ -399,11 +399,17 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 		uid = 0
 		if id.email != "" && id.emailVerified && sso.LinkByEmail {
 			var linked sql.NullString
-			err = tx.QueryRow(`SELECT id, is_active, oidc_subject FROM users WHERE email = ?`, id.email).Scan(&uid, &active, &linked)
+			var customer bool
+			err = tx.QueryRow(`SELECT id, is_active, oidc_subject, customer_id IS NOT NULL FROM users WHERE email = ?`, id.email).Scan(&uid, &active, &linked, &customer)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return 0, "", err
 			}
 			if err == nil {
+				if customer {
+					// Customer accounts sign in with their password; an identity of the team's
+					// provider never takes one over.
+					return 0, "sso_customer", nil
+				}
 				if linked.Valid {
 					// The account already belongs to another identity: never re-link silently.
 					return 0, "sso_email_taken", nil

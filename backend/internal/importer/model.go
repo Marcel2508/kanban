@@ -64,6 +64,8 @@ type Project struct {
 	Description string `json:"description"`
 	UseSprints  bool   `json:"use_sprints"`
 	Estimation  string `json:"estimation"` // points | hours | none
+	// IsSupport: a support board (customer tickets; Kanban exports). Runs without sprints.
+	IsSupport bool `json:"is_support,omitempty"`
 }
 
 type User struct {
@@ -131,25 +133,29 @@ type IssueType struct {
 }
 
 type Issue struct {
-	ExternalID  string   `json:"external_id"`
-	Key         string   `json:"key"`    // original key, e.g. "ABC-123" (informational / references)
-	Number      int64    `json:"number"` // original number; writer keeps it when the target project allows it
-	Title       string   `json:"title"`
-	Description string   `json:"description"` // Markdown (adapters convert ADF / wiki markup / HTML)
-	StatusID    string   `json:"status_id"`   // Status.ExternalID
-	Priority    string   `json:"priority"`    // highest | high | medium | low | lowest
-	Type        string   `json:"type"`        // source issue type (Bug, Story, Task, Epic, …); mapped to a project type by name
-	AssigneeID  string   `json:"assignee_id"` // User.ExternalID or ""
-	ReporterID  string   `json:"reporter_id"`
-	ParentID    string   `json:"parent_id"`         // Issue.ExternalID — subtask parent (one level only)
-	EpicID      string   `json:"epic_id,omitempty"` // Issue.ExternalID of the epic (top-level issues only; subtasks follow their parent)
-	SprintID    string   `json:"sprint_id"`         // Sprint.ExternalID or ""
-	VersionID   string   `json:"version_id"`        // Version.ExternalID or "" (first fix version)
-	Estimate    *float64 `json:"estimate"`          // in the project's estimation unit
-	Labels      []string `json:"labels"`            // label names; missing project labels are created
-	Rank        int      `json:"rank"`              // relative order, ascending (backlog/board order)
-	CreatedAt   string   `json:"created_at"`        // RFC3339
-	UpdatedAt   string   `json:"updated_at"`        // RFC3339
+	ExternalID  string `json:"external_id"`
+	Key         string `json:"key"`    // original key, e.g. "ABC-123" (informational / references)
+	Number      int64  `json:"number"` // original number; writer keeps it when the target project allows it
+	Title       string `json:"title"`
+	Description string `json:"description"` // Markdown (adapters convert ADF / wiki markup / HTML)
+	StatusID    string `json:"status_id"`   // Status.ExternalID
+	Priority    string `json:"priority"`    // highest | high | medium | low | lowest
+	Type        string `json:"type"`        // source issue type (Bug, Story, Task, Epic, …); mapped to a project type by name
+	AssigneeID  string `json:"assignee_id"` // User.ExternalID or ""
+	ReporterID  string `json:"reporter_id"`
+	ParentID    string `json:"parent_id"`         // Issue.ExternalID — subtask parent (one level only)
+	EpicID      string `json:"epic_id,omitempty"` // Issue.ExternalID of the epic (top-level issues only; subtasks follow their parent)
+	// Customer is the name of the customer (company) of a customer ticket: an epic of a support
+	// board (Kanban exports). The import gives that customer access to the board; accounts are not
+	// part of an export.
+	Customer  string   `json:"customer,omitempty"`
+	SprintID  string   `json:"sprint_id"`  // Sprint.ExternalID or ""
+	VersionID string   `json:"version_id"` // Version.ExternalID or "" (first fix version)
+	Estimate  *float64 `json:"estimate"`   // in the project's estimation unit
+	Labels    []string `json:"labels"`     // label names; missing project labels are created
+	Rank      int      `json:"rank"`       // relative order, ascending (backlog/board order)
+	CreatedAt string   `json:"created_at"` // RFC3339
+	UpdatedAt string   `json:"updated_at"` // RFC3339
 	// Roadmap dates (YYYY-MM-DD, start <= target), only kept for issues of the epic type.
 	StartDate  string `json:"start_date,omitempty"`
 	TargetDate string `json:"target_date,omitempty"`
@@ -165,6 +171,7 @@ type Comment struct {
 	Body       string `json:"body"`        // Markdown
 	CreatedAt  string `json:"created_at"`
 	UpdatedAt  string `json:"updated_at"`
+	External   bool   `json:"external,omitempty"` // a reply to or from the customer (customer tickets)
 }
 
 type Attachment struct {
@@ -174,6 +181,7 @@ type Attachment struct {
 	Size       int64  `json:"size"`
 	AuthorID   string `json:"author_id"`
 	CreatedAt  string `json:"created_at"`
+	External   bool   `json:"external,omitempty"` // shown to the customer in the portal
 	// Exactly one of these provides the bytes:
 	Path  string                                           `json:"path,omitempty"` // local file (JSON imports, relative to the JSON file)
 	Fetch func(ctx context.Context) (io.ReadCloser, error) `json:"-"`              // set by API adapters (authenticated download)

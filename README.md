@@ -44,6 +44,9 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Notifications** in the app (bell, live) and by email, on assignment, status change, comment and mention.
   Several changes in quick succession arrive as one email (HTML and plain text).
 - **Live updates**: other people's changes appear immediately, without reloading.
+- **Support boards & customer portal**: customers (companies) open tickets, follow them and reply in a simple portal
+  of their own; the team works on them as epics with internal notes, replies to the customer, shared files, a
+  "waiting for customer" column and e-mails to the customer's contacts.
 - **Roles per project**: owner, member, viewer; plus global admins. People who leave can be deactivated or deleted;
   their name stays on comments and in the history.
 
@@ -246,6 +249,7 @@ Architecture, conventions and pitfalls for contributors (and AI agents) are desc
 | Notifications | [docs/notifications.md](docs/notifications.md) |
 | Labels and issue types | [docs/labels-types.md](docs/labels-types.md) |
 | Epics, roadmap & PDF export | [docs/epics-roadmap.md](docs/epics-roadmap.md) |
+| Support boards & customer portal | [docs/support.md](docs/support.md) |
 | Issue links | [docs/links.md](docs/links.md) |
 | Editor (images, checklists) | [docs/editor.md](docs/editor.md) |
 | Attachments & viewer | [docs/attachments.md](docs/attachments.md) |

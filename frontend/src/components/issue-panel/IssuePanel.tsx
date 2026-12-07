@@ -21,6 +21,7 @@ import { EpicChildren } from './EpicChildren'
 import { isEpic } from '../../lib/epics'
 import { TitleEditor } from './TitleEditor'
 import { useIssueActions } from './useIssueActions'
+import { CustomerBanner, customerOf } from '../../features/support/CustomerTicket'
 
 /**
  * Issue side panel (opened via ?issue=KEY). Lazy-loaded: it pulls in the Markdown
@@ -98,6 +99,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
       <div className="panel-scroll">
         <TitleEditor value={issue.title} canEdit={canEdit} onSave={(title) => actions.update({ title })} />
         <QuickProperties issue={issue} data={data} canEdit={canEdit} update={actions.update} />
+        <CustomerBanner issue={issue} data={data} />
         {/* On very wide panels (container query in styles.css) the properties become a side rail
             next to the content; otherwise these wrappers are plain blocks and change nothing. */}
         <div className="panel-body">
@@ -113,7 +115,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
           ? <EpicChildren issue={issue} data={data} canEdit={canEdit} />
           : <Subtasks issue={issue} data={data} canEdit={canEdit} onChange={refresh} />}
         <IssueLinks issue={issue} data={data} canEdit={canEdit} />
-        <Attachments issue={issue} canEdit={canEdit} onChange={refresh} />
+        <Attachments issue={issue} canEdit={canEdit} onChange={refresh} customerTicket={!!customerOf(issue, data)} />
         <IssueRefs issue={issue} />
 
         <div className="tabs" role="tablist">
@@ -123,7 +125,7 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
           <button role="tab" aria-selected={tab === 'activity'} className={tab === 'activity' ? 'on' : ''} onClick={() => setTab('activity')}>{t('issue.activity')}</button>
         </div>
         {tab === 'comments'
-          ? <Comments issue={issue} members={data.members} canEdit={canEdit} onChange={refresh} />
+          ? <Comments issue={issue} members={data.members} canEdit={canEdit} onChange={refresh} customer={customerOf(issue, data)?.name} />
           : <ActivityList activities={issue.activities} />}
         </div>
         </div>

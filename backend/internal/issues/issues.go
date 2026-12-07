@@ -40,7 +40,8 @@ const issueSelect = `SELECT i.id, i.project_id, i.number, p.key || '-' || i.numb
 	COALESCE((SELECT group_concat(label_id) FROM issue_labels WHERE issue_id = i.id), ''), i.type_id,
 	i.epic_id, (SELECT p.key || '-' || x.number FROM issues x WHERE x.id = i.epic_id), i.start_date, i.target_date,
 	(SELECT COUNT(*) FROM issues c WHERE c.epic_id = i.id),
-	(SELECT COUNT(*) FROM issues c JOIN lanes l ON l.id = c.lane_id WHERE c.epic_id = i.id AND l.is_done = 1)
+	(SELECT COUNT(*) FROM issues c JOIN lanes l ON l.id = c.lane_id WHERE c.epic_id = i.id AND l.is_done = 1),
+	i.customer_id
 FROM issues i JOIN projects p ON p.id = i.project_id `
 
 func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.IssueSummary, error) {
@@ -52,10 +53,11 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	var labels string
 	var typ, epic sql.NullInt64
 	var epicKey, start, target sql.NullString
+	var customer sql.NullInt64
 	dest := append([]any{&s.ID, &s.ProjectID, &s.Number, &s.Key, &s.Title, &s.LaneID, &sprint, &parent, &parentKey,
 		&s.Priority, &assignee, &reporter, &s.Rank, &s.CreatedAt, &s.UpdatedAt,
 		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels, &typ,
-		&epic, &epicKey, &start, &target, &s.ChildCount, &s.ChildDone}, extra...)
+		&epic, &epicKey, &start, &target, &s.ChildCount, &s.ChildDone, &customer}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -66,6 +68,7 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	s.TypeID = store.NullInt(typ)
 	s.EpicID, s.EpicKey = store.NullInt(epic), store.NullStr(epicKey)
 	s.StartDate, s.TargetDate = store.NullStr(start), store.NullStr(target)
+	s.CustomerID = store.NullInt(customer)
 	if estimate.Valid {
 		v := estimate.Float64
 		s.Estimate = &v
@@ -495,14 +498,15 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 	}
 
 	d.Comments = []domain.Comment{}
-	rows, err := svc.DB.Query(`SELECT c.id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.issue_id = ? ORDER BY c.created_at, c.id`, s.ID)
+	rows, err := svc.DB.Query(`SELECT c.id, c.user_id, COALESCE(u.name, ''), c.body, c.created_at, c.updated_at, c.visibility, COALESCE(u.customer_id IS NOT NULL, 0)
+		FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.issue_id = ? ORDER BY c.created_at, c.id`, s.ID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var c domain.Comment
 		var uid sql.NullInt64
-		if err := rows.Scan(&c.ID, &uid, &c.UserName, &c.Body, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &uid, &c.UserName, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.Visibility, &c.ByCustomer); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -512,14 +516,14 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 	rows.Close()
 
 	d.Attachments = []domain.Attachment{}
-	rows, err = svc.DB.Query(`SELECT a.id, a.user_id, COALESCE(u.name, ''), a.filename, a.mime, a.size, a.created_at FROM attachments a LEFT JOIN users u ON u.id = a.user_id WHERE a.issue_id = ? ORDER BY a.created_at, a.id`, s.ID)
+	rows, err = svc.DB.Query(`SELECT a.id, a.user_id, COALESCE(u.name, ''), a.filename, a.mime, a.size, a.created_at, a.external FROM attachments a LEFT JOIN users u ON u.id = a.user_id WHERE a.issue_id = ? ORDER BY a.created_at, a.id`, s.ID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var at domain.Attachment
 		var uid sql.NullInt64
-		if err := rows.Scan(&at.ID, &uid, &at.UserName, &at.Filename, &at.Mime, &at.Size, &at.CreatedAt); err != nil {
+		if err := rows.Scan(&at.ID, &uid, &at.UserName, &at.Filename, &at.Mime, &at.Size, &at.CreatedAt, &at.External); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -547,6 +551,12 @@ func (svc *Service) issueDetail(s *domain.IssueSummary, role string) (*domain.Is
 
 	if d.WatcherIDs, err = store.IDs(svc.DB, `SELECT user_id FROM watchers WHERE issue_id = ?`, s.ID); err != nil {
 		return nil, err
+	}
+	if s.CustomerID != nil {
+		d.CustomerName = CustomerName(svc.DB, s.CustomerID)
+		if d.Contacts, err = ContactsOf(svc.DB, s.ID); err != nil {
+			return nil, err
+		}
 	}
 	return d, nil
 }
@@ -612,6 +622,9 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err := p.applyEpicFields(raw, newType); err != nil {
 		return err
 	}
+	if err := p.applyCustomer(raw, newType); err != nil {
+		return err
+	}
 	if err := p.applyLabels(raw); err != nil {
 		return err
 	}
@@ -640,6 +653,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		for _, n := range p.notes {
 			svc.Notifier.Notify(n)
 		}
+		svc.customerTicketDone(p, u.ID)
 	}
 	ns, err := IssueByID(svc.DB, s.ID)
 	if err != nil {
@@ -664,6 +678,10 @@ type issuePatch struct {
 	// touched: something outside the issue's row changed (its labels), so updated_at moves too.
 	touched bool
 	notes   []notify.Notification
+	// becameTicket: the issue became a customer ticket; newContacts: customer accounts added as
+	// contacts (they are told after the commit).
+	becameTicket bool
+	newContacts  []int64
 }
 
 // set changes a column without a history entry.

@@ -59,6 +59,10 @@ func (c Checker) Role(u *domain.User, pid int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if u.IsCustomer() {
+		// External accounts reach projects only through the portal, never with a team role.
+		return "", nil
+	}
 	if u.IsAdmin {
 		return RoleOwner, nil
 	}
@@ -88,16 +92,19 @@ func (c Checker) Project(u *domain.User, key string) (*domain.Project, error) {
 // ---------- users ----------
 
 // UserCols is the column list ScanUser expects (users table, unaliased).
-const UserCols = `id, email, username, name, is_admin, is_active, lang, default_project_id, notify_email, created_at, (oidc_subject IS NOT NULL), (substr(password_hash, 1, 1) != '!'), done_days`
+const UserCols = `id, email, username, name, is_admin, is_active, lang, default_project_id, notify_email, created_at, (oidc_subject IS NOT NULL), (substr(password_hash, 1, 1) != '!'), done_days,
+	customer_id, COALESCE((SELECT c.name FROM customers c WHERE c.id = users.customer_id), '')`
 
 // ScanUser scans one row selected with UserCols.
 func ScanUser(row interface{ Scan(...any) error }) (*domain.User, error) {
 	var u domain.User
-	var def sql.NullInt64
-	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.Name, &u.IsAdmin, &u.IsActive, &u.Lang, &def, &u.NotifyEmail, &u.CreatedAt, &u.SSO, &u.HasPassword, &u.DoneDays); err != nil {
+	var def, customer sql.NullInt64
+	if err := row.Scan(&u.ID, &u.Email, &u.Username, &u.Name, &u.IsAdmin, &u.IsActive, &u.Lang, &def, &u.NotifyEmail, &u.CreatedAt, &u.SSO, &u.HasPassword, &u.DoneDays,
+		&customer, &u.CustomerName); err != nil {
 		return nil, err
 	}
 	u.DefaultProjectID = store.NullInt(def)
+	u.CustomerID = store.NullInt(customer)
 	return &u, nil
 }
 
@@ -118,15 +125,17 @@ func UserName(q store.Querier, id *int64) string {
 // ---------- projects ----------
 
 // ProjectCols is the column list ScanProject expects (projects table aliased as p).
-const ProjectCols = `p.id, p.key, p.name, p.description, p.use_sprints, p.estimation, p.base_url, p.created_at`
+const ProjectCols = `p.id, p.key, p.name, p.description, p.use_sprints, p.estimation, p.base_url, p.is_support, p.waiting_lane_id, p.created_at`
 
 // ScanProject scans one row selected with ProjectCols, followed by optional extra columns.
 func ScanProject(row interface{ Scan(...any) error }, extra ...any) (*domain.Project, error) {
 	var p domain.Project
-	dest := append([]any{&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation, &p.BaseURL, &p.CreatedAt}, extra...)
+	var waiting sql.NullInt64
+	dest := append([]any{&p.ID, &p.Key, &p.Name, &p.Description, &p.UseSprints, &p.Estimation, &p.BaseURL, &p.IsSupport, &waiting, &p.CreatedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
+	p.WaitingLaneID = store.NullInt(waiting)
 	return &p, nil
 }
 
@@ -135,6 +144,9 @@ func ScanProject(row interface{ Scan(...any) error }, extra ...any) (*domain.Pro
 func VisibleProjects(q store.Querier, u *domain.User) ([]*domain.Project, error) {
 	var rows *sql.Rows
 	var err error
+	if u.IsCustomer() {
+		return []*domain.Project{}, nil
+	}
 	if u.IsAdmin {
 		rows, err = q.Query(`SELECT ` + ProjectCols + `, 'owner' FROM projects p ORDER BY p.name COLLATE NOCASE`)
 	} else {

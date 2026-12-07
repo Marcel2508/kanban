@@ -7,9 +7,10 @@ import { formatSize } from '../../lib/format'
 import { confirmDialog } from '../Dialog'
 import { IconClip, IconFile, IconTrash, toast } from '../ui'
 import { isCoarsePointer } from '../../lib/viewport'
+import { setAttachmentExternal } from '../../features/support/api'
 
 /** Attachment grid with thumbnails plus a drop zone / file picker. Hidden for viewers without attachments. */
-export function Attachments({ issue, canEdit, onChange }: { issue: IssueDetail; canEdit: boolean; onChange: () => void }) {
+export function Attachments({ issue, canEdit, onChange, customerTicket }: { issue: IssueDetail; canEdit: boolean; onChange: () => void; customerTicket?: boolean }) {
   const t = useT()
   const me = useMeData()
   const lang = useLang()
@@ -57,6 +58,15 @@ export function Attachments({ issue, canEdit, onChange }: { issue: IssueDetail; 
                 <div className="att-info">
                   <a href={attachmentItem(a).url} className="att-name" title={a.filename} onClick={(e) => view(e, i)}>{a.filename}</a>
                   <span className="muted small">{formatSize(a.size)} · {relativeTime(a.created_at, lang)}</span>
+                  {customerTicket && (a.external || canEdit) && (
+                    canEdit ? (
+                      <button type="button" className={`link-btn att-share ${a.external ? 'on' : ''}`} aria-pressed={!!a.external}
+                        title={a.external ? t('support.unshare') : t('support.share')}
+                        onClick={async () => { if ((await run(() => setAttachmentExternal(a.id, !a.external))).ok) onChange() }}>
+                        {a.external ? t('support.fileShared') : t('support.share')}
+                      </button>
+                    ) : <span className="ext-tag">{t('support.fileShared')}</span>
+                  )}
                 </div>
                 {canDelete(a.user_id) && (
                   <button className="icon-btn danger" title={t('app.delete')} onClick={() => remove(a.id, a.filename)}><IconTrash /></button>

@@ -20,7 +20,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
   const invalidate = useInvalidate()
   const { error, submit } = useSubmit()
   const projects = useProjects()
-  const access = useUserProjects(user?.id)
+  const access = useUserProjects(user?.customer_id ? undefined : user?.id)
   const [f, setF] = useState<UserFields & { password: string }>({
     name: user?.name ?? '',
     username: user?.username ?? '',
@@ -34,6 +34,8 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
   const [newAccess, setNewAccess] = useState<Record<number, Role | ''>>({})
   const set = (k: TextField) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   const isSelf = user?.id === me.user.id
+  // customer accounts: no admin rights, no memberships (they use the portal)
+  const external = !!user?.customer_id
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -94,11 +96,13 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
         <Field label={user ? t('user.newPassword') : t('user.password')} hint={user ? t('admin.passwordKeep') : t('user.passwordHint')}>
           <input className="input" type="password" autoComplete="new-password" minLength={8} value={f.password} onChange={set('password')} required={!user} />
         </Field>
+        {external && <p className="muted small"><span className="ext-tag">{t('support.external')}</span> {user?.customer_name} · {t('support.adminIntro')}</p>}
         <div className="row-gap">
-          <label className="check"><input type="checkbox" checked={f.is_admin} disabled={isSelf} onChange={(e) => setF({ ...f, is_admin: e.target.checked })} /> {t('user.admin')}</label>
+          {!external && <label className="check"><input type="checkbox" checked={f.is_admin} disabled={isSelf} onChange={(e) => setF({ ...f, is_admin: e.target.checked })} /> {t('user.admin')}</label>}
           {user && <label className="check"><input type="checkbox" checked={f.is_active} disabled={isSelf} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> {t('user.active')}</label>}
         </div>
 
+        {!external && <>
         <h3>{t('admin.userProjects')}</h3>
         {f.is_admin && <p className="muted small">{t('role.ownerHint')} ({t('user.admin')})</p>}
         <table className="table">
@@ -119,6 +123,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
             ))}
           </tbody>
         </table>
+        </>}
 
         <ErrorNote error={error} />
         <div className="row-end">

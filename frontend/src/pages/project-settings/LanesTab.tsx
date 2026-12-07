@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
-import { ApiError, createLane, deleteLane, reorderLanes, updateLane, type Lane, type ProjectData } from '../../api'
+import { ApiError, createLane, deleteLane, reorderLanes, updateLane, updateProject, type Lane, type ProjectData } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { Select } from '../../components/Picker'
 import { ErrorNote, Field, IconGrip, IconTrash, Modal, StatusDot } from '../../components/ui'
@@ -9,6 +9,7 @@ import { errorText, useT } from '../../i18n'
 import { toast } from '../../components/ui/toast'
 import { laneTone } from '../../lib/lanes'
 import { NameInput } from './fields'
+import '../../features/support/support.css'
 
 /** Lane list with drag-to-reorder, inline rename, done flag, WIP limit and delete. */
 export function LanesTab({ data, canManage }: { data: ProjectData; canManage: boolean }) {
@@ -24,6 +25,12 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
 
   const saveLane = async (l: Lane, body: Partial<Pick<Lane, 'name' | 'is_done' | 'wip_limit'>>) => {
     if ((await run(() => updateLane(l.id, body))).ok) refresh()
+  }
+  // support boards: which lane means "waiting for the customer" (one or none)
+  const support = !!data.project.is_support
+  const waiting = data.project.waiting_lane_id ?? null
+  const setWaiting = async (id: number | null) => {
+    if ((await run(() => updateProject(data.project.key, { waiting_lane_id: id }))).ok) refresh()
   }
 
   const onDragEnd = async (r: DropResult) => {
@@ -67,12 +74,13 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
       <DragDropContext onDragEnd={onDragEnd}>
         <Droppable droppableId="lanes" isDropDisabled={!canManage}>
           {(dp) => (
-            <div ref={dp.innerRef} {...dp.droppableProps} className="lane-list">
+            <div ref={dp.innerRef} {...dp.droppableProps} className={`lane-list ${support ? 'has-waiting' : ''}`}>
               <div className="lane-row lane-row-head muted small">
                 <span />
                 <span />
                 <span>{t('settings.laneName')}</span>
                 <span title={t('settings.laneDoneHint')}>{t('settings.laneDone')}</span>
+                {support && <span title={t('support.waitingHint')}>{t('support.waitingLane')}</span>}
                 <span title={t('settings.wipHint')}>{t('settings.wip')}</span>
                 <span />
               </div>
@@ -87,6 +95,12 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
                         <input type="checkbox" disabled={!canManage} checked={l.is_done} onChange={(e) => saveLane(l, { is_done: e.target.checked })} />
                         <span className="lane-inline-label">{t('settings.laneDone')}</span>
                       </label>
+                      {support && (
+                        <label className="lane-waiting" title={t('support.waitingHint')}>
+                          <input type="radio" name="waiting-lane" disabled={!canManage} checked={waiting === l.id} onChange={() => setWaiting(l.id)} />
+                          <span className="lane-inline-label">{t('support.waitingLane')}</span>
+                        </label>
+                      )}
                       <label className="lane-wip" title={t('settings.wipHint')}>
                         <span className="lane-inline-label">{t('settings.wip')}</span>
                         <WipInput lane={l} disabled={!canManage} onSave={(v) => saveLane(l, { wip_limit: v })} />
@@ -101,6 +115,12 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
           )}
         </Droppable>
       </DragDropContext>
+      {support && (
+        <p className="muted small lane-waiting-note">
+          {waiting ? t('support.waitingHint') : t('support.waitingNone')}
+          {waiting && canManage && <> <button type="button" className="link-btn" onClick={() => setWaiting(null)}>{t('support.waitingClear')}</button></>}
+        </p>
+      )}
       {canManage && (
         <form className="inline-form" onSubmit={add}>
           <input className="input input-sm" placeholder={t('settings.laneName')} value={newLane} onChange={(e) => setNewLane(e.target.value)} />

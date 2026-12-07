@@ -61,6 +61,8 @@ type Site interface {
 	SSO() settings.SSOConf
 	OIDCRedirectURL(r *http.Request) string
 	ClientIP(r *http.Request) string
+	RequestURL(r *http.Request) string // public address the request came in on
+	ProjectURL(stored string) string   // address of a project's links
 }
 
 // MailStatus reports whether outgoing e-mail is configured (shown in /api/me).
@@ -85,6 +87,7 @@ type Service struct {
 	Clock       clock.Clock
 	Limiter     *ratelimit.Limiter
 	Assignments Assignments
+	AccountMail AccountMail // invitations and password resets
 
 	oidcMu      sync.Mutex
 	oidcClient  *oidcClient
@@ -337,8 +340,9 @@ func (svc *Service) Login(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id int64
 	var hash string
-	var active, isAdmin bool
-	err := svc.DB.QueryRow(`SELECT id, password_hash, is_active, is_admin FROM users WHERE email = ? OR username = ?`, login, login).Scan(&id, &hash, &active, &isAdmin)
+	var active, isAdmin, isCustomer bool
+	err := svc.DB.QueryRow(`SELECT id, password_hash, is_active, is_admin, customer_id IS NOT NULL FROM users WHERE email = ? OR username = ?`, login, login).
+		Scan(&id, &hash, &active, &isAdmin, &isCustomer)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -350,9 +354,10 @@ func (svc *Service) Login(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Always run bcrypt (also for unknown logins) so timing does not reveal which accounts exist.
 	pwOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) == nil && usable
-	if svc.Site.SSO().PasswordRestricted() && !(pwOK && active && isAdmin) {
+	if svc.Site.SSO().PasswordRestricted() && !(pwOK && active && (isAdmin || isCustomer)) {
 		// Password login is switched off in favour of SSO; only admins keep it as break-glass
-		// access (e.g. when the identity provider is down). Same answer for every other case.
+		// access (e.g. when the identity provider is down), and customer accounts, which never
+		// use the team's provider. Same answer for every other case.
 		svc.Limiter.Fail(ip)
 		svc.Limiter.Fail(acct)
 		return httpx.NewError(403, "password_login_disabled", "password login is disabled, use single sign-on")
@@ -409,6 +414,9 @@ func (svc *Service) PatchMe(w http.ResponseWriter, r *http.Request, u *domain.Us
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
+	}
+	if u.IsCustomer() && (in.DoneDays != nil || in.DefaultProjectID != nil || in.ClearDefault) {
+		return httpx.BadRequest("not available for customer accounts")
 	}
 	if in.Name != nil {
 		n := textx.CleanName(*in.Name)
@@ -520,7 +528,7 @@ func (svc *Service) ListUsers(w http.ResponseWriter, r *http.Request, u *domain.
 		if owns == 0 {
 			return httpx.ErrForbidden
 		}
-		q += ` AND is_active = 1`
+		q += ` AND is_active = 1 AND customer_id IS NULL`
 	}
 	rows, err := svc.DB.Query(q + ` ORDER BY name COLLATE NOCASE`)
 	if err != nil {
@@ -617,6 +625,15 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 	if id == admin.ID && ((in.IsAdmin != nil && !*in.IsAdmin) || (in.IsActive != nil && !*in.IsActive)) {
 		return httpx.NewError(400, "self_demote", "you cannot remove your own admin rights or deactivate yourself")
 	}
+	if in.IsAdmin != nil && *in.IsAdmin {
+		var customer bool
+		if err := svc.DB.QueryRow(`SELECT customer_id IS NOT NULL FROM users WHERE id = ?`, id).Scan(&customer); err != nil {
+			return err
+		}
+		if customer {
+			return httpx.NewError(400, "customer_account", "customer accounts cannot be admins")
+		}
+	}
 	set := func(col string, v any) error {
 		_, err := svc.DB.Exec(`UPDATE users SET `+col+` = ? WHERE id = ?`, v, id)
 		if store.IsUniqueErr(err) {
@@ -684,9 +701,11 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 		if err := set("password_hash", h); err != nil {
 			return err
 		}
-		// An admin reset is the account-recovery path: end all sessions and revoke API tokens.
+		// An admin reset is the account-recovery path: end all sessions and revoke API tokens
+		// and open invitation / reset links.
 		_, _ = svc.DB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
 		_, _ = svc.DB.Exec(`DELETE FROM api_tokens WHERE user_id = ?`, id)
+		_, _ = svc.DB.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, id)
 	}
 	nu, err := access.UserByID(svc.DB, id)
 	if err != nil {
@@ -737,6 +756,9 @@ func (svc *Service) DeleteUser(w http.ResponseWriter, r *http.Request, admin *do
 			`DELETE FROM project_members WHERE user_id = ?`,
 			`DELETE FROM watchers WHERE user_id = ?`,
 			`DELETE FROM notifications WHERE user_id = ?`,
+			`DELETE FROM issue_contacts WHERE user_id = ?`,
+			`DELETE FROM user_tokens WHERE user_id = ?`,
+			`DELETE FROM portal_mail WHERE user_id = ?`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {
 				return err
@@ -746,6 +768,12 @@ func (svc *Service) DeleteUser(w http.ResponseWriter, r *http.Request, admin *do
 		_, err := tx.Exec(`UPDATE users SET email = ?, username = ?, password_hash = '!deleted', is_admin = 0, is_active = 0,
 			default_project_id = NULL, notify_email = 0, oidc_issuer = NULL, oidc_subject = NULL, deleted_at = ? WHERE id = ?`,
 			tag+"@deleted.invalid", tag, clock.Stamp(svc.Clock), id)
+		if err != nil {
+			return err
+		}
+		// A customer's name is personal data of someone outside the team: it goes too (the team's
+		// names stay, so comments and history still show who wrote them).
+		_, err = tx.Exec(`UPDATE users SET name = ? WHERE id = ? AND customer_id IS NOT NULL`, formerCustomer(admin.Lang), id)
 		return err
 	})
 	if err != nil {
@@ -759,6 +787,14 @@ func (svc *Service) DeleteUser(w http.ResponseWriter, r *http.Request, admin *do
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil
+}
+
+// formerCustomer is the name a deleted customer account keeps.
+func formerCustomer(lang string) string {
+	if lang == "en" {
+		return "Former customer"
+	}
+	return "Ehemaliger Kunde"
 }
 
 // UserProjects lists a user's project memberships (admins).

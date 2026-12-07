@@ -29,4 +29,6 @@ type Service struct {
 	Notifier    Notifier
 	Clock       clock.Clock  // nil: system clock
 	Links       OneTimeLinks // one-time upload/download links
+	// CustomerMail queues e-mails to the contacts of customer tickets (nil: none).
+	CustomerMail CustomerMail
 }

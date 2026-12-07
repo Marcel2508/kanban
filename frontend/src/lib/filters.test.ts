@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issue, member, version } from '../test/fixtures'
-import { applyFilter, dropMissingEpic, emptyFilter, isFiltered, parseFilter, sanitizeFilter, type Filter } from './filters'
+import { applyFilter, dropMissingEpic, emptyFilter, isFiltered, parseFilter, sanitizeFilter, type Filter, showsEpics, toggleEpics } from './filters'
 
 describe('applyFilter', () => {
   const me = 7
@@ -119,6 +119,12 @@ describe('epic filter', () => {
   it('counts as filtered, and is dropped without an epic type', () => {
     expect(isFiltered({ ...emptyFilter, epic: '10' })).toBe(true)
     expect(isFiltered({ ...emptyFilter, showEpics: true })).toBe(true)
+    // hiding them where they are shown by default (support boards) is a filter too
+    expect(isFiltered({ ...emptyFilter, showEpics: false })).toBe(true)
+    expect(showsEpics(emptyFilter, true)).toBe(true)
+    expect(showsEpics({ ...emptyFilter, showEpics: false }, true)).toBe(false)
+    expect(toggleEpics(emptyFilter, false)).toEqual({ ...emptyFilter, showEpics: true })
+    expect(toggleEpics({ ...emptyFilter, showEpics: true }, false)).toEqual(emptyFilter)
     expect(sanitizeFilter({ ...emptyFilter, epic: '10', showEpics: true }, [], [], [], [], [])).toEqual(emptyFilter)
   })
   it('drops an epic that no longer exists', () => {

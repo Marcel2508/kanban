@@ -5,8 +5,10 @@ import { gitlabI18n } from '../features/gitlab/i18n'
 import { linksI18n } from '../features/links/i18n'
 import { notificationsI18n } from '../features/notifications/i18n'
 import { oidcI18n } from '../features/oidc/i18n'
+import { portalI18n } from '../features/portal/i18n'
 import { roadmapI18n } from '../features/roadmap/i18n'
 import { settingsI18n } from '../features/settings/i18n'
+import { supportI18n } from '../features/support/i18n'
 import { themeI18n } from '../features/theme/i18n'
 import { transferI18n } from '../features/transfer/i18n'
 import type { Lang } from '../api/types'
@@ -14,10 +16,10 @@ import { de as baseDe } from './de'
 import { en as baseEn } from './en'
 
 // Feature translations live next to each feature (src/features/*/i18n.ts).
-const de = { ...baseDe, ...linksI18n.de, ...notificationsI18n.de, ...gitlabI18n.de, ...oidcI18n.de, ...editorI18n.de, ...themeI18n.de, ...settingsI18n.de, ...attachmentsI18n.de, ...roadmapI18n.de, ...transferI18n.de }
+const de = { ...baseDe, ...linksI18n.de, ...notificationsI18n.de, ...gitlabI18n.de, ...oidcI18n.de, ...editorI18n.de, ...themeI18n.de, ...settingsI18n.de, ...attachmentsI18n.de, ...roadmapI18n.de, ...transferI18n.de, ...portalI18n.de, ...supportI18n.de }
 type Dict = typeof de
 export type TKey = keyof Dict
-const en: Dict = { ...baseEn, ...linksI18n.en, ...notificationsI18n.en, ...gitlabI18n.en, ...oidcI18n.en, ...editorI18n.en, ...themeI18n.en, ...settingsI18n.en, ...attachmentsI18n.en, ...roadmapI18n.en, ...transferI18n.en }
+const en: Dict = { ...baseEn, ...linksI18n.en, ...notificationsI18n.en, ...gitlabI18n.en, ...oidcI18n.en, ...editorI18n.en, ...themeI18n.en, ...settingsI18n.en, ...attachmentsI18n.en, ...roadmapI18n.en, ...transferI18n.en, ...portalI18n.en, ...supportI18n.en }
 
 const dicts: Record<Lang, Dict> = { de, en }
 export type { Lang }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import Layout from '../components/layout/Layout'
 import { Empty, ListSkeleton, Spinner, Toaster } from '../components/ui'
 import { useApplyTheme, useTheme } from '../features/theme/api'
@@ -15,11 +15,14 @@ const ProjectSettingsRoute = lazy(() => import('../pages/project-settings/Projec
 const AdminPage = lazy(() => import('../pages/admin/AdminPage'))
 const ProfilePage = lazy(() => import('../pages/profile/ProfilePage'))
 const RoadmapRoute = lazy(() => import('../features/roadmap/RoadmapPage'))
+const PortalApp = lazy(() => import('../features/portal/PortalApp'))
+const SetPasswordPage = lazy(() => import('../features/portal/AccountPages').then((m) => ({ default: m.SetPasswordPage })))
 
 /** Auth gate (setup → login → app), document language/title, theme and routes. */
 export default function App() {
   const me = useMe()
   const setup = useSetupStatus(me.data === null)
+  const location = useLocation()
 
   const theme = useTheme()
   useApplyTheme(theme.data)
@@ -34,12 +37,18 @@ export default function App() {
   }, [lang, appName, me.data])
 
   let content
-  if (me.isLoading || (me.data === null && setup.isLoading)) {
+  if (location.pathname === '/set-password') {
+    // invitation / reset link: works signed out (and signed in, e.g. another account in this browser)
+    content = <Suspense fallback={<div className="center-screen"><Spinner /></div>}><SetPasswordPage appName={appName} /></Suspense>
+  } else if (me.isLoading || (me.data === null && setup.isLoading)) {
     content = <div className="center-screen"><Spinner /></div>
   } else if (me.isError) {
     content = <div className="center-screen"><Empty>Server nicht erreichbar / server unreachable</Empty></div>
   } else if (me.data === null) {
     content = setup.data?.needed ? <SetupPage appName={appName} tokenRequired={!!setup.data.token_required} /> : <LoginPage appName={appName} />
+  } else if (me.data?.user.customer_id) {
+    // customer accounts only have the portal
+    content = <Suspense fallback={<div className="center-screen"><Spinner /></div>}><PortalApp /></Suspense>
   } else {
     content = (
       <Routes>

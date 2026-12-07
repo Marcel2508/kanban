@@ -19,7 +19,7 @@ import { useInvalidate, useIssues, useIssuesWithClosed, useMeData, useMoveIssue,
 import { errorText, useT } from '../../i18n'
 import { sumEstimates } from '../../lib/estimates'
 import { epicIndex } from '../../lib/epics'
-import { applyFilter, isFiltered } from '../../lib/filters'
+import { applyFilter, isFiltered, showsEpics } from '../../lib/filters'
 import { localRank } from '../../lib/ranking'
 import { doneLaneIds } from '../../lib/lanes'
 import { BacklogSection } from './BacklogSection'
@@ -73,6 +73,8 @@ function Backlog() {
 
   const doneLanes = useMemo(() => doneLaneIds(data?.lanes ?? []), [data?.lanes])
   const useSprints = !!data?.project.use_sprints
+  const support = !!data?.project.is_support
+  const withEpics = showsEpics(filter, support)
   const openSprints = useMemo(() => (data?.sprints ?? []).filter((s) => s.state !== 'closed'), [data?.sprints])
   // Issues of closed sprints are shown (done filter) but stay where they are: moving them would rewrite sprint history.
   const pinned = useMemo(() => {
@@ -83,13 +85,13 @@ function Backlog() {
   const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
   useDropMissingEpic(filter, setFilter, issues.data && data && (!includeDone || withClosed.data) ? epics.epics : undefined)
   // Epics are listed only on request (they never join a sprint; the roadmap is their place).
-  const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null && (filter.showEpics || !epics.isEpic(i))), [issues.data, filter.showEpics, epics])
+  const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null && (withEpics || !epics.isEpic(i))), [issues.data, withEpics, epics])
   const subs = useMemo(() => subtasksByParent(issues.data ?? []), [issues.data])
   // Filters (other than the default "open" status) also search subtasks: a hit shows up under its
   // parent, which is listed even if it doesn't match itself. Done subtasks count unless the status filter says otherwise.
   // The epic alone doesn't search subtasks (they inherit their parent's, so every one would match and unfold), nor does "Show epics".
   const subHits = useMemo(() => {
-    if (!isFiltered({ ...filter, status: 'open', epic: 'all', showEpics: false })) return new Set<number>()
+    if (!isFiltered({ ...filter, status: 'open', epic: 'all', showEpics: undefined })) return new Set<number>()
     const subFilter = (filter.status ?? 'open') === 'open' ? { ...filter, status: 'all' } : filter
     const all = (issues.data ?? []).filter((i) => i.parent_id !== null)
     return new Set(applyFilter(all, subFilter, me.user.id, { doneLanes, blocked, epicOf: epics.epicOf }).map((i) => i.id))
@@ -216,7 +218,7 @@ function Backlog() {
 
       {!useSprints && <p className="muted small hint-line">{t('backlog.noSprintsHint')}</p>}
 
-      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} lanes={data.lanes} shown={shown} total={total} />
+      <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} epicsByDefault={support} lanes={data.lanes} shown={shown} total={total} />
 
       <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
         <div className="backlog">

@@ -16,7 +16,7 @@ const PAGE = 30
 const MAX = 100
 
 /** Kinds with their own sentence template; others use notif.kind.generic. */
-const KNOWN_KINDS = ['assigned', 'status', 'comment', 'mention', 'gitlab_mr']
+const KNOWN_KINDS = ['assigned', 'status', 'comment', 'mention', 'gitlab_mr', 'customer_ticket']
 
 const IconBell = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

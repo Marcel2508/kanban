@@ -58,7 +58,8 @@ func (svc *Service) TokenUser(token string) (*domain.User, error) {
 		}
 		return nil, err
 	}
-	if !u.IsActive {
+	if !u.IsActive || u.IsCustomer() {
+		// Customer accounts can't create tokens; a token of one never authenticates.
 		return nil, nil
 	}
 	// Throttle last_used_at writes to once per minute.

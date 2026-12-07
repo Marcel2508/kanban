@@ -7,6 +7,8 @@ import { LabelChips, labelsOf } from './Labels'
 import { EpicChip } from './EpicChip'
 import { TypeIcon, typeOf } from './Types'
 import { SubtaskProgress } from './SubtaskProgress'
+import { useT } from '../../i18n'
+import '../../features/support/support.css'
 
 export interface IssueCardProps {
   issue: Issue
@@ -21,10 +23,13 @@ export interface IssueCardProps {
   blockedBy?: string[]
   /** the epic the issue belongs to (shown as a tag) */
   epic?: Issue
+  /** the customer of a customer ticket (support boards) */
+  customer?: string
 }
 
 /** Board card. */
-export function IssueCard({ issue, members, versions = [], labels = [], types = [], estimation = 'none', onOpen, dragging, blockedBy, epic }: IssueCardProps) {
+export function IssueCard({ issue, members, versions = [], labels = [], types = [], estimation = 'none', onOpen, dragging, blockedBy, epic, customer }: IssueCardProps) {
+  const t = useT()
   return (
     <div
       className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
@@ -39,6 +44,7 @@ export function IssueCard({ issue, members, versions = [], labels = [], types = 
         <PriorityIcon p={issue.priority} />
       </div>
       {epic && <div className="card-epic"><EpicChip epic={epic} type={typeOf(types, epic.type_id)} /></div>}
+      {customer && <div className="card-epic"><span className="card-customer" title={t('support.cardCustomer', { name: customer })}>{customer}</span></div>}
       <div className="card-title">{issue.title}</div>
       {labelsOf(labels, issue.label_ids).length > 0 && <div className="card-labels"><LabelChips labels={labels} ids={issue.label_ids} max={4} /></div>}
       <div className="card-foot">

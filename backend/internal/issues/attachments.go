@@ -38,12 +38,12 @@ func (svc *Service) UploadAttachment(w http.ResponseWriter, r *http.Request, u *
 	if !access.CanEdit(role) {
 		return httpx.ErrForbidden
 	}
-	return svc.storeUploads(w, r, u, s)
+	return svc.StoreUploads(w, r, u, s, false)
 }
 
-// storeUploads reads the multipart body and stores every "file" part on issue s as u.
-// The caller has checked that u may edit s.
-func (svc *Service) storeUploads(w http.ResponseWriter, r *http.Request, u *domain.User, s *domain.IssueSummary) error {
+// StoreUploads reads the multipart body and stores every "file" part on issue s as u (external:
+// shown in the customer portal). The caller has checked that u may add files to s.
+func (svc *Service) StoreUploads(w http.ResponseWriter, r *http.Request, u *domain.User, s *domain.IssueSummary, external bool) error {
 	limit := svc.Limits.MaxUploadMB() << 20
 	r.Body = http.MaxBytesReader(w, r.Body, limit+1<<20)
 	mr, err := r.MultipartReader()
@@ -102,15 +102,15 @@ func (svc *Service) storeUploads(w http.ResponseWriter, r *http.Request, u *doma
 			mt = "application/octet-stream"
 		}
 		now := store.Now()
-		res, err := svc.DB.Exec(`INSERT INTO attachments (issue_id, user_id, filename, mime, size, stored_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			s.ID, u.ID, filename, mt, written, stored, now)
+		res, err := svc.DB.Exec(`INSERT INTO attachments (issue_id, user_id, filename, mime, size, stored_name, created_at, external) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			s.ID, u.ID, filename, mt, written, stored, now, external)
 		if err != nil {
 			svc.removeFiles([]string{stored})
 			return err
 		}
 		id, _ := res.LastInsertId()
 		_ = AddActivity(svc.DB, s.ID, u.ID, "attached", "", "", filename)
-		created = append(created, domain.Attachment{ID: id, UserID: &u.ID, UserName: u.Name, Filename: filename, Mime: mt, Size: written, CreatedAt: now})
+		created = append(created, domain.Attachment{ID: id, UserID: &u.ID, UserName: u.Name, Filename: filename, Mime: mt, Size: written, CreatedAt: now, External: external})
 	}
 	if len(created) == 0 {
 		return httpx.BadRequest("no file uploaded")
@@ -167,11 +167,11 @@ func (svc *Service) DownloadAttachment(w http.ResponseWriter, r *http.Request, u
 	if err != nil {
 		return err
 	}
-	return svc.serveAttachment(w, r, at, stored, r.URL.Query().Get("inline") == "1")
+	return svc.ServeAttachment(w, r, at, stored, r.URL.Query().Get("inline") == "1")
 }
 
-// serveAttachment streams a stored file; inline renders safe types inline, everything is sandboxed.
-func (svc *Service) serveAttachment(w http.ResponseWriter, r *http.Request, at *domain.Attachment, stored string, inline bool) error {
+// ServeAttachment streams a stored file; inline renders safe types inline, everything is sandboxed.
+func (svc *Service) ServeAttachment(w http.ResponseWriter, r *http.Request, at *domain.Attachment, stored string, inline bool) error {
 	f, err := svc.Attachments.Open(stored)
 	if err != nil {
 		return httpx.ErrNotFound

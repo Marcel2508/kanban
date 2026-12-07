@@ -141,7 +141,7 @@ func (svc *Service) UploadViaLink(w http.ResponseWriter, r *http.Request) error 
 	if !access.CanEdit(role) {
 		return httpx.ErrForbidden
 	}
-	return svc.storeUploads(w, r, u, s)
+	return svc.StoreUploads(w, r, u, s, false)
 }
 
 // CreateDownloadLink issues a one-time download URL for an attachment the caller can see.
@@ -170,5 +170,5 @@ func (svc *Service) DownloadViaLink(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	return svc.serveAttachment(w, r, at, stored, false)
+	return svc.ServeAttachment(w, r, at, stored, false)
 }

@@ -3,6 +3,7 @@ package projects
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"kanban/internal/access"
 	"kanban/internal/blob"
@@ -188,6 +189,11 @@ func (svc *Service) Get(w http.ResponseWriter, r *http.Request, u *domain.User) 
 		return err
 	}
 	out := map[string]any{"project": p, "lanes": lanes, "members": members, "sprints": sprints, "versions": versions, "labels": labels, "issue_types": types}
+	if p.IsSupport {
+		if out["customers"], err = CustomersFor(svc.DB, p.ID); err != nil {
+			return err
+		}
+	}
 	if access.CanManage(p.Role) {
 		out["public_urls"] = svc.Site.PublicURLs() // choices for the project's address
 	}
@@ -205,14 +211,36 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return httpx.ErrForbidden
 	}
 	var in struct {
-		Name        *string `json:"name"`
-		Description *string `json:"description"`
-		UseSprints  *bool   `json:"use_sprints"`
-		Estimation  *string `json:"estimation"`
-		BaseURL     *string `json:"base_url"` // one of the public addresses, "" = main public URL
+		Name        *string          `json:"name"`
+		Description *string          `json:"description"`
+		UseSprints  *bool            `json:"use_sprints"`
+		Estimation  *string          `json:"estimation"`
+		BaseURL     *string          `json:"base_url"` // one of the public addresses, "" = main public URL
+		IsSupport   *bool            `json:"is_support"`
+		WaitingLane *json.RawMessage `json:"waiting_lane_id"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
+	}
+	support := p.IsSupport
+	if in.IsSupport != nil {
+		support = *in.IsSupport
+	}
+	if support && in.UseSprints != nil && *in.UseSprints {
+		return errSupportSprints
+	}
+	var waiting **int64 // checked before anything is written
+	if in.WaitingLane != nil {
+		id, err := httpx.NullableInt(*in.WaitingLane)
+		if err != nil {
+			return err
+		}
+		if id != nil {
+			if err := CheckLane(svc.DB, p.ID, *id); err != nil {
+				return err
+			}
+		}
+		waiting = &id
 	}
 	var baseURL *string // checked before anything is written, written last
 	if in.BaseURL != nil {
@@ -264,6 +292,16 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	}
 	if baseURL != nil {
 		if _, err := svc.DB.Exec(`UPDATE projects SET base_url = ? WHERE id = ?`, *baseURL, p.ID); err != nil {
+			return err
+		}
+	}
+	if waiting != nil {
+		if _, err := svc.DB.Exec(`UPDATE projects SET waiting_lane_id = ? WHERE id = ?`, *waiting, p.ID); err != nil {
+			return err
+		}
+	}
+	if in.IsSupport != nil && *in.IsSupport != p.IsSupport {
+		if err := svc.setSupport(p, *in.IsSupport, u); err != nil {
 			return err
 		}
 	}
@@ -513,8 +551,10 @@ func (svc *Service) SetMember(w http.ResponseWriter, r *http.Request, u *domain.
 	if err != nil {
 		return err
 	}
-	if _, err := access.UserByID(svc.DB, uid); err != nil {
+	if member, err := access.UserByID(svc.DB, uid); err != nil {
 		return err
+	} else if member.IsCustomer() {
+		return httpx.NewError(400, "customer_account", "customer accounts get access as customers of a support board, not as members")
 	}
 	var in struct {
 		Role string `json:"role"`

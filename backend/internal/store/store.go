@@ -339,6 +339,97 @@ CREATE INDEX issues_epic ON issues(epic_id);
 	// 17: the address a project's links use (e-mails, GitLab webhook): one of the admin's public
 	// addresses, '' = the main public URL
 	`ALTER TABLE projects ADD COLUMN base_url TEXT NOT NULL DEFAULT '';`,
+	// 18: support boards and the customer portal. A customer is a company; its accounts are users with
+	// customer_id set (never project members, so every team route stays closed to them). Support
+	// projects give customers access (project_customers); a customer ticket is an epic with
+	// customer_id, followed by its contacts (issue_contacts). Comments and attachments are internal
+	// unless marked external. issue_log is the machine-readable history for SLA measurement (all
+	// projects, written by triggers so every code path is covered). user_tokens: invitations and
+	// password resets; portal_mail: durable queue of e-mails to customers.
+	`
+CREATE TABLE customers (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	created_at TEXT NOT NULL
+);
+ALTER TABLE users ADD COLUMN customer_id INTEGER REFERENCES customers(id);
+CREATE INDEX users_customer ON users(customer_id) WHERE customer_id IS NOT NULL;
+
+ALTER TABLE projects ADD COLUMN is_support INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN waiting_lane_id INTEGER REFERENCES lanes(id) ON DELETE SET NULL;
+CREATE TABLE project_customers (
+	project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+	PRIMARY KEY (project_id, customer_id)
+);
+CREATE INDEX project_customers_customer ON project_customers(customer_id);
+
+ALTER TABLE issues ADD COLUMN customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL;
+ALTER TABLE issues ADD COLUMN customer_lane_id INTEGER;
+CREATE INDEX issues_customer ON issues(customer_id) WHERE customer_id IS NOT NULL;
+CREATE TABLE issue_contacts (
+	issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	PRIMARY KEY (issue_id, user_id)
+);
+
+ALTER TABLE comments ADD COLUMN visibility TEXT NOT NULL DEFAULT 'internal' CHECK (visibility IN ('internal','external'));
+ALTER TABLE attachments ADD COLUMN external INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE issue_log (
+	id          INTEGER PRIMARY KEY,
+	issue_id    INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	kind        TEXT NOT NULL CHECK (kind IN ('lane','comment')),
+	lane_id     INTEGER,
+	is_done     INTEGER NOT NULL DEFAULT 0,
+	comment_id  INTEGER,
+	external    INTEGER NOT NULL DEFAULT 0,
+	by_customer INTEGER NOT NULL DEFAULT 0,
+	at          TEXT NOT NULL
+);
+CREATE INDEX issue_log_issue ON issue_log(issue_id, id);
+CREATE TRIGGER issue_log_created AFTER INSERT ON issues BEGIN
+	INSERT INTO issue_log (issue_id, kind, lane_id, is_done, at)
+	VALUES (NEW.id, 'lane', NEW.lane_id, COALESCE((SELECT is_done FROM lanes WHERE id = NEW.lane_id), 0), NEW.created_at);
+END;
+CREATE TRIGGER issue_log_moved AFTER UPDATE OF lane_id ON issues WHEN NEW.lane_id != OLD.lane_id BEGIN
+	INSERT INTO issue_log (issue_id, kind, lane_id, is_done, at)
+	VALUES (NEW.id, 'lane', NEW.lane_id, COALESCE((SELECT is_done FROM lanes WHERE id = NEW.lane_id), 0),
+		CASE WHEN NEW.updated_at IS NOT OLD.updated_at THEN NEW.updated_at ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END);
+END;
+CREATE TRIGGER issue_log_done AFTER UPDATE OF is_done ON lanes WHEN NEW.is_done != OLD.is_done BEGIN
+	INSERT INTO issue_log (issue_id, kind, lane_id, is_done, at)
+	SELECT id, 'lane', NEW.id, NEW.is_done, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM issues WHERE lane_id = NEW.id;
+END;
+CREATE TRIGGER issue_log_comment AFTER INSERT ON comments BEGIN
+	INSERT INTO issue_log (issue_id, kind, comment_id, external, by_customer, at)
+	VALUES (NEW.issue_id, 'comment', NEW.id, NEW.visibility = 'external',
+		COALESCE((SELECT customer_id IS NOT NULL FROM users WHERE id = NEW.user_id), 0), NEW.created_at);
+END;
+
+CREATE TABLE user_tokens (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	purpose    TEXT NOT NULL CHECK (purpose IN ('invite','reset')),
+	token_hash TEXT NOT NULL UNIQUE,
+	expires_at TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX user_tokens_user ON user_tokens(user_id);
+
+CREATE TABLE portal_mail (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	issue_id   INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	kind       TEXT NOT NULL,
+	actor_name TEXT NOT NULL DEFAULT '',
+	detail     TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	attempts   INTEGER NOT NULL DEFAULT 0,
+	next_at    TEXT NOT NULL
+);
+CREATE INDEX portal_mail_next ON portal_mail(next_at);
+`,
 }
 
 // contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case

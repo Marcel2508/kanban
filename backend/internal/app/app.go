@@ -17,6 +17,7 @@ import (
 	"kanban/internal/mail"
 	"kanban/internal/notify"
 	"kanban/internal/planning"
+	"kanban/internal/portal"
 	"kanban/internal/projects"
 	"kanban/internal/ratelimit"
 	"kanban/internal/realtime"
@@ -49,6 +50,7 @@ type App struct {
 	notify   *notify.Service
 	gitlab   *gitlab.Service
 	imports  *writer.Writer
+	portal   *portal.Service
 
 	routerOnce    sync.Once
 	router        http.Handler
@@ -135,6 +137,9 @@ func newApp(cfg settings.Config, db *store.DB) *App {
 	a.planning = &planning.Service{DB: db, Auth: authz, Events: hub, Clock: clk}
 	a.issues = &issues.Service{DB: db, Auth: authz, Events: linkedEvents{hub, db}, Attachments: attachments, Limits: st, Notifier: a.notify, Clock: clk}
 	a.auth.Assignments = a.issues
+	a.auth.AccountMail = a.notify
+	a.issues.CustomerMail = a.notify
+	a.portal = &portal.Service{DB: db, Issues: a.issues, Events: linkedEvents{hub, db}, Mail: a.notify, Clock: clk, Limiter: limiter}
 	a.gitlab = &gitlab.Service{DB: db, Auth: authz, Issues: a.issues, Site: st, Notifier: a.notify, Events: linkedEvents{hub, db}, Clock: clk, Limiter: limiter}
 	a.imports = &writer.Writer{DB: db, Auth: authz, Site: st, Events: hub, Attachments: attachments, Clock: clk}
 	return a
@@ -146,6 +151,7 @@ func (a *App) cleanupLoop() {
 	defer t.Stop()
 	for {
 		_, _ = a.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, clock.Stamp(a.clock))
+		_, _ = a.db.Exec(`DELETE FROM user_tokens WHERE expires_at < ?`, clock.Stamp(a.clock))
 		if err := notify.Prune(a.db, a.clock.Now()); err != nil {
 			log.Printf("prune notifications: %v", err)
 		}
@@ -160,6 +166,9 @@ func (a *App) digestLoop() {
 	for range t.C {
 		if err := a.notify.FlushDigests(); err != nil {
 			log.Printf("notification digests: %v", err)
+		}
+		if err := a.notify.FlushPortal(); err != nil {
+			log.Printf("customer e-mails: %v", err)
 		}
 	}
 }

@@ -19,8 +19,12 @@ export interface ProjectUpdate {
   estimation: Estimation
   /** one of ProjectData.public_urls, '' = the main public address */
   base_url?: string
+  /** support board (customers get access through the portal; no sprints) */
+  is_support?: boolean
+  /** the "waiting for the customer" lane, null = none */
+  waiting_lane_id?: number | null
 }
-export const updateProject = (key: string, body: ProjectUpdate) => patch<Project>(`/projects/${seg(key)}`, body)
+export const updateProject = (key: string, body: Partial<ProjectUpdate>) => patch<Project>(`/projects/${seg(key)}`, body)
 export const deleteProject = (key: string) => del(`/projects/${seg(key)}`)
 
 // ---- lanes ----

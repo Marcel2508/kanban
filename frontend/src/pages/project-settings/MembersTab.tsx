@@ -29,7 +29,8 @@ export function MembersTab({ data, canManage }: { data: ProjectData; canManage: 
     const ok = await confirmDialog({ title: t('settings.removeMemberTitle', { name }), confirmLabel: t('app.remove'), danger: true })
     if (ok && (await run(() => removeMember(key, userId))).ok) refresh()
   }
-  const candidates = (users.data ?? []).filter((u) => u.is_active && !data.members.some((m) => m.user_id === u.id))
+  // customer accounts get access as customers of a support board, never as members
+  const candidates = (users.data ?? []).filter((u) => u.is_active && !u.customer_id && !data.members.some((m) => m.user_id === u.id))
 
   return (
     <section className="card-section">

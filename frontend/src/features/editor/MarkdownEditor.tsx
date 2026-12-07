@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { qk, uploadAttachments, type Member } from '../../api'
+import { qk, uploadAttachments, type Attachment, type Member } from '../../api'
 import { Markdown } from '../../components/markdown/Markdown'
 import { Avatar, toast } from '../../components/ui'
 import { useMeData } from '../../hooks'
@@ -16,6 +16,7 @@ import './editor.css'
 export type UploadTarget =
   | { issueKey: string } // upload immediately as attachment of this issue
   | { defer: (token: string, file: File) => void } // keep for later (e.g. create dialog)
+  | { send: (files: { file: File; name: string }[]) => Promise<Attachment[]> } // upload elsewhere (customer portal)
 
 interface Props {
   value: string
@@ -136,7 +137,8 @@ export default function MarkdownEditor({
     }
     setUploading((n) => n + items.length)
     try {
-      const created = await uploadAttachments(upload.issueKey, items.map((i) => ({ file: i.file, name: i.name })))
+      const files = items.map((i) => ({ file: i.file, name: i.name }))
+      const created = 'send' in upload ? await upload.send(files) : await uploadAttachments(upload.issueKey, files)
       let next = latest.current
       items.forEach((i, idx) => {
         const a = created[idx]
@@ -144,7 +146,7 @@ export default function MarkdownEditor({
       })
       latest.current = next
       onChange(next)
-      qc.invalidateQueries({ queryKey: qk.issue(upload.issueKey) })
+      if ('issueKey' in upload) qc.invalidateQueries({ queryKey: qk.issue(upload.issueKey) })
     } catch (err) {
       const next = stripPlaceholders(latest.current)
       latest.current = next

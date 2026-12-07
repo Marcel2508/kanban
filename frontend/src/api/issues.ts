@@ -1,5 +1,5 @@
 import { del, get, patch, post, seg, upload } from './client'
-import type { Attachment, Comment, Issue, IssueCreate, IssueDetail, IssuePatch, SearchHit } from './types'
+import type { Attachment, Comment, Issue, IssueCreate, IssueDetail, IssuePatch, SearchHit, Visibility } from './types'
 
 export const listIssues = (projectKey: string) => get<Issue[]>(`/projects/${seg(projectKey)}/issues`)
 /** Every issue of the project, including those of closed sprints (which listIssues leaves out). */
@@ -23,7 +23,9 @@ export const cloneIssue = (issueKey: string, subtasks: boolean) => post<Issue>(`
 export const watchIssue = (issueKey: string, on: boolean) => (on ? post(`/issues/${seg(issueKey)}/watch`) : del(`/issues/${seg(issueKey)}/watch`))
 
 // ---- comments ----
-export const addComment = (issueKey: string, body: string) => post<Comment>(`/issues/${seg(issueKey)}/comments`, { body })
+/** visibility "external": a reply to the customer (customer tickets) */
+export const addComment = (issueKey: string, body: string, visibility?: Visibility) =>
+  post<Comment>(`/issues/${seg(issueKey)}/comments`, visibility ? { body, visibility } : { body })
 export const updateComment = (id: number, body: string) => patch<Comment>(`/comments/${seg(id)}`, { body })
 export const deleteComment = (id: number) => del(`/comments/${seg(id)}`)
 

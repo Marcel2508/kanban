@@ -74,7 +74,8 @@ If an epic has no target date of its own but its target version has a release da
 
 - Epics are **hidden on the board and in the backlog**, since they never run in a sprint; the roadmap is their place.
   **More → Show epics** in the filter bar lists them anyway (in the backlog, and on the board of projects without
-  sprints). They cannot be dropped into a sprint.
+  sprints). They cannot be dropped into a sprint. On a [support board](support.md) epics are the customers' tickets
+  and are shown by default; the same switch hides them.
 - Cards and backlog rows show a small **tag with the epic's title**.
 - The **Epic** filter (next to the other filters, once the project has epics) shows the issues of one epic or
   **Without epic**. Subtasks count under their parent's epic. With **Show epics** on, the chosen epic is listed

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"kanban/internal/blob"
+	"kanban/internal/domain"
 	"kanban/internal/importer"
 	"kanban/internal/store"
 	"kanban/internal/textx"
@@ -66,8 +67,12 @@ func (w *importWriter) writeComments() error {
 						w.rep.warn("%s: comment truncated (too long)", firstNonEmpty(is.Key, is.ExternalID))
 					}
 					created := importTime(c.CreatedAt, store.Now())
-					res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-						issueID, author, body, created, importTime(c.UpdatedAt, created))
+					vis := domain.VisibilityInternal
+					if c.External {
+						vis = domain.VisibilityExternal
+					}
+					res, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility) VALUES (?, ?, ?, ?, ?, ?)`,
+						issueID, author, body, created, importTime(c.UpdatedAt, created), vis)
 					if err != nil {
 						return err
 					}
@@ -283,8 +288,8 @@ func (w *importWriter) storeAttachment(issueID int64, at importer.Attachment, ma
 	if id := w.users[at.AuthorID]; id != 0 {
 		author = id
 	}
-	res, err := w.svc.DB.Exec(`INSERT INTO attachments (issue_id, user_id, filename, mime, size, stored_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		issueID, author, filename, mt, written, stored, importTime(at.CreatedAt, store.Now()))
+	res, err := w.svc.DB.Exec(`INSERT INTO attachments (issue_id, user_id, filename, mime, size, stored_name, created_at, external) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		issueID, author, filename, mt, written, stored, importTime(at.CreatedAt, store.Now()), at.External)
 	if err != nil {
 		_ = w.svc.Attachments.Remove(stored)
 		return 0, "", err

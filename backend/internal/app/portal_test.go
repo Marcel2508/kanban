@@ -1,0 +1,589 @@
+package app
+
+import (
+	"kanban/internal/auth"
+	"kanban/internal/clock"
+	"kanban/internal/domain"
+	"kanban/internal/mail"
+	"kanban/internal/portal"
+	"kanban/internal/projects"
+	"kanban/internal/settings"
+	"kanban/internal/store"
+	"kanban/internal/tokenutil"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// recordingMailer stands in for SMTP: portal e-mails are delivered synchronously.
+type recordingMailer struct {
+	mu   sync.Mutex
+	msgs []mail.Message
+	fail bool
+}
+
+func (m *recordingMailer) Configured() bool { return true }
+func (m *recordingMailer) Deliver(msg mail.Message) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail {
+		return errTestDelivery
+	}
+	m.msgs = append(m.msgs, msg)
+	return nil
+}
+func (m *recordingMailer) take() []mail.Message {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.msgs
+	m.msgs = nil
+	return out
+}
+
+type testErr string
+
+func (e testErr) Error() string { return string(e) }
+
+const errTestDelivery = testErr("delivery failed")
+
+// supportFixture: WEB is a support board (Review = waiting for the customer) with the customers
+// Acme (account carl) and Globex (account gina), both with access.
+type supportFixture struct {
+	*fixture
+	outbox       *recordingOutbox // account e-mails (invitations, resets) and team notifications
+	portalMail   *recordingMailer // e-mails to customers
+	clk          *clock.Fake      // notify's clock (portal e-mail delays)
+	acme, globex int64
+	carl, gina   *client
+	uidCarl      int64
+	waiting      domain.Lane
+}
+
+var linkRe = regexp.MustCompile(`/set-password\?token=([0-9a-f]+)`)
+
+// inviteToken returns the token of the last invitation / reset e-mail to addr.
+func inviteToken(t *testing.T, o *recordingOutbox, addr string) string {
+	t.Helper()
+	token := ""
+	for _, m := range drain(o) {
+		if m.To == addr {
+			if mm := linkRe.FindStringSubmatch(m.Body); mm != nil {
+				token = mm[1]
+			}
+		}
+	}
+	if token == "" {
+		t.Fatalf("no link e-mail to %s", addr)
+	}
+	return token
+}
+
+// customerAccount invites an account of customer cid and lets it choose a password.
+func (s *supportFixture) customerAccount(cid int64, name string) (*client, int64) {
+	s.t.Helper()
+	var acc domain.Contact
+	s.owner.must("POST", "/api/customers/"+itoa(cid)+"/accounts", map[string]any{"email": name + "@customer.test", "name": capitalize(name), "lang": "en", "project": "WEB"}, 201, &acc)
+	if !acc.Pending {
+		s.t.Fatalf("new account not pending: %+v", acc)
+	}
+	token := inviteToken(s.t, s.outbox, name+"@customer.test")
+	c := s.client()
+	var who map[string]any
+	c.must("GET", "/api/auth/password/token?token="+token, nil, 200, &who)
+	if who["purpose"] != "invite" || who["email"] != name+"@customer.test" {
+		s.t.Fatalf("token info: %v", who)
+	}
+	c.must("POST", "/api/auth/password/reset", map[string]any{"token": token, "password": "customer-pass-1"}, 200, nil)
+	return c, acc.ID
+}
+
+func newSupportFixture(t *testing.T) *supportFixture {
+	t.Helper()
+	f := newFixture(t, func(c *settings.Config) { c.SMTPHost = "smtp.invalid" })
+	s := &supportFixture{fixture: f, outbox: recordMail(f), portalMail: &recordingMailer{}, clk: clock.NewFake(time.Now())}
+	f.app.notify.Mailer = s.portalMail
+	f.app.notify.Clock = s.clk
+	s.waiting = f.lanes[2]
+	var p domain.Project
+	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"is_support": true, "waiting_lane_id": s.waiting.ID}, 200, &p)
+	if !p.IsSupport || p.UseSprints || p.WaitingLaneID == nil {
+		t.Fatalf("support board: %+v", p)
+	}
+	var cs []projects.ProjectCustomer
+	f.owner.must("POST", "/api/projects/WEB/customers", map[string]any{"name": "Acme"}, 200, &cs)
+	s.acme = cs[0].ID
+	f.owner.must("POST", "/api/projects/WEB/customers", map[string]any{"name": "Globex"}, 200, &cs)
+	s.globex = cs[1].ID
+	s.carl, s.uidCarl = s.customerAccount(s.acme, "carl")
+	s.gina, _ = s.customerAccount(s.globex, "gina")
+	// The status detector starts at the end of the log.
+	if err := f.app.notify.FlushPortal(); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// flushMail lets the portal e-mail delays pass and returns what was sent.
+func (s *supportFixture) flushMail() []mail.Message {
+	s.t.Helper()
+	s.clk.Set(time.Now().Add(5 * time.Minute))
+	if err := s.app.notify.FlushPortal(); err != nil {
+		s.t.Fatal(err)
+	}
+	// A status change found in this run is queued with the usual delay: one more run sends it.
+	s.clk.Set(time.Now().Add(10 * time.Minute))
+	if err := s.app.notify.FlushPortal(); err != nil {
+		s.t.Fatal(err)
+	}
+	return s.portalMail.take()
+}
+
+func (s *supportFixture) newTicket(c *client, title string) portal.Ticket {
+	s.t.Helper()
+	var tk portal.Ticket
+	c.must("POST", "/api/portal/projects/WEB/tickets", map[string]any{"title": title, "description": "It is broken", "priority": "high"}, 201, &tk)
+	return tk
+}
+
+func TestPortalTicketFlow(t *testing.T) {
+	s := newSupportFixture(t)
+	tk := s.newTicket(s.carl, "Login fails")
+	if tk.Status != "To Do" || tk.Priority != "high" || tk.Reporter != "Carl" || !tk.CanReply || len(tk.Replies) != 0 {
+		t.Fatalf("new ticket: %+v", tk)
+	}
+
+	// the team sees a customer ticket: an epic of Acme, followed by the whole team
+	d := s.issue(tk.Key)
+	if d.CustomerID == nil || *d.CustomerID != s.acme || len(d.Contacts) != 1 || d.Contacts[0].ID != s.uidCarl {
+		t.Fatalf("team view: customer %v contacts %+v", d.CustomerID, d.Contacts)
+	}
+	for _, name := range []string{"ollie", "mia", "vic", "admin"} {
+		if !containsID(d.WatcherIDs, s.uid[name]) {
+			t.Errorf("%s does not watch the new customer ticket", name)
+		}
+	}
+	if containsID(d.WatcherIDs, s.uidCarl) {
+		t.Error("the customer must never be a watcher")
+	}
+	waitFor(t, "customer_ticket notification", func() bool { return hasNotification(s.member, "customer_ticket", tk.Key) })
+
+	// internal note (mentioning the customer) and a reply to the customer
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "internal-secret @carl"}, 201, nil)
+	var reply domain.Comment
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "Hello Carl, we look into it", "visibility": "external"}, 201, &reply)
+	if reply.Visibility != "external" {
+		t.Fatalf("reply: %+v", reply)
+	}
+	if d := s.issue(tk.Key); containsID(d.WatcherIDs, s.uidCarl) {
+		t.Error("a mention made the customer a watcher")
+	}
+	st, data := s.carl.do("GET", "/api/portal/tickets/"+tk.Key, nil)
+	if st != 200 || strings.Contains(string(data), "internal-secret") {
+		t.Fatalf("portal ticket: %d %s", st, data)
+	}
+	s.carl.must("GET", "/api/portal/tickets/"+tk.Key, nil, 200, &tk)
+	if len(tk.Replies) != 1 || !tk.Replies[0].FromTeam || tk.Replies[0].Author != "Mia" {
+		t.Fatalf("replies: %+v", tk.Replies)
+	}
+
+	// e-mails: the confirmation and the reply (one e-mail, after the delay)
+	msgs := s.flushMail()
+	if len(msgs) != 1 || msgs[0].To != "carl@customer.test" || !strings.Contains(msgs[0].Body, "Hello Carl") ||
+		!strings.Contains(msgs[0].Body, "/portal/t/"+tk.Key) || strings.Contains(msgs[0].Body, "internal-secret") {
+		t.Fatalf("customer e-mails: %+v", msgs)
+	}
+
+	// waiting for the customer: a reply moves the ticket back to where it was
+	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.lanes[1].ID}, 200, nil)
+	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.waiting.ID}, 200, nil)
+	msgs = s.flushMail()
+	if len(msgs) != 1 || !strings.Contains(msgs[0].Body, "Review") {
+		t.Fatalf("status e-mail (settled lane only): %+v", msgs)
+	}
+	s.carl.must("GET", "/api/portal/tickets/"+tk.Key, nil, 200, &tk)
+	if !tk.Waiting {
+		t.Fatalf("waiting: %+v", tk.TicketSummary)
+	}
+	s.carl.must("POST", "/api/portal/tickets/"+tk.Key+"/comments", map[string]any{"body": "Here are the details"}, 201, &tk)
+	if tk.Status != "In Progress" || tk.Waiting || len(tk.Replies) != 2 || tk.Replies[1].FromTeam {
+		t.Fatalf("after the customer's reply: %+v", tk)
+	}
+	waitFor(t, "comment notification", func() bool { return hasNotification(s.member, "comment", tk.Key) })
+	if msgs := s.flushMail(); len(msgs) != 0 {
+		t.Fatalf("the customer's own move must not be mailed: %+v", msgs)
+	}
+
+	// closing and reopening
+	s.carl.must("POST", "/api/portal/tickets/"+tk.Key+"/close", nil, 200, &tk)
+	if !tk.Done || tk.Status != "Done" || !tk.CanReply {
+		t.Fatalf("closed: %+v", tk)
+	}
+	s.carl.must("POST", "/api/portal/tickets/"+tk.Key+"/comments", map[string]any{"body": "Again broken"}, 201, &tk)
+	if tk.Done || tk.Status != "In Progress" {
+		t.Fatalf("reopened: %+v", tk)
+	}
+	// the team closes it: the customer hears about it
+	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.lanes[3].ID}, 200, nil)
+	msgs = s.flushMail()
+	if len(msgs) != 1 || !strings.Contains(msgs[0].Body, "marked the ticket as done") {
+		t.Fatalf("closed e-mail: %+v", msgs)
+	}
+	// closed long ago: no reply, a new ticket instead
+	if _, err := s.app.db.Exec(`UPDATE issue_log SET at = '2000-01-01T00:00:00Z' WHERE issue_id = ? AND is_done = 1`, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st, data := s.carl.do("POST", "/api/portal/tickets/"+tk.Key+"/comments", map[string]any{"body": "late"}); st != 409 || errCode(data) != "ticket_closed" {
+		t.Fatalf("late reply: %d %s", st, data)
+	}
+
+	// the list: own company's tickets, newest activity first
+	var list []portal.TicketSummary
+	s.carl.must("GET", "/api/portal/tickets?state=done", nil, 200, &list)
+	if len(list) != 1 || list[0].Key != tk.Key {
+		t.Fatalf("list: %+v", list)
+	}
+	var preview portal.Ticket
+	s.viewer.must("GET", "/api/issues/"+tk.Key+"/portal", nil, 200, &preview)
+	if preview.Key != tk.Key || len(preview.Replies) != 3 {
+		t.Fatalf("preview: %+v", preview)
+	}
+}
+
+func TestPortalFiles(t *testing.T) {
+	s := newSupportFixture(t)
+	tk := s.newTicket(s.carl, "Printer")
+	up := func(c *client, path, name string) domain.Attachment {
+		t.Helper()
+		st, data := c.upload(path, map[string][]byte{name: []byte("content of " + name)})
+		if st != 201 {
+			t.Fatalf("upload %s: %d %s", name, st, data)
+		}
+		var atts []domain.Attachment
+		mustJSON(t, data, &atts)
+		return atts[0]
+	}
+	mine := up(s.carl, "/api/portal/tickets/"+tk.Key+"/attachments", "log.txt")
+	internal := up(s.member, "/api/issues/"+tk.Key+"/attachments", "internal.txt")
+	inReply := up(s.member, "/api/issues/"+tk.Key+"/attachments", "shot.png")
+	inNote := up(s.member, "/api/issues/"+tk.Key+"/attachments", "note.png")
+	if !mine.External || internal.External {
+		t.Fatalf("external flags: %+v %+v", mine, internal)
+	}
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "![shot](/api/attachments/" + itoa(inReply.ID) + "?inline=1)", "visibility": "external"}, 201, nil)
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "see /api/attachments/" + itoa(inNote.ID)}, 201, nil)
+
+	get := func(id int64) int {
+		st, _ := s.carl.do("GET", "/api/portal/attachments/"+itoa(id), nil)
+		return st
+	}
+	for _, c := range []struct {
+		name string
+		id   int64
+		want int
+	}{{"own upload", mine.ID, 200}, {"internal file", internal.ID, 404}, {"image in a reply", inReply.ID, 200}, {"image in an internal note", inNote.ID, 404}} {
+		if st := get(c.id); st != c.want {
+			t.Errorf("%s: %d, want %d", c.name, st, c.want)
+		}
+	}
+	s.carl.must("GET", "/api/portal/tickets/"+tk.Key, nil, 200, &tk)
+	if len(tk.Files) != 1 || tk.Files[0].ID != mine.ID {
+		t.Fatalf("files listed: %+v", tk.Files)
+	}
+	// the team shares the internal file
+	s.member.must("PATCH", "/api/attachments/"+itoa(internal.ID), map[string]any{"external": true}, 200, nil)
+	if st := get(internal.ID); st != 200 {
+		t.Fatalf("shared file: %d", st)
+	}
+	// another customer gets nothing
+	if st, _ := s.gina.do("GET", "/api/portal/attachments/"+itoa(mine.ID), nil); st != 404 {
+		t.Fatalf("other customer: %d", st)
+	}
+	// files of a non-customer ticket can't be shared
+	other := s.createIssue(s.member, map[string]any{"title": "plain"})
+	att := up(s.member, "/api/issues/"+other.Key+"/attachments", "x.txt")
+	if st, data := s.member.do("PATCH", "/api/attachments/"+itoa(att.ID), map[string]any{"external": true}); st != 400 {
+		t.Fatalf("share on a plain issue: %d %s", st, data)
+	}
+}
+
+func TestPortalIsolation(t *testing.T) {
+	s := newSupportFixture(t)
+	tk := s.newTicket(s.carl, "Acme only")
+	// a colleague at Acme sees it; Globex does not
+	colleague, _ := s.customerAccount(s.acme, "cora")
+	colleague.must("GET", "/api/portal/tickets/"+tk.Key, nil, 200, nil)
+	for _, req := range [][2]string{{"GET", "/api/portal/tickets/" + tk.Key}, {"POST", "/api/portal/tickets/" + tk.Key + "/comments"}, {"POST", "/api/portal/tickets/" + tk.Key + "/close"}} {
+		if st, _ := s.gina.do(req[0], req[1], map[string]any{"body": "x"}); st != 404 {
+			t.Errorf("Globex %s %s: %d", req[0], req[1], st)
+		}
+	}
+	var list []portal.TicketSummary
+	s.gina.must("GET", "/api/portal/tickets", nil, 200, &list)
+	if len(list) != 0 {
+		t.Fatalf("Globex list: %+v", list)
+	}
+	// internal epics and plain issues of the board are not tickets
+	var types projectData
+	s.owner.must("GET", "/api/projects/WEB", nil, 200, &types)
+	epic := s.createIssue(s.member, map[string]any{"title": "internal epic", "type_id": epicType(t, types).ID})
+	if st, _ := s.carl.do("GET", "/api/portal/tickets/"+epic.Key, nil); st != 404 {
+		t.Fatalf("internal epic: %d", st)
+	}
+	// the team can only give a ticket to customers with access, and only epics
+	plain := s.createIssue(s.member, map[string]any{"title": "plain"})
+	if st, data := s.member.do("PATCH", "/api/issues/"+plain.Key, map[string]any{"customer_id": s.acme}); st != 400 || errCode(data) != "customer_not_epic" {
+		t.Fatalf("customer on a plain issue: %d %s", st, data)
+	}
+	var stranger []projects.ProjectCustomer
+	s.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
+	s.admin.must("PATCH", "/api/projects/OPS", map[string]any{"is_support": true}, 200, nil)
+	s.admin.must("POST", "/api/projects/OPS/customers", map[string]any{"name": "Initech"}, 200, &stranger)
+	if st, data := s.member.do("PATCH", "/api/issues/"+epic.Key, map[string]any{"customer_id": stranger[0].ID}); st != 400 || errCode(data) != "customer_no_access" {
+		t.Fatalf("customer without access: %d %s", st, data)
+	}
+	// contacts must be accounts of the ticket's customer
+	s.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"customer_id": s.globex}, 200, nil)
+	if st, data := s.member.do("PATCH", "/api/issues/"+epic.Key, map[string]any{"contact_ids": []int64{s.uidCarl}}); st != 400 || errCode(data) != "invalid_contact" {
+		t.Fatalf("contact of another customer: %d %s", st, data)
+	}
+	s.gina.must("GET", "/api/portal/tickets/"+epic.Key, nil, 200, nil)
+	// a type change takes the ticket away from the customer
+	s.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"type_id": nil}, 200, nil)
+	if st, _ := s.gina.do("GET", "/api/portal/tickets/"+epic.Key, nil); st != 404 {
+		t.Fatalf("after the type change: %d", st)
+	}
+	if d := s.issue(epic.Key); d.CustomerID != nil {
+		t.Fatalf("customer kept after the type change: %v", *d.CustomerID)
+	}
+	// access removed, board switched off: gone at once
+	s.owner.must("DELETE", "/api/projects/WEB/customers/"+itoa(s.acme), nil, 200, nil)
+	if st, _ := s.carl.do("GET", "/api/portal/tickets/"+tk.Key, nil); st != 404 {
+		t.Fatalf("after losing access: %d", st)
+	}
+	s.gina.must("GET", "/api/portal/projects", nil, 200, &list)
+	s.owner.must("PATCH", "/api/projects/WEB", map[string]any{"is_support": false}, 200, nil)
+	var ps []portal.Project
+	s.gina.must("GET", "/api/portal/projects", nil, 200, &ps)
+	if len(ps) != 0 {
+		t.Fatalf("projects of a switched-off board: %+v", ps)
+	}
+}
+
+func TestPortalAccountRules(t *testing.T) {
+	s := newSupportFixture(t)
+	// a team address can't become a customer account, nor a customer account a member or admin
+	if st, data := s.owner.do("POST", "/api/customers/"+itoa(s.acme)+"/accounts", map[string]any{"email": "mia@example.com", "name": "Mia"}); st != 409 || errCode(data) != "email_is_team" {
+		t.Fatalf("team address: %d %s", st, data)
+	}
+	if st, data := s.owner.do("PUT", "/api/projects/WEB/members/"+itoa(s.uidCarl), map[string]any{"role": "viewer"}); st != 400 || errCode(data) != "customer_account" {
+		t.Fatalf("customer as member: %d %s", st, data)
+	}
+	if st, _ := s.admin.do("PATCH", "/api/users/"+itoa(s.uidCarl), map[string]any{"is_admin": true}); st != 400 {
+		t.Fatalf("customer as admin: %d", st)
+	}
+	// a member (not owner) can't invite; an owner can't manage customers of other boards
+	if st, _ := s.member.do("POST", "/api/customers/"+itoa(s.acme)+"/accounts", map[string]any{"email": "x@customer.test", "name": "X"}); st != 404 {
+		t.Fatalf("member invites: %d", st)
+	}
+	// customer accounts are not in the owners' user directory, but in the admin's
+	var users []domain.User
+	s.owner.must("GET", "/api/users", nil, 200, &users)
+	for _, u := range users {
+		if u.IsCustomer() {
+			t.Fatalf("owner sees customer account %s", u.Email)
+		}
+	}
+	s.admin.must("GET", "/api/users", nil, 200, &users)
+	found := false
+	for _, u := range users {
+		found = found || (u.Email == "carl@customer.test" && u.CustomerName == "Acme")
+	}
+	if !found {
+		t.Fatal("admin does not see carl as an Acme account")
+	}
+	// a token of a customer account never authenticates
+	tok := insertToken(t, s.app.db, s.uidCarl)
+	if st, _ := s.bearerClient(tok).do("GET", "/api/me", nil); st != 401 {
+		t.Fatalf("customer token: %d", st)
+	}
+	// the profile works; team-only settings don't
+	var me struct {
+		User     domain.User      `json:"user"`
+		Projects []domain.Project `json:"projects"`
+	}
+	s.carl.must("GET", "/api/me", nil, 200, &me)
+	if !me.User.IsCustomer() || me.User.CustomerName != "Acme" || len(me.Projects) != 0 {
+		t.Fatalf("me: %+v", me)
+	}
+	s.carl.must("PATCH", "/api/me", map[string]any{"notify_email": false, "lang": "de"}, 200, nil)
+	if st, _ := s.carl.do("PATCH", "/api/me", map[string]any{"done_days": 3}); st != 400 {
+		t.Fatalf("team setting: %d", st)
+	}
+	// deleting a customer account removes its name too
+	s.admin.must("DELETE", "/api/users/"+itoa(s.uidCarl), nil, 200, nil)
+	var name string
+	if err := s.app.db.QueryRow(`SELECT name FROM users WHERE id = ?`, s.uidCarl).Scan(&name); err != nil || name != "Former customer" {
+		t.Fatalf("deleted customer's name: %q %v", name, err)
+	}
+}
+
+// Every team route is closed to customer accounts, and the portal to team accounts.
+func TestSecCustomerAccountsReachOnlyThePortal(t *testing.T) {
+	s := newSecFixture(t)
+	s.admin.must("PATCH", "/api/projects/WEB", map[string]any{"is_support": true}, 200, nil)
+	var cs []projects.ProjectCustomer
+	s.admin.must("POST", "/api/projects/WEB/customers", map[string]any{"name": "Acme"}, 200, &cs)
+	out := recordMail(s.fixture)
+	s.admin.must("POST", "/api/customers/"+itoa(cs[0].ID)+"/accounts", map[string]any{"email": "carl@customer.test", "name": "Carl", "project": "WEB"}, 201, nil)
+	carl := s.client()
+	carl.must("POST", "/api/auth/password/reset", map[string]any{"token": inviteToken(t, out, "carl@customer.test"), "password": "customer-pass-1"}, 200, nil)
+	// carl's company even has a ticket in WEB: still no team route answers
+	var tk portal.Ticket
+	carl.must("POST", "/api/portal/projects/WEB/tickets", map[string]any{"title": "Mine"}, 201, &tk)
+	shared := map[string]bool{}
+	for _, r := range sharedRoutes {
+		shared[r] = true
+	}
+	for _, r := range protectedRoutes {
+		if shared[r] {
+			continue
+		}
+		method, pattern := splitRoute(r)
+		path := s.path(pattern)
+		path = strings.ReplaceAll(path, "/api/issues/"+s.issue.Key, "/api/issues/"+tk.Key)
+		path = strings.NewReplacer("{id}", itoa(cs[0].ID), "{customerId}", itoa(cs[0].ID)).Replace(path)
+		st, data := carl.do(method, path, map[string]any{})
+		if st != 404 || containsSecretText(data) {
+			t.Errorf("customer %s %s: %d %s", method, path, st, data)
+		}
+	}
+	for _, r := range customerRoutes {
+		method, pattern := splitRoute(r)
+		path := strings.NewReplacer("{key}", "WEB", "{id}", itoa(s.att.ID)).Replace(pattern)
+		if strings.Contains(pattern, "/tickets/{key}") {
+			path = strings.Replace(pattern, "{key}", tk.Key, 1)
+		}
+		if st, _ := s.member.do(method, path, map[string]any{}); st != 404 {
+			t.Errorf("team member %s %s: %d", method, path, st)
+		}
+	}
+}
+
+func TestPasswordReset(t *testing.T) {
+	f := newFixture(t, func(c *settings.Config) { c.SMTPHost = "smtp.invalid" })
+	out := recordMail(f)
+	anon := f.client()
+	anon.must("POST", "/api/auth/password/forgot", map[string]any{"email": "nobody@example.com"}, 200, nil)
+	if msgs := drain(out); len(msgs) != 0 {
+		t.Fatalf("mail to an unknown address: %+v", msgs)
+	}
+	anon.must("POST", "/api/auth/password/forgot", map[string]any{"email": "MIA@example.com"}, 200, nil)
+	token := inviteToken(t, out, "mia@example.com")
+	if st, data := anon.do("POST", "/api/auth/password/reset", map[string]any{"token": token, "password": "short"}); st != 400 || errCode(data) != "password_too_short" {
+		t.Fatalf("short password: %d %s", st, data)
+	}
+	anon.must("POST", "/api/auth/password/reset", map[string]any{"token": token, "password": "new-password-9"}, 200, nil)
+	anon.must("GET", "/api/me", nil, 200, nil)
+	// the old session is gone, the old password too; the link works once
+	if st, _ := f.member.do("GET", "/api/me", nil); st != 401 {
+		t.Fatalf("old session: %d", st)
+	}
+	f.login("mia", "new-password-9")
+	if st, data := anon.do("POST", "/api/auth/password/reset", map[string]any{"token": token, "password": "another-pass-1"}); st != 400 || errCode(data) != "token_invalid" {
+		t.Fatalf("reused link: %d %s", st, data)
+	}
+	// at most three e-mails per address in the window
+	for i := 0; i < 2; i++ {
+		anon.must("POST", "/api/auth/password/forgot", map[string]any{"email": "vic@example.com"}, 200, nil)
+	}
+	anon.must("POST", "/api/auth/password/forgot", map[string]any{"email": "vic@example.com"}, 200, nil)
+	if st, _ := anon.do("POST", "/api/auth/password/forgot", map[string]any{"email": "vic@example.com"}); st != 429 {
+		t.Fatalf("fourth request: %d", st)
+	}
+}
+
+func epicType(t *testing.T, pd projectData) domain.IssueType {
+	t.Helper()
+	for _, ty := range pd.Types {
+		if ty.IsEpic {
+			return ty
+		}
+	}
+	t.Fatal("no epic type")
+	return domain.IssueType{}
+}
+
+// hasNotification reports whether c has an in-app notification of kind about key.
+func hasNotification(c *client, kind, key string) bool {
+	var res struct {
+		Items []domain.NotificationItem `json:"items"`
+	}
+	c.must("GET", "/api/notifications", nil, 200, &res)
+	for _, n := range res.Items {
+		if n.Kind == kind && n.IssueKey == key {
+			return true
+		}
+	}
+	return false
+}
+
+// insertToken stores an API token for uid directly (customer accounts can't create one) and
+// returns its plaintext.
+func insertToken(t *testing.T, db *store.DB, uid int64) string {
+	t.Helper()
+	tok := auth.TokenPrefix + strings.Repeat("ab", 24)
+	if _, err := db.Exec(`INSERT INTO api_tokens (user_id, name, token_hash, prefix, created_at) VALUES (?, 'x', ?, 'kb_abab', '2026-01-01T00:00:00Z')`, uid, tokenutil.Hash(tok)); err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
+// A support board's export carries replies, shared files and the customers of its tickets, but no
+// customer account: the importing instance never gets them as team accounts.
+func TestPortalExportImport(t *testing.T) {
+	s := newSupportFixture(t)
+	tk := s.newTicket(s.carl, "Exported request")
+	s.carl.must("POST", "/api/portal/tickets/"+tk.Key+"/comments", map[string]any{"body": "from carl"}, 201, nil)
+	if st, data := s.carl.upload("/api/portal/tickets/"+tk.Key+"/attachments", map[string][]byte{"log.txt": []byte("log")}); st != 201 {
+		t.Fatalf("upload: %d %s", st, data)
+	}
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "internal note"}, 201, nil)
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "reply to carl", "visibility": "external"}, 201, nil)
+	st, data, _ := exportZip(t, s.owner, "WEB")
+	if st != 200 {
+		t.Fatalf("export: %d", st)
+	}
+	if strings.Contains(string(data), "carl@customer.test") {
+		t.Fatal("the export contains a customer account")
+	}
+	_, root := secondInstance(t)
+	if st, body := importForm(t, root, data, map[string]string{"create_users": "1"}); st != 200 {
+		t.Fatalf("import: %d %s", st, body)
+	}
+	var pd projectData
+	root.must("GET", "/api/projects/WEB", nil, 200, &pd)
+	if !pd.Project.IsSupport || pd.Project.UseSprints {
+		t.Fatalf("imported project: %+v", pd.Project)
+	}
+	var d domain.IssueDetail
+	root.must("GET", "/api/issues/"+tk.Key, nil, 200, &d)
+	if d.CustomerName != "Acme" || len(d.Attachments) != 1 || !d.Attachments[0].External {
+		t.Fatalf("imported ticket: customer %q attachments %+v", d.CustomerName, d.Attachments)
+	}
+	vis := map[string]string{}
+	for _, c := range d.Comments {
+		vis[c.Body[strings.LastIndex(c.Body, "\n")+1:]] = c.Visibility
+	}
+	if vis["from carl"] != "external" || vis["internal note"] != "internal" || vis["reply to carl"] != "external" {
+		t.Fatalf("visibilities: %v", vis)
+	}
+	var users []domain.User
+	root.must("GET", "/api/users", nil, 200, &users)
+	for _, u := range users {
+		if strings.Contains(u.Email, "customer.test") {
+			t.Fatalf("customer account imported: %+v", u)
+		}
+	}
+}

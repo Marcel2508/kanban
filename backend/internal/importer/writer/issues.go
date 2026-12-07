@@ -507,7 +507,58 @@ func (w *importWriter) writeEpics(tx *sql.Tx) error {
 			cnt().Created++
 		}
 	}
-	return w.enforceEpicRules(tx)
+	if err := w.enforceEpicRules(tx); err != nil {
+		return err
+	}
+	return w.writeCustomers(tx)
+}
+
+// writeCustomers makes the epics with a customer customer tickets again (support boards only):
+// the customer is found by name, or created, and gets access to the board.
+func (w *importWriter) writeCustomers(tx *sql.Tx) error {
+	var support bool
+	if err := tx.QueryRow(`SELECT is_support FROM projects WHERE id = ?`, w.pid).Scan(&support); err != nil {
+		return err
+	}
+	customers := map[string]int64{}
+	for i := range w.b.Issues {
+		is := &w.b.Issues[i]
+		name := textx.CleanName(is.Customer)
+		id := w.issues[is.ExternalID]
+		if name == "" || id == 0 {
+			continue
+		}
+		epic, err := w.isEpicIssue(tx, id)
+		if err != nil {
+			return err
+		}
+		if !support || !epic {
+			w.rep.warn("%s: customer %q dropped (only epics of a support board are customer tickets)", firstNonEmpty(is.Key, is.ExternalID), name)
+			continue
+		}
+		cid, ok := customers[strings.ToLower(name)]
+		if !ok {
+			err := tx.QueryRow(`SELECT id FROM customers WHERE name = ?`, name).Scan(&cid)
+			if errors.Is(err, sql.ErrNoRows) {
+				res, err := tx.Exec(`INSERT INTO customers (name, created_at) VALUES (?, ?)`, name, store.Now())
+				if err != nil {
+					return err
+				}
+				cid, _ = res.LastInsertId()
+				w.rep.count("customers").Created++
+			} else if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO project_customers (project_id, customer_id) VALUES (?, ?)`, w.pid, cid); err != nil {
+				return err
+			}
+			customers[strings.ToLower(name)] = cid
+		}
+		if _, err := tx.Exec(`UPDATE issues SET customer_id = ?, customer_lane_id = lane_id WHERE id = ?`, cid, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // enforceEpicRules makes the project's issues follow the epic rules: subtasks of epics join the

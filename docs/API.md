@@ -55,7 +55,7 @@ Clients that only support stdio can connect through `npx mcp-remote https://kanb
 | `update_issue` | Change fields, including `type`, `estimate`, `version`, `labels` (the complete new list of names; `[]` removes all), `epic` (key) and `start_date`/`target_date`. `null` clears type, assignee, sprint, version, estimate, parent, epic or dates (`"none"` works for epic and dates too). A subtask detached with `parent_key: null` keeps its former parent's epic unless `epic` is passed |
 | `rank_issue` | Change the order (`top`/`bottom`/`before`/`after`), optionally the status |
 | `delete_issue` | Delete an issue permanently (marked as destructive); an epic's issues stay, without epic |
-| `add_comment` | Markdown comment; `@username` notifies the user |
+| `add_comment` | Markdown comment; `@username` notifies the user. `visibility: "external"` makes it a reply to the customer (customer tickets of [support boards](support.md)); default internal |
 | `update_comment`, `delete_comment` | Edit a comment (author only) or delete it (author or project owner). Comment ids come from `get_issue` |
 | `get_attachment` | Read an attachment: text files (up to 512 KB) as text, images (PNG, JPEG, GIF, WebP up to 5 MB) as an image the agent can look at |
 | `create_download_link` | One-time download URL for saving an attachment to the agent's disk (see below) |
@@ -108,6 +108,9 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 |---|---|---|
 | GET · POST | `/setup` | Public: whether first-run setup is needed · create the first admin and project (only while no user exists; `setup_token` when `SETUP_TOKEN` is set) |
 | POST | `/auth/login` · `/auth/logout` | Browser sign-in (`login`: username or e-mail, `password`; sets the session cookie) · sign-out |
+| POST | `/auth/password/forgot` | "Forgot password": `email`; sends a reset link (valid 2 hours) when the address belongs to an account that may use a password. Same answer for every address; at most 3 requests per address and 10 per client in 10 minutes (429) |
+| GET | `/auth/password/token?token=…` | Whom an invitation / reset link is for: `purpose` (`invite`/`reset`), `name`, `email`, `customer`; 400 `token_invalid` |
+| POST | `/auth/password/reset` | Redeem a link: `token`, `password`. Sets the password, ends all sessions, invalidates the account's other links and signs in |
 | GET | `/auth/oidc/config` · `/auth/oidc/start` · `/auth/oidc/callback` | Single sign-on (OIDC): whether it is enabled · redirect to the provider · return from it |
 | POST · GET | `/uploads/{link}` · `/downloads/{link}` | One-time upload/download links (see `upload-link` / `download-link` below); the link is the credential |
 | GET | `/healthz` (no `/api` prefix) | Liveness check: `ok`, or 503 when the database is unreachable |
@@ -122,8 +125,8 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET · POST · DELETE | `/me/tokens` · `/me/tokens/{id}` | List, create (`name`, `expires_in_days`) and revoke API tokens (browser session only) |
 | GET | `/projects` | Accessible projects |
 | POST | `/projects` | Create a project (admin): `key`, `name`, `description`, `use_sprints` |
-| GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels`, `issue_types`; for owners also `public_urls` (the addresses the project's links may use, the main one first) |
-| PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`), `base_url` (one of `public_urls` for links in emails and the GitLab webhook URL, `""` = main address; other values: 400 `unknown_url`) |
+| GET | `/projects/{key}` | `project`, `lanes`, `members`, `sprints`, `versions`, `labels`, `issue_types`; for owners also `public_urls` (the addresses the project's links may use, the main one first); on support boards `customers` (with their `accounts`) |
+| PATCH | `/projects/{key}` | Owner: `name`, `description`, `use_sprints`, `estimation` (`points`/`hours`/`none`), `base_url` (one of `public_urls` for links in emails and the GitLab webhook URL, `""` = main address; other values: 400 `unknown_url`), `is_support` (support board; switches sprints off, `use_sprints: true` on one is 400 `support_no_sprints`), `waiting_lane_id` (the "waiting for customer" lane, `null` = none) |
 | DELETE | `/projects/{key}` | Delete a project with all its issues and attachments (admin) |
 | POST · PATCH · DELETE | `/projects/{key}/lanes` · `/lanes/{id}` | Manage lanes (owner); delete with `?move_to=<laneId>`; `PUT /projects/{key}/lanes/order` reorders |
 | PUT · DELETE | `/projects/{key}/members/{userId}` | Set member/role (`role`: owner, member, viewer) · remove |
@@ -141,7 +144,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST | `/issues/{KEY-n}/move` | Drag & drop: `lane_id`, `sprint_id`, `prev_id`, `next_id` |
 | POST | `/issues/{KEY-n}/clone` | Copy into the first lane (`{"subtasks": true}` copies subtasks too). Copies title, description, type, priority, estimate, version, labels, sprint (unless closed), parent, epic and roadmap dates; not assignee, comments, attachments, links. Links the copy to the original (relates) |
 | DELETE | `/issues/{KEY-n}` | Delete (including subtasks; an epic's issues stay, without epic) |
-| POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body` |
+| POST · PATCH · DELETE | `/issues/{KEY-n}/comments` · `/comments/{id}` | Comments: `body`; on create `visibility` (`internal`, default, or `external`: a reply to the customer, customer tickets only, else 400 `not_customer_ticket`). Comments carry `visibility` and `by_customer` |
 | POST | `/issues/{KEY-n}/attachments` | `multipart/form-data`, field `file` (repeatable) |
 | POST | `/attachments/{id}/download-link` | One-time download link: `{path, expires_at, filename, size}`. `GET {path}` then needs no token or cookie; valid 15 minutes, single use |
 | POST | `/issues/{KEY-n}/upload-link` | One-time upload link: `{path, expires_at, max_upload_mb}`. `POST {path}` with `multipart/form-data` (field `file`) then needs no token or cookie; valid 15 minutes, single use |
@@ -153,6 +156,27 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | POST · DELETE | `/issues/{KEY-n}/links` · `/links/{id}` | Add a link (`target_key`, `type`) · remove; see [links.md](links.md) |
 | GET | `/issues/{KEY-n}/refs` | GitLab merge requests and commits referencing the issue |
 | GET | `/search?q=…&project=KEY&epic=KEY&limit=N` | Search (title, description or exact key; 2–200 characters, longer queries answer 400 `too_long`). The text must start a word ("the" finds "theme", not "whether"; a query starting with punctuation such as `#12` matches anywhere); case is ignored for every letter ("über" finds "Über"). `epic`: only issues of that epic, subtasks counted with their parent (`invalid_epic` if it is no epic, 404 if not visible), or `none` for issues without epic (epics excluded). `limit` 1–100, default 30. Each hit is an issue plus `project_name`, `status` (lane name), `status_tone` (`todo`/`active`/`done`), `type_name`/`type_icon`/`type_color`, `is_epic`, `assignee_name`, `epic_title` (for subtasks: the parent's epic) and, when only the description matched, `snippet` (about 120 characters around the match as plain text: Markdown markers removed, whitespace collapsed). |
+
+### Support boards and customer portal
+
+How it works: [support.md](support.md). Customer accounts (users with `customer_id`) reach only `/me` (GET, PATCH: `name`, `lang`, `notify_email`), `/me/password` and the portal routes; every other route answers 404 for them, and an API token of a customer account never authenticates. Team accounts get 404 from the portal routes.
+
+| Method | Path | Description |
+|---|---|---|
+| GET · POST · PATCH | `/customers` · `/customers/{id}` | Customers (companies): list (admins: with `accounts` and `projects`; owners of a support board: names only) · create / rename (admins; `name`, 409 `customer_exists`) |
+| GET · POST | `/customers/{id}/accounts` | A customer's accounts (`pending`: invited, no password yet) · invite one: `email`, `name`, `lang`, `project` (the board whose address the link uses). Admins, and owners of a support board the customer has access to. 409 `email_is_team` / `user_exists` |
+| POST | `/users/{id}/invite` | A new invitation link for a customer account (a reset link once it has a password); `project` as above |
+| POST · DELETE | `/projects/{key}/customers` · `/projects/{key}/customers/{customerId}` | Owner of a support board: give access (`customer_id`, or `name` to create the customer) · remove it. Both answer the board's customers |
+| PATCH | `/issues/{KEY-n}` | Also `customer_id` (epics of a support board only: 400 `customer_not_epic`, `customer_no_access`; clears the contacts) and `contact_ids` (active accounts of that customer, else 400 `invalid_contact`). Details of a customer ticket carry `customer_id`, `customer_name` and `contacts` |
+| PATCH | `/attachments/{id}` | `external`: share a file of a customer ticket with the customer (editors) |
+| GET | `/issues/{KEY-n}/portal` | The ticket exactly as its customer sees it (team, read only) |
+| GET | `/portal/projects` | Customer accounts: the support boards of their customer (`key`, `name`) |
+| GET | `/portal/tickets?state=open\|done\|all&project=KEY` | Their customer's tickets, latest activity first: `key`, `project_key`, `project_name`, `title`, `status` (lane name), `done`, `waiting`, `priority`, `reporter`, `created_at`, `updated_at` |
+| GET | `/portal/tickets/{KEY-n}` | One ticket plus `description`, `replies` (`author`, `from_team`, `body`, `edited`), `files`, `can_reply` |
+| POST | `/portal/projects/{key}/tickets` | Open a ticket: `title`, `description`, `priority` (20 per 10 minutes) |
+| POST | `/portal/tickets/{KEY-n}/comments` | Reply: `body`. Leaves the "waiting for customer" lane, reopens a done ticket (409 `ticket_closed` after 30 days) |
+| POST | `/portal/tickets/{KEY-n}/close` | "Problem solved": moves it to the first done lane |
+| POST · GET | `/portal/tickets/{KEY-n}/attachments` · `/portal/attachments/{id}` | Upload files (multipart `file`, shared) · download one that is shared or linked in the description or a reply (`?inline=1` as for team downloads) |
 
 ### Epics
 
@@ -183,7 +207,7 @@ Epics are always listed, also when they kept a closed sprint (other issues of cl
 | GET | `/notifications` | In-app notifications, newest first: `{unread, items, has_more}` (`?unread=1`, `?before=<id>`, `?limit=` 1–100, default 50) |
 | POST | `/notifications/read` | Mark as read: `{"ids":[…]}` (up to 500) or `{"all":true}`; returns `{unread}` |
 | GET | `/me/events` | Per-user Server-Sent Events (new notifications; older, prefer `/events`) |
-| GET · PUT | `/projects/{key}/gitlab` | GitLab integration settings (read: members, write: owner) |
+| GET · PUT | `/projects/{key}/gitlab` | GitLab integration settings (read: members, without the secret's prefix; write: owner) |
 | POST | `/projects/{key}/gitlab/secret` | Generate a new webhook secret (owner; returned once) |
 | POST | `/webhooks/gitlab/{key}` | GitLab webhook receiver (authenticated with `X-Gitlab-Token`) |
 
@@ -191,7 +215,7 @@ Epics are always listed, also when they kept a closed sprint (other issues of cl
 
 | Method | Path | Description |
 |---|---|---|
-| GET · POST · PATCH · DELETE | `/users` · `/users/{id}` | Manage users (admin; project owners may list users). DELETE anonymizes the account: sign-in, tokens, memberships and assignments are removed, the name stays in comments and history |
+| GET · POST · PATCH · DELETE | `/users` · `/users/{id}` | Manage users (admin; project owners may list team accounts). Users carry `customer_id` and `customer_name` for customer accounts (never admins: 400 `customer_account`). DELETE anonymizes the account: sign-in, tokens, memberships and assignments are removed, the name stays in comments and history (a customer account's name becomes "Former customer") |
 | GET | `/users/{id}/projects` | A user's project memberships (admin) |
 | GET · PUT | `/admin/settings/general` | Public address (`app_url`), further addresses (`extra_urls`, a list of origins, at most 20), `max_upload_mb` |
 | GET · PUT | `/admin/settings/email` | SMTP (`host`, `port`, `security`, `user`, `from`, write-only `password`, `password_remove`) and `digest_minutes` (bundling window for notification emails, 0 = off, default 5) |

@@ -276,6 +276,8 @@ everything else is optional.
 | `issue_types[].is_epic` | marks the epic type (one per project, never the default); see [Epics](#epics) |
 | `epic_id` | `external_id` of the epic this top-level issue belongs to (optional) |
 | `start_date`, `target_date` | `YYYY-MM-DD`, start ≤ target; epics only (roadmap) |
+| `project.is_support`, `issues[].customer` | [support board](support.md) (sprints off) and the customer (company name) of a customer ticket, an epic: the import creates the customer if needed and gives it access. Customer accounts are not part of an export |
+| `comments[].external`, `attachments[].external` | `true`: a reply to / from the customer, a file shared with the customer (customer tickets) |
 | `labels`, `issue_types` | optional definitions with colour / icon (`export json` writes them). Existing labels and types of the target project keep their configuration; `is_default` applies to new projects. Issues may also name labels and types that are not listed |
 | colours | `blue`, `green`, `orange`, `purple`, `red`, `teal`, `pink`, `yellow`, `indigo`, `gray` |
 | `issue_types[].icon` | `task`, `bug`, `story`, `feature`, `epic`, `improvement`, `question`, `chore` |

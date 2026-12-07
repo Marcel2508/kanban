@@ -1,7 +1,7 @@
 import type { Issue, IssueType, Label, Lane, Member, Version } from '../../api'
 import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
-import { emptyFilter, isFiltered, type Filter } from '../../lib/filters'
+import { emptyFilter, isFiltered, showsEpics, toggleEpics, type Filter } from '../../lib/filters'
 import { memberName } from '../../lib/format'
 import { Picker } from '../Picker'
 import { Avatar, IconChevronDown, IconFilter, IconSearch, IconTag, PriorityIcon, StatusDot } from '../ui'
@@ -18,7 +18,7 @@ const MAX_AVATARS = 7
  * Text search, avatar quick filters and assignee/priority/version/"more" pickers above board and
  * backlog. With `lanes` (backlog) there is also a status filter, which can show done issues.
  */
-export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], epics = [], canShowEpics = true, lanes, shown, total }: {
+export function FilterBar({ filter, onChange, members, versions = [], labels = [], types = [], epics = [], canShowEpics = true, epicsByDefault = false, lanes, shown, total }: {
   filter: Filter
   onChange: (f: Filter) => void
   members: Member[]
@@ -29,6 +29,8 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
   epics?: Issue[]
   /** offer "Show epics" (not on a sprint board: epics are never in a sprint) */
   canShowEpics?: boolean
+  /** epics are listed unless the filter says otherwise (support boards) */
+  epicsByDefault?: boolean
   /** shows the status filter (backlog; on the board the lanes are the status) */
   lanes?: Lane[]
   shown: number
@@ -217,16 +219,16 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
           </Picker>
         )}
         <Picker
-          className={`pill ${more !== 'all' || filter.showEpics ? 'active' : ''}`}
+          className={`pill ${more !== 'all' || filter.showEpics !== undefined ? 'active' : ''}`}
           ariaLabel={t('filter.more')}
           value={more}
-          onChange={(v) => onChange(v === 'epics' ? { ...filter, showEpics: !filter.showEpics } : { ...filter, more: v as Filter['more'] })}
+          onChange={(v) => onChange(v === 'epics' ? toggleEpics(filter, epicsByDefault) : { ...filter, more: v as Filter['more'] })}
           options={[
             { value: 'all', label: t('filter.all') },
             { value: 'blocked', label: t('filter.blocked') },
             { value: 'unestimated', label: t('filter.unestimated') },
             // a toggle next to the single choice above: epics are hidden from board and backlog unless shown
-            ...(epicType && canShowEpics ? [{ value: 'epics', label: t('epic.show'), hint: filter.showEpics ? '✓' : undefined, icon: <TypeIcon type={epicType} /> }] : []),
+            ...(epicType && canShowEpics ? [{ value: 'epics', label: t('epic.show'), hint: showsEpics(filter, epicsByDefault) ? '✓' : undefined, icon: <TypeIcon type={epicType} /> }] : []),
           ]}
         >
           <IconFilter />

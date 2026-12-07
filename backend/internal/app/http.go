@@ -13,8 +13,9 @@ import (
 	"strings"
 )
 
-// authed requires a logged-in user (session cookie or Bearer token).
-func (a *App) authed(h httpx.Handler) http.HandlerFunc {
+// signedIn requires a logged-in user (session cookie or Bearer token) of the kinds allowed:
+// team accounts, customer (external) accounts or both.
+func (a *App) signedIn(team, customers bool, h httpx.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, err := a.auth.CurrentUser(r)
 		if err != nil {
@@ -25,11 +26,26 @@ func (a *App) authed(h httpx.Handler) http.HandlerFunc {
 			httpx.WriteError(w, httpx.NewError(401, "unauthorized", "login required"))
 			return
 		}
+		if (u.IsCustomer() && !customers) || (!u.IsCustomer() && !team) {
+			// Customer accounts only reach the portal; the team's routes don't exist for them.
+			httpx.WriteError(w, httpx.ErrNotFound)
+			return
+		}
 		if err := h(w, r, u); err != nil {
 			httpx.WriteError(w, err)
 		}
 	}
 }
+
+// authed requires a logged-in team account. Customer (external) accounts get 404: every team route
+// is closed to them, whatever the handler checks.
+func (a *App) authed(h httpx.Handler) http.HandlerFunc { return a.signedIn(true, false, h) }
+
+// anyUser requires a logged-in team or customer account (own profile, password).
+func (a *App) anyUser(h httpx.Handler) http.HandlerFunc { return a.signedIn(true, true, h) }
+
+// customer requires a logged-in customer account (the portal API).
+func (a *App) customer(h httpx.Handler) http.HandlerFunc { return a.signedIn(false, true, h) }
 
 // admin requires a logged-in global admin.
 func (a *App) admin(h httpx.Handler) http.HandlerFunc {
@@ -133,9 +149,12 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/setup", public(a.auth.PostSetup))
 	m.HandleFunc("POST /api/auth/login", public(a.auth.Login))
 	m.HandleFunc("POST /api/auth/logout", public(a.auth.Logout))
-	m.HandleFunc("GET /api/me", a.authed(a.auth.GetMe))
-	m.HandleFunc("PATCH /api/me", a.authed(a.auth.PatchMe))
-	m.HandleFunc("POST /api/me/password", a.authed(a.auth.ChangePassword))
+	m.HandleFunc("POST /api/auth/password/forgot", public(a.auth.ForgotPassword))
+	m.HandleFunc("GET /api/auth/password/token", public(a.auth.CheckPasswordToken))
+	m.HandleFunc("POST /api/auth/password/reset", public(a.auth.ResetPassword))
+	m.HandleFunc("GET /api/me", a.anyUser(a.auth.GetMe))
+	m.HandleFunc("PATCH /api/me", a.anyUser(a.auth.PatchMe))
+	m.HandleFunc("POST /api/me/password", a.anyUser(a.auth.ChangePassword))
 
 	// users
 	m.HandleFunc("GET /api/users", a.authed(a.auth.ListUsers))
@@ -143,6 +162,14 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.auth.UpdateUser))
 	m.HandleFunc("DELETE /api/users/{id}", a.admin(a.auth.DeleteUser))
 	m.HandleFunc("GET /api/users/{id}/projects", a.admin(a.auth.UserProjects))
+	m.HandleFunc("POST /api/users/{id}/invite", a.authed(a.auth.ResendInvite))
+
+	// customers (companies using the portal)
+	m.HandleFunc("GET /api/customers", a.authed(a.auth.ListCustomers))
+	m.HandleFunc("POST /api/customers", a.admin(a.auth.CreateCustomer))
+	m.HandleFunc("PATCH /api/customers/{id}", a.admin(a.auth.UpdateCustomer))
+	m.HandleFunc("GET /api/customers/{id}/accounts", a.authed(a.auth.ListCustomerAccounts))
+	m.HandleFunc("POST /api/customers/{id}/accounts", a.authed(a.auth.InviteAccount))
 
 	// admin
 	m.HandleFunc("GET /api/admin/smtp", a.admin(a.notify.SMTPStatus))
@@ -175,6 +202,8 @@ func (a *App) routes() http.Handler {
 
 	m.HandleFunc("PUT /api/projects/{key}/members/{userId}", a.authed(a.projects.SetMember))
 	m.HandleFunc("DELETE /api/projects/{key}/members/{userId}", a.authed(a.projects.RemoveMember))
+	m.HandleFunc("POST /api/projects/{key}/customers", a.authed(a.projects.AddCustomer))
+	m.HandleFunc("DELETE /api/projects/{key}/customers/{customerId}", a.authed(a.projects.RemoveCustomer))
 
 	m.HandleFunc("POST /api/projects/{key}/sprints", a.authed(a.planning.CreateSprint))
 	m.HandleFunc("PATCH /api/sprints/{id}", a.authed(a.planning.UpdateSprint))
@@ -210,10 +239,22 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/uploads/{ticket}", public(a.issues.UploadViaLink)) // the one-time link is the credential
 	m.HandleFunc("GET /api/attachments/{id}", a.authed(a.issues.DownloadAttachment))
 	m.HandleFunc("DELETE /api/attachments/{id}", a.authed(a.issues.DeleteAttachment))
+	m.HandleFunc("PATCH /api/attachments/{id}", a.authed(a.issues.SetAttachmentExternal))
+	m.HandleFunc("GET /api/issues/{key}/portal", a.authed(a.portal.Preview))
 	m.HandleFunc("POST /api/attachments/{id}/download-link", a.authed(a.issues.CreateDownloadLink))
 	m.HandleFunc("GET /api/downloads/{ticket}", public(a.issues.DownloadViaLink)) // the one-time link is the credential
 
 	m.HandleFunc("GET /api/search", a.authed(a.issues.Search))
+
+	// customer portal (customer accounts only)
+	m.HandleFunc("GET /api/portal/projects", a.customer(a.portal.Projects))
+	m.HandleFunc("GET /api/portal/tickets", a.customer(a.portal.List))
+	m.HandleFunc("POST /api/portal/projects/{key}/tickets", a.customer(a.portal.Create))
+	m.HandleFunc("GET /api/portal/tickets/{key}", a.customer(a.portal.Get))
+	m.HandleFunc("POST /api/portal/tickets/{key}/comments", a.customer(a.portal.Reply))
+	m.HandleFunc("POST /api/portal/tickets/{key}/close", a.customer(a.portal.Close))
+	m.HandleFunc("POST /api/portal/tickets/{key}/attachments", a.customer(a.portal.Upload))
+	m.HandleFunc("GET /api/portal/attachments/{id}", a.customer(a.portal.Download))
 
 	// project export / import (one ZIP file per project)
 	m.HandleFunc("GET /api/projects/{key}/export", a.authed(a.imports.ExportProject))

@@ -3,6 +3,7 @@ import type { ProjectData } from '../../api'
 import { PageTabs, useTabParam, type TabDef } from '../../components/Settings'
 import { Empty, ListSkeleton } from '../../components/ui'
 import GitLabSettings from '../../features/gitlab/GitLabSettings'
+import { CustomersTab } from '../../features/support/CustomersTab'
 import { ExportSection } from '../../features/transfer/ProjectTransfer'
 import { useProject, useProjectEvents } from '../../hooks'
 import { errorText, useT } from '../../i18n'
@@ -45,7 +46,7 @@ function ProjectSettings() {
   )
 }
 
-type SettingsTab = 'general' | 'lanes' | 'versions' | 'types' | 'labels' | 'members' | 'integrations'
+type SettingsTab = 'general' | 'lanes' | 'versions' | 'types' | 'labels' | 'members' | 'customers' | 'integrations'
 
 function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boolean }) {
   const t = useT()
@@ -56,6 +57,7 @@ function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boole
     { id: 'types', label: t('type.title') },
     { id: 'labels', label: t('label.title') },
     { id: 'members', label: t('settings.members') },
+    ...(data.project.is_support ? [{ id: 'customers' as const, label: t('support.tab') }] : []),
     { id: 'integrations', label: t('settings.integrations') },
   ]
   const [tab, setTab] = useTabParam(tabs)
@@ -69,6 +71,7 @@ function SettingsTabs({ data, canManage }: { data: ProjectData; canManage: boole
       {tab === 'types' && <TypesTab data={data} />}
       {tab === 'labels' && <LabelsTab data={data} />}
       {tab === 'members' && <MembersTab data={data} canManage={canManage} />}
+      {tab === 'customers' && <CustomersTab data={data} canManage={canManage} />}
       {tab === 'integrations' && <GitLabSettings data={data} canManage={canManage} />}
     </>
   )

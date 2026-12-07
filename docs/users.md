@@ -11,6 +11,9 @@
 
 People only see projects they are a member of (admins see all). Other projects are not reachable, not even by ID.
 
+**Customer accounts** (marked *External* in Administration → Users) belong to a customer of a
+[support board](support.md) and only use the customer portal; they are never members or admins.
+
 Epics, the roadmap and its PDF export are described in [epics-roadmap.md](epics-roadmap.md).
 
 ## Creating users
@@ -26,7 +29,9 @@ Accounts can also be created automatically:
   (accounts are linked by email if linking is enabled).
 - **Project imports in the web UI** create such accounts **deactivated**; an admin activates them first.
 
-Sign-in works with the email address or the username.
+Sign-in works with the email address or the username. **Forgot password?** on the sign-in page sends a link (valid
+2 hours) to choose a new password; it is not offered to team accounts while password sign-in is switched off for
+SSO (admins keep it).
 
 ## Language
 

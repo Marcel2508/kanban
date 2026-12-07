@@ -48,6 +48,28 @@ var publicRoutes = []string{
 	"GET /api/auth/oidc/config",
 	"GET /api/auth/oidc/start",
 	"GET /api/auth/oidc/callback",
+	"POST /api/auth/password/forgot", // same answer for every address, rate-limited
+	"GET /api/auth/password/token",   // authenticated by the one-time link itself
+	"POST /api/auth/password/reset",  // authenticated by the one-time link itself
+}
+
+// customerRoutes are the portal API: customer accounts only (team accounts get 404).
+var customerRoutes = []string{
+	"GET /api/portal/projects",
+	"GET /api/portal/tickets",
+	"POST /api/portal/projects/{key}/tickets",
+	"GET /api/portal/tickets/{key}",
+	"POST /api/portal/tickets/{key}/comments",
+	"POST /api/portal/tickets/{key}/close",
+	"POST /api/portal/tickets/{key}/attachments",
+	"GET /api/portal/attachments/{id}",
+}
+
+// sharedRoutes are the team routes customer accounts may use too (their own profile).
+var sharedRoutes = []string{
+	"GET /api/me",
+	"PATCH /api/me",
+	"POST /api/me/password",
 }
 
 // protectedRoutes require a valid session cookie or API token.
@@ -134,6 +156,16 @@ var protectedRoutes = []string{
 	"GET /api/me/tokens",
 	"POST /api/me/tokens",
 	"DELETE /api/me/tokens/{id}",
+	"POST /api/users/{id}/invite",
+	"GET /api/customers",
+	"POST /api/customers",
+	"PATCH /api/customers/{id}",
+	"GET /api/customers/{id}/accounts",
+	"POST /api/customers/{id}/accounts",
+	"POST /api/projects/{key}/customers",
+	"DELETE /api/projects/{key}/customers/{customerId}",
+	"PATCH /api/attachments/{id}",
+	"GET /api/issues/{key}/portal",
 }
 
 // ownerOnly: project routes a plain member must not use.
@@ -154,6 +186,8 @@ var ownerOnlyRoutes = []string{
 	"DELETE /api/labels/{id}",
 	"PUT /api/projects/{key}/gitlab",
 	"POST /api/projects/{key}/gitlab/secret",
+	"POST /api/projects/{key}/customers",
+	"DELETE /api/projects/{key}/customers/{customerId}",
 }
 
 // adminOnly: routes only global admins may use.
@@ -176,6 +210,8 @@ var adminOnlyRoutes = []string{
 	"POST /api/projects",
 	"DELETE /api/projects/{key}",
 	"POST /api/admin/import",
+	"POST /api/customers",
+	"PATCH /api/customers/{id}",
 }
 
 func splitRoute(r string) (method, pattern string) {
@@ -359,7 +395,7 @@ func TestSecRouteInventoryComplete(t *testing.T) {
 		}
 	}
 	known := map[string]bool{}
-	for _, r := range append(append([]string{}, publicRoutes...), protectedRoutes...) {
+	for _, r := range append(append(append([]string{}, publicRoutes...), protectedRoutes...), customerRoutes...) {
 		known[r] = true
 	}
 	var missing, stale []string
