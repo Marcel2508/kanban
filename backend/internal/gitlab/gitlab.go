@@ -166,7 +166,8 @@ func gitlabTruncate(s string, n int) string {
 
 // ---------- settings ----------
 
-// GetSettings returns the project's GitLab settings (owners).
+// GetSettings returns the project's GitLab settings. Members and viewers see them read-only, without
+// anything of the secret (only whether one is set).
 func (svc *Service) GetSettings(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	p, err := svc.Auth.Project(u, r.PathValue("key"))
 	if err != nil {
@@ -176,7 +177,11 @@ func (svc *Service) GetSettings(w http.ResponseWriter, r *http.Request, u *domai
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, 200, svc.gitlabView(p, g))
+	view := svc.gitlabView(p, g)
+	if !access.CanManage(p.Role) {
+		view.SecretPrefix = ""
+	}
+	httpx.WriteJSON(w, 200, view)
 	return nil
 }
 

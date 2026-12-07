@@ -108,7 +108,7 @@ export default function GitLabSettings({ data, canManage }: { data: ProjectData;
             <div className="gl-secret-row">
               <span className="gl-secret-state">
                 <IconKey />
-                {f.secret_set ? <span>{t('gl.secretSet', { prefix: f.secret_prefix })}</span> : <span className="muted">{t('gl.secretMissing')}</span>}
+                {f.secret_set ? <span>{f.secret_prefix ? t('gl.secretSet', { prefix: f.secret_prefix }) : t('gl.secretSetHidden')}</span> : <span className="muted">{t('gl.secretMissing')}</span>}
               </span>
               {canManage && (
                 <button type="button" className="btn btn-sm" onClick={rotate}>

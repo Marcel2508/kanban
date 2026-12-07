@@ -78,7 +78,7 @@ func refsOf(t *testing.T, c *client, key string) []gitlab.IssueRef {
 func TestGitLabSettingsAuthz(t *testing.T) {
 	f := newFixture(t)
 	var s gitlab.Settings
-	f.viewer.must("GET", "/api/projects/WEB/gitlab", nil, 200, &s)
+	f.owner.must("GET", "/api/projects/WEB/gitlab", nil, 200, &s)
 	if s.Enabled || s.SecretSet || s.Configured || !s.LinkCommits {
 		t.Fatalf("defaults: %+v", s)
 	}
@@ -127,8 +127,21 @@ func TestGitLabSettingsAuthz(t *testing.T) {
 	if !s.Enabled || s.OpenLaneID == nil || !s.LinkCommits {
 		t.Fatalf("partial update: %+v", s)
 	}
+	// members and viewers see the settings read-only, but nothing of the secret
+	f.owner.must("POST", "/api/projects/WEB/gitlab/secret", nil, 200, nil)
+	for _, c := range []*client{f.member, f.viewer} {
+		var rs gitlab.Settings
+		c.must("GET", "/api/projects/WEB/gitlab", nil, 200, &rs)
+		if !rs.SecretSet || rs.SecretPrefix != "" || rs.RepoURL == "" {
+			t.Fatalf("reader sees %+v", rs)
+		}
+	}
 	// admins are owners everywhere
 	f.admin.must("PUT", "/api/projects/WEB/gitlab", map[string]any{"enabled": false}, 200, nil)
+	f.admin.must("GET", "/api/projects/WEB/gitlab", nil, 200, &s)
+	if s.WebhookURL == "" || !s.SecretSet || s.SecretPrefix == "" {
+		t.Fatalf("admin view: %+v", s)
+	}
 }
 
 func TestGitLabSecretRotation(t *testing.T) {

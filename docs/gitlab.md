@@ -19,7 +19,7 @@ Optional, per project. Merge requests and commits are linked to issues automatic
    - **Trigger:** *Push events* and *Merge request events*
 3. Use *Test → Push events* and check that “Last event” is updated in the settings.
 
-Only project owners and admins can change the integration. Members and viewers see the settings without the secret.
+Only project owners and admins can change the integration. Members and viewers see the settings read-only, without anything of the secret (only whether one is set).
 
 ## How issues are detected
 
