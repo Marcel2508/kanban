@@ -59,7 +59,7 @@ describe('roadmap page', () => {
     expect(screen.queryByText('A plain task')).toBeNull()
     // tray: epics without target
     const tray = container.querySelector('.rm-tray')!
-    expect(tray.textContent).toContain('No target date · 1')
+    expect(tray.textContent).toContain('No dates · 1')
     expect(tray.textContent).toContain('Newsletter & CRM')
     // release flags: only versions with a date; released ones green
     const flags = [...container.querySelectorAll('.rm-flag')]
@@ -212,6 +212,19 @@ describe('roadmap page', () => {
     expect(tip.textContent).toContain('1.1 (31 Jan 2027)')
     expect(tip.textContent).toContain('4 of 7 issues done')
     expect(tip.textContent).toContain('Doing')
+  })
+
+  it('an epic with only a start (a customer ticket) runs up to today with an open end', async () => {
+    const ticket = { ...EPICS[3]!, id: 26, key: 'WEB-26', title: 'Login fails', start_date: '2026-11-23' }
+    const { container } = setup({ issues: [...EPICS, ticket] })
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    const b = bar(/^Login fails, since 23 Nov 2026/)
+    expect(b.className).toContain('open-end')
+    // moved by its edges only; the end gives it a target
+    expect(b.className).not.toContain('draggable')
+    expect(b.querySelector('.rm-handle.end')?.getAttribute('title')).toBe('Drag to set a target date')
+    expect(b.parentElement?.querySelector('.rm-end')?.textContent).toContain('open')
+    expect(container.querySelector('.rm-tray')?.textContent).not.toContain('Login fails')
   })
 
   it('progress can be hidden (views for customers): no fill, counts or tooltip line', async () => {
@@ -439,7 +452,7 @@ describe('roadmap empty states', () => {
   })
   it('no epic with a date: message on the timeline, epics in the tray', async () => {
     const { container } = setup({ issues: [EPICS[3]!] })
-    expect(await screen.findByText('No epic has a target date yet.')).toBeTruthy()
+    expect(await screen.findByText('No epic has a date yet.')).toBeTruthy()
     expect(container.querySelector('.rm-tray')?.textContent).toContain('Newsletter & CRM')
   })
 })
@@ -450,7 +463,7 @@ describe('roadmap on phones', () => {
     const { container } = setup()
     await screen.findByRole('heading', { name: 'Roadmap' })
     expect(container.querySelector('.rm-bar')).toBeNull()
-    expect([...container.querySelectorAll('.rm-group h3')].map((h) => h.textContent)).toEqual(['January 2027', 'March 2027', 'No target date'])
+    expect([...container.querySelectorAll('.rm-group h3')].map((h) => h.textContent)).toEqual(['January 2027', 'March 2027', 'No dates'])
     fireEvent.click(screen.getByRole('button', { name: /Blog migration/ }))
     expect(screen.getByTestId('search').textContent).toBe('?issue=WEB-22')
   })

@@ -57,7 +57,7 @@ describe('PDF export', () => {
     expect(view.textContent).not.toContain('Hero & home page redesign')
     // releases and the today line with date
     expect([...view.querySelectorAll('.rmp-flag')].map((f) => f.textContent)).toEqual(['◆ 0.9 2 Nov', '◆ 1.1 31 Jan'])
-    expect(view.querySelector('.rmp-today span')?.textContent).toBe('Today · 30 Nov')
+    expect(view.querySelector('.rmp-todayrow span')?.textContent).toBe('Today · 30 Nov')
     expect(view.querySelector('.rmp-foot')?.textContent).toContain('darker part = progress')
     expect(view.querySelector('style')?.textContent).toContain('size: A4 landscape')
     // the options sit in the preview: nothing printed before asking

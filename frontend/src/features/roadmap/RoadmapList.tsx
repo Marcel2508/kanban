@@ -22,8 +22,8 @@ export function RoadmapList({ rows, epicType, progress, emptyText, onOpen }: {
   return (
     <div className={`rm-list lc-${epicType.color}`}>
       {groups.map((g) => (
-        <section key={g.month ?? 'none'} className="rm-group">
-          <h3>{g.month ? longMonth(g.month, lang) : t('roadmap.noTarget')}</h3>
+        <section key={g.open ? 'open' : g.month ?? 'none'} className="rm-group">
+          <h3>{g.open ? t('roadmap.running') : g.month ? longMonth(g.month, lang) : t('roadmap.noTarget')}</h3>
           {g.rows.map((r) => (
             <button key={r.epic.id} type="button" className={`rm-card ${r.done ? 'done' : ''}`} onClick={() => onOpen(r.epic.key)}>
               <span className="rm-card-top">

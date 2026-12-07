@@ -237,6 +237,8 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
     window.addEventListener('pointerdown', release, true)
   }
 
+  // the end of a bar: its target date, or "open" when none is planned
+  const endText = (d: EpicDates) => (d.open ? t('roadmap.openEnd') : shortDate(d.target, lang))
   const shown = (r: ScheduledRow): EpicDates => (drag?.kind === 'epic' && drag.key === r.epic.key ? applyDrag(drag.mode, datesOf(r), drag.delta) : datesOf(r))
   const releaseDate = (v: Version & { release_date: string }) => (drag?.kind === 'release' && drag.id === v.id ? addDays(drag.orig, drag.delta) : v.release_date)
 
@@ -363,12 +365,13 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                   <div key={r.epic.id} className={`rm-row ${r.done ? 'done' : ''}`} style={{ height: ROW_H }}>
                     <button
                       type="button"
-                      className={`rm-bar ${r.done ? 'done' : ''} ${p.clipStart ? 'clip-l' : ''} ${p.clipEnd ? 'clip-r' : ''} ${canEdit ? 'draggable' : ''}`}
+                      className={`rm-bar ${r.done ? 'done' : ''} ${d.open ? 'open-end' : ''} ${p.clipStart ? 'clip-l' : ''} ${p.clipEnd ? 'clip-r' : ''} ${canEdit && !r.noTarget ? 'draggable' : ''}`}
                       style={{ left, width: w }}
                       aria-label={aria}
                       data-epic={r.epic.key}
                       {...handlers}
-                      onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'move', x0: e.clientX, delta: 0, moved: false })}
+                      // an epic without target moves by its edges only (moving it would invent a target)
+                      onPointerDown={r.noTarget ? undefined : (e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'move', x0: e.clientX, delta: 0, moved: false })}
                     >
                       {progress && <span className="fill" style={{ width: `${r.progress.ratio * 100}%` }} />}
                       <span className="lbl">
@@ -378,11 +381,11 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                         <span className="rm-handle start" title={t('roadmap.dragStart')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'start', x0: e.clientX, delta: 0, moved: false })} />
                       )}
                       {canDrag && !p.clipEnd && (
-                        <span className="rm-handle end" title={t('roadmap.dragEnd')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'end', x0: e.clientX, delta: 0, moved: false })} />
+                        <span className="rm-handle end" title={d.open ? t('roadmap.dragSetTarget') : t('roadmap.dragEnd')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'end', x0: e.clientX, delta: 0, moved: false })} />
                       )}
                     </button>
                     <span className="rm-end" style={{ left: left + w + 8 }}>
-                      {inside ? shortDate(d.target, lang) : <><b>{r.epic.title}</b> {count} · {shortDate(d.target, lang)}</>}
+                      {inside ? endText(d) : <><b>{r.epic.title}</b> {count} · {endText(d)}</>}
                     </span>
                   </div>
                 )
@@ -482,7 +485,7 @@ function Tooltip({ row, index, members, progress, canEdit, epicType, x, view, or
         <dt>{t('roadmap.tip.status')}</dt>
         <dd>{[row.lane?.name, assignee].filter(Boolean).join(' · ')}</dd>
       </dl>
-      <div className="foot">{canEdit ? t('roadmap.tip.hint') : t('roadmap.tip.hintRead')}</div>
+      <div className="foot">{!canEdit ? t('roadmap.tip.hintRead') : row.noTarget ? t('roadmap.tip.hintOpen') : t('roadmap.tip.hint')}</div>
     </div>,
     document.body,
   )

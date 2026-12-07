@@ -35,7 +35,7 @@ describe('epic rows', () => {
     expect(sortScheduled(rows).map((r) => r.epic.title)).toEqual(['Hero', 'Checkout', 'Mobile', 'Blog'])
     expect(unscheduled(rows).map((r) => r.epic.title)).toEqual(['Newsletter'])
     const blog = byTitle('Blog')
-    expect(isScheduled(blog) && datesOf(blog)).toEqual({ start: null, target: '2027-03-15' })
+    expect(isScheduled(blog) && datesOf(blog)).toEqual({ start: null, target: '2027-03-15', open: false })
   })
 })
 
@@ -60,5 +60,25 @@ describe('mobile groups', () => {
     ]
     const g = monthGroups(epicRows(many, types, lanes, versions))
     expect(g.map((x) => [x.month, x.rows.map((r) => r.epic.title)])).toEqual([['2027-01', ['D']], ['2027-02', ['C', 'A', 'B']]])
+  })
+})
+
+describe('epics with a start but no target', () => {
+  const rowsOf = (list: ReturnType<typeof epic>[]) => epicRows(list, types, lanes, versions, '2026-12-07')
+  it('run from the start up to today, with an open end; done ones end at their last change', () => {
+    const [open, done, future] = rowsOf([
+      epic({ id: 21, title: 'Ticket', start_date: '2026-11-20' }),
+      epic({ id: 22, title: 'Closed', start_date: '2026-11-02', lane_id: 3, updated_at: '2026-11-25T10:00:00Z' }),
+      epic({ id: 23, title: 'Later', start_date: '2027-01-10' }),
+    ]).sort((a, b) => a.epic.id - b.epic.id)
+    expect(open).toMatchObject({ target: '2026-12-07', noTarget: true, targetFromVersion: false })
+    expect(isScheduled(open!) && datesOf(open)).toEqual({ start: '2026-11-20', target: '2026-12-07', open: true })
+    expect(isScheduled(done!) && datesOf(done)).toEqual({ start: '2026-11-02', target: '2026-11-25', open: false })
+    // a start in the future: one day, still open
+    expect(isScheduled(future!) && datesOf(future)).toEqual({ start: '2027-01-10', target: '2027-01-10', open: true })
+    expect(unscheduled([open!, done!, future!])).toEqual([])
+    // phones: the running ones first, by start; the done one by its end
+    expect(monthGroups([done!, future!, open!]).map((g) => [g.open ? 'open' : g.month, g.rows.map((r) => r.epic.title)]))
+      .toEqual([['open', ['Ticket', 'Later']], ['2026-11', ['Closed']]])
   })
 })

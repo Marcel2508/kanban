@@ -94,6 +94,8 @@
 .rm-bar.done { --c: var(--tone-done); }
 .rm-bar.clip-l { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
 .rm-bar.clip-r { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-style: dashed; }
+/* no target yet: the bar runs up to today and stays open */
+.rm-bar.open-end, .rmp-bar.open-end { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 2px dotted color-mix(in srgb, var(--c) 70%, transparent); }
 .rm-handle { position: absolute; top: 3px; bottom: 3px; width: 8px; border-radius: 3px; background: var(--bg-elev); border: 1.5px solid var(--c); cursor: ew-resize; opacity: 0; transition: opacity .12s; z-index: 2; box-sizing: border-box; touch-action: none; }
 .rm-handle.start { left: 1px; }
 .rm-handle.end { right: 1px; }
@@ -209,7 +211,8 @@
 .rmp-relline { position: absolute; top: 0; bottom: 0; border-left: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); }
 .rmp-relline.released { border-left-color: color-mix(in srgb, var(--ok) 55%, transparent); }
 .rmp-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--danger); margin-left: -1px; z-index: 2; }
-.rmp-today span { position: absolute; bottom: 6px; left: -1px; transform: translateX(-50%); background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; font-style: normal; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+.rmp-todayrow { position: relative; height: 18px; }
+.rmp-todayrow span { position: absolute; top: 1px; transform: translateX(-50%); background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
 .rmp-bar { position: absolute; top: 10px; height: 28px; box-sizing: border-box; border-radius: 7px; background: color-mix(in srgb, var(--c) 13%, #fff); border: 1px solid color-mix(in srgb, var(--c) 48%, transparent); overflow: hidden; z-index: 1; }
 .rmp-bar .fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--c) 30%, #fff); }
 .rmp-bar .lbl { position: relative; display: block; padding: 0 9px; line-height: 26px; font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--c) 75%, #000); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -95,12 +95,15 @@ page explains how to set one up (owners get a button to the issue types).
 - A **bar** from start to target date; its darker part is the progress (share of done issues). Done epics are green
   and marked ✓.
 - A **milestone ◆** for an epic that has only a target date.
+- An **open bar** for an epic that has only a start date (e.g. a [customer ticket](support.md)): from its start up
+  to today, with a dotted open end and “open” instead of a date; the tooltip says “since …”. Its right edge sets a
+  target date; the bar itself can't be moved. A done epic without target date ends on the day it was last changed.
 - **Releases**: every version with a release date is a flag in the row above the epics, with a dashed line through the
   timeline (released versions are green).
 - A red line marks **today**.
 
-An epic needs a **target date**, its own or the release date of its target version, to be placed on the timeline.
-Epics without one wait in the tray **No target date** below the timeline.
+An epic needs a **date** to be placed on the timeline: a target date (its own or the release date of its target
+version) or a start date. Epics without any wait in the tray **No dates** below the timeline.
 
 Hovering a bar (or focusing it with the keyboard) shows period, target date (and whether it comes from the version),
 target version, progress, status and assignee; a click opens
@@ -150,7 +153,8 @@ version becomes the epic's own once you drag it.
 the epic type preselected.
 
 **On a phone** the roadmap is a list instead of a timeline: epic cards grouped by the month of their target date, with
-period, progress, status and version, and the epics without target date at the end. Tap a card to open the epic;
+period, progress, status and version; running epics without target date come first, the epics without any date
+at the end. Tap a card to open the epic;
 dates are changed in the epic's panel. The filters are there too (hiding single epics only on larger screens); zoom,
 Today and the legend are not.
 

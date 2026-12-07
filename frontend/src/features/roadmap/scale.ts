@@ -217,6 +217,8 @@ export type DragMode = 'move' | 'start' | 'end' | 'milestone'
 export interface EpicDates {
   start: string | null
   target: string
+  /** no target planned: the bar runs up to today with an open end */
+  open?: boolean
 }
 
 /**
@@ -229,9 +231,9 @@ export function applyDrag(mode: DragMode, d: EpicDates, delta: number): EpicDate
       return { start: d.start ? addDays(d.start, delta) : null, target: addDays(d.target, delta) }
     case 'start': {
       const s = addDays(d.start ?? d.target, delta)
-      return { start: s > d.target ? d.target : s, target: d.target }
+      return { ...d, start: s > d.target ? d.target : s }
     }
-    case 'end': {
+    case 'end': { // gives an open bar its target
       const t = addDays(d.target, delta)
       return { start: d.start, target: d.start && t < d.start ? d.start : t }
     }
@@ -274,6 +276,7 @@ export function fullDate(iso: string, lang: Lang): string {
 
 /** "09.11.2026 – 25.01.2027" or just the target for milestones. */
 export function period(d: EpicDates, lang: Lang): string {
+  if (d.open && d.start) return `${lang === 'en' ? 'since' : 'seit'} ${fullDate(d.start, lang)}`
   return d.start && d.start <= d.target ? `${fullDate(d.start, lang)} – ${fullDate(d.target, lang)}` : fullDate(d.target, lang)
 }
 

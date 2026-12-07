@@ -4,14 +4,19 @@
 import type { Issue, IssueType, Lane, Version } from '../../api'
 import { effectiveTarget, epicProgress, epicsOf, type EpicProgress } from '../../lib/epics'
 import { laneTone, type LaneTone } from '../../lib/lanes'
-import type { EpicDates } from './scale'
+import { todayIso, type EpicDates } from './scale'
 
 export interface EpicRow {
   epic: Issue
-  /** effective target: own target date, else the release date of the version (null: tray) */
+  /**
+   * End on the timeline: own target date, else the release date of the version, else (noTarget,
+   * the epic has only a start) today, or the day it was last changed when done. Null: tray.
+   */
   target: string | null
   /** start date; only meaningful with a target (otherwise the epic is a milestone) */
   start: string | null
+  /** started but no target date planned: drawn from the start up to today, with an open end */
+  noTarget: boolean
   /** the target comes from the version's release date */
   targetFromVersion: boolean
   version: Version | undefined
@@ -26,19 +31,30 @@ export type ScheduledRow = EpicRow & { target: string }
 
 export const isScheduled = (r: EpicRow): r is ScheduledRow => r.target !== null
 
-export const datesOf = (r: ScheduledRow): EpicDates => ({ start: r.start && r.start <= r.target ? r.start : null, target: r.target })
+export const datesOf = (r: ScheduledRow): EpicDates => ({
+  start: r.start && r.start <= r.target ? r.start : null,
+  target: r.target,
+  open: r.noTarget && !r.done,
+})
 
-/** Rows for all epics of the project. */
-export function epicRows(issues: Issue[], types: IssueType[], lanes: Lane[], versions: Version[]): EpicRow[] {
+/** Rows for all epics of the project (today: the local date, for epics without target). */
+export function epicRows(issues: Issue[], types: IssueType[], lanes: Lane[], versions: Version[], today = todayIso()): EpicRow[] {
   return epicsOf(issues, types).map((epic) => {
-    const target = effectiveTarget(epic, versions)
+    const planned = effectiveTarget(epic, versions)
     const lane = lanes.find((l) => l.id === epic.lane_id)
     const tone = lane ? laneTone(lane, lanes) : 'todo'
+    // started without a target (e.g. a customer ticket): until today, or until it was last changed when done
+    let target = planned
+    if (!planned && epic.start_date) {
+      const end = tone === 'done' ? todayIso(new Date(epic.updated_at)) : today
+      target = end > epic.start_date ? end : epic.start_date
+    }
     return {
       epic,
       target,
       start: epic.start_date,
-      targetFromVersion: !epic.target_date && !!target,
+      noTarget: !planned && !!target,
+      targetFromVersion: !epic.target_date && !!planned,
       version: versions.find((v) => v.id === epic.version_id),
       lane,
       tone,
@@ -57,7 +73,7 @@ export function sortScheduled(rows: EpicRow[]): ScheduledRow[] {
   })
 }
 
-/** Epics without a target date (the tray), by title. */
+/** Epics without any date (the tray), by title. */
 export const unscheduled = (rows: EpicRow[]) => rows.filter((r) => r.target === null)
 
 /** Versions shown as release flags: those with a release date, by date. */
@@ -68,15 +84,22 @@ export function releases(versions: Version[]): (Version & { release_date: string
 }
 
 export interface MonthGroup {
-  /** YYYY-MM of the targets, or null for the epics without target */
+  /** YYYY-MM of the targets, or null for the running epics (open) and those without dates */
   month: string | null
+  /** started epics without target date, oldest start first */
+  open?: boolean
   rows: EpicRow[]
 }
 
-/** Mobile list: epics grouped by the month of their target, in date order; those without target last. */
+/**
+ * Mobile list: the running epics without target date first, then the epics grouped by the month of
+ * their target, in date order; those without dates last.
+ */
 export function monthGroups(rows: EpicRow[]): MonthGroup[] {
   const groups = new Map<string, EpicRow[]>()
-  const sorted = [...rows.filter(isScheduled)].sort((a, b) => a.target.localeCompare(b.target) || a.epic.title.localeCompare(b.epic.title))
+  const running = rows.filter((r) => r.noTarget && !r.done).sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '') || a.epic.title.localeCompare(b.epic.title))
+  const sorted = [...rows.filter((r) => isScheduled(r) && !running.includes(r)) as ScheduledRow[]]
+    .sort((a, b) => a.target.localeCompare(b.target) || a.epic.title.localeCompare(b.epic.title))
   for (const r of sorted) {
     const m = r.target.slice(0, 7)
     const g = groups.get(m)
@@ -84,6 +107,7 @@ export function monthGroups(rows: EpicRow[]): MonthGroup[] {
     else groups.set(m, [r])
   }
   const out: MonthGroup[] = [...groups].map(([month, rows]) => ({ month, rows }))
+  if (running.length) out.unshift({ month: null, open: true, rows: running })
   const rest = unscheduled(rows)
   if (rest.length) out.push({ month: null, rows: rest })
   return out

@@ -194,7 +194,7 @@ describe('roadmap filters', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 820px'), media: q, addEventListener() {}, removeEventListener() {} }))
     const { container } = setup('?next=3&hide=WEB-18')
     await screen.findByRole('heading', { name: 'Roadmap' })
-    expect([...container.querySelectorAll('.rm-group h3')].map((h) => h.textContent)).toEqual(['No target date'])
+    expect([...container.querySelectorAll('.rm-group h3')].map((h) => h.textContent)).toEqual(['No dates'])
     expect(container.querySelector('.rm-hide')).toBeNull()
     expect(screen.getByRole('button', { name: '1 hidden' })).toBeTruthy()
   })

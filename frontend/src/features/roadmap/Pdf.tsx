@@ -107,7 +107,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
 
   const progressText = (r: ScheduledRow) => (opts.details ? `${r.progress.done}/${r.progress.total}` : `${percent(r.progress)} %`)
 
-  const track = (x: PrintRow, last: boolean) => {
+  const track = (x: PrintRow) => {
     const { r, p } = x
     const prog = opts.progress ? progressText(r) : ''
     let mark
@@ -125,10 +125,12 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
       const label = `${r.done ? '✓ ' : ''}${r.epic.title} ${prog}`
       const inside = labelFits(label, (p.right - p.left) * timeW)
       const flip = !inside && p.right > 0.75
-      const end = inside ? shortDate(r.target, lang) : <><b>{r.epic.title}</b>{prog && ` ${prog}`} · {shortDate(r.target, lang)}</>
+      const open = datesOf(r).open
+      const endText = open ? t('roadmap.openEnd') : shortDate(r.target, lang)
+      const end = inside ? endText : <><b>{r.epic.title}</b>{prog && ` ${prog}`} · {endText}</>
       mark = (
         <>
-          <span className={`rmp-bar ${r.done ? 'done' : ''} ${p.clipStart ? 'clip-l' : ''} ${p.clipEnd ? 'clip-r' : ''}`} style={{ left: pct(p.left), width: pct(p.right - p.left) }}>
+          <span className={`rmp-bar ${r.done ? 'done' : ''} ${open ? 'open-end' : ''} ${p.clipStart ? 'clip-l' : ''} ${p.clipEnd ? 'clip-r' : ''}`} style={{ left: pct(p.left), width: pct(p.right - p.left) }}>
             {opts.progress && <span className="fill" style={{ width: pct(r.progress.ratio) }} />}
             <span className="lbl">{inside ? <>{r.done && '✓ '}{r.epic.title}{prog && <span>{prog}</span>}</> : null}</span>
           </span>
@@ -140,7 +142,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
       <div className="rmp-track">
         {lines.map((f) => <i key={f} className="rmp-vline" style={{ left: pct(f) }} />)}
         {rels.map((v) => <i key={v.id} className={`rmp-relline ${v.released ? 'released' : ''}`} style={{ left: pct(midFraction(v.release_date, range)) }} />)}
-        {showToday && <i className="rmp-today" style={{ left: pct(todayAt) }}>{last && <span>{t('roadmap.todayAt', { d: shortDate(today, lang) })}</span>}</i>}
+        {showToday && <i className="rmp-today" style={{ left: pct(todayAt) }} />}
         {mark}
       </div>
     )
@@ -149,6 +151,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
   const legend = [
     opts.progress ? t('roadmap.pdf.legendBar') : t('roadmap.pdf.legendBarPlain'),
     `◆ ${t('roadmap.pdf.legendMilestone')}`,
+    list.some((x) => datesOf(x.r).open) && t('roadmap.pdf.legendOpen'),
     rels.length > 0 && t('roadmap.pdf.legendRelease'),
     showToday && t('roadmap.pdf.legendToday'),
   ].filter(Boolean)
@@ -214,6 +217,10 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
                       <span key={x.iso} style={{ left: pct(x.left), width: pct(x.width) }}>{x.label}{x.year && <small> {x.year}</small>}</span>
                     ))}
                   </div>
+                  {/* its own row: on the last epic's row the label covered the text next to open bars */}
+                  {showToday && (
+                    <div className="rmp-todayrow"><span style={{ left: pct(todayAt) }}>{t('roadmap.todayAt', { d: shortDate(today, lang) })}</span></div>
+                  )}
                   {rels.length > 0 && (
                     <div className="rmp-rel">
                       {rels.map((v) => (
@@ -227,7 +234,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
               </tr>
             </thead>
             <tbody>
-              {list.map((x, i) => (
+              {list.map((x) => (
                 <tr key={x.r.epic.id} className={`rmp-row ${x.r.done ? 'done' : ''}`}>
                   {opts.details && (
                     <td className="rmp-side">
@@ -235,7 +242,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
                       <div className="l2"><EpicStatus row={x.r} />{opts.progress && <MiniProgress row={x.r} />}</div>
                     </td>
                   )}
-                  <td className="rmp-cell">{track(x, i === list.length - 1)}</td>
+                  <td className="rmp-cell">{track(x)}</td>
                 </tr>
               ))}
             </tbody>
