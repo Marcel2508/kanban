@@ -197,10 +197,13 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
         </Prop>
       )}
       <Prop label={t('issue.reporter')}>
-        <span className="static">
+        <span className="static" title={reporterAccount ? `${reporter} · ${customer?.name}` : undefined}>
           <Avatar id={issue.reporter_id} name={reporter || '?'} size={20} />
-          {reporter || t('app.none')}
-          {reporterAccount && <span className="muted"> · {customer?.name}</span>}
+          {/* one line: name and (customer accounts) their company, shortened together */}
+          <span className="static-text">
+            {reporter || t('app.none')}
+            {reporterAccount && <span className="muted"> · {customer?.name}</span>}
+          </span>
         </span>
       </Prop>
       <Prop label={t('issue.created')}><span className="static" title={formatDate(issue.created_at, lang, true)}>{formatDate(issue.created_at, lang)}</span></Prop>

@@ -58,6 +58,9 @@ An **epic of a support board with a customer** is a customer ticket.
 - For a ticket the team opens (after a phone call, say): create an epic of the customer-ticket type and choose the
   **Customer** in the issue panel. **Contacts** picks which of the customer's accounts get its e-mails. People who
   open a ticket or reply become contacts automatically.
+- A customer ticket starts on the day the request came in: tickets opened in the portal get today as their
+  start date, and so does an epic the team makes a customer ticket, unless it has a start date already or its
+  target date is earlier. The team plans the target date.
 - On the board, epics of a support board are shown by default (Filter → More → Show epics hides them) and carry the
   customer's name. The roadmap shows them like other epics, with their target dates as the team's planning.
 - In the issue panel a banner marks a customer ticket; **Preview as customer** shows it as the portal does.

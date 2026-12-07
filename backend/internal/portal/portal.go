@@ -353,8 +353,9 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		key = projectKey + "-" + strconv.FormatInt(num, 10)
 		now := clock.Stamp(svc.Clock)
 		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, priority, reporter_id, rank, created_at, updated_at, type_id,
-			customer_id, conversation_customer_id, customer_lane_id, customer_done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-			pid, num, title, desc, lane, in.Priority, u.ID, issues.BottomRank(tx, pid), now, now, *typeID, *u.CustomerID, *u.CustomerID, lane)
+			customer_id, conversation_customer_id, customer_lane_id, customer_done, start_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+			pid, num, title, desc, lane, in.Priority, u.ID, issues.BottomRank(tx, pid), now, now, *typeID, *u.CustomerID, *u.CustomerID, lane,
+			svc.Clock.Now().Format("2006-01-02")) // started the day the request came in
 		if err != nil {
 			return err
 		}

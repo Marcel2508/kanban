@@ -666,6 +666,9 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err := p.shareDescriptionFiles(raw, oldDesc); err != nil {
 		return err
 	}
+	if err := p.startTicket(svc.now()); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}

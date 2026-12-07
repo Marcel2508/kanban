@@ -965,3 +965,37 @@ func TestCreateSupportBoard(t *testing.T) {
 		t.Fatalf("support board with sprints: %d %s", st, data)
 	}
 }
+
+// A customer ticket starts the day the request came in (unless it has a start date already, or its
+// target date is earlier).
+func TestCustomerTicketStartDate(t *testing.T) {
+	s := newSupportFixture(t)
+	today := time.Now().Format("2006-01-02")
+	startOf := func(key string) string {
+		var d domain.IssueDetail
+		s.member.must("GET", "/api/issues/"+key, nil, 200, &d)
+		if d.StartDate == nil {
+			return ""
+		}
+		return *d.StartDate
+	}
+	if got := startOf(s.newTicket(s.carl, "Opened in the portal").Key); got != today {
+		t.Fatalf("portal ticket starts %q, want %q", got, today)
+	}
+	var pd projectData
+	s.owner.must("GET", "/api/projects/WEB", nil, 200, &pd)
+	et := epicType(t, pd).ID
+	call := s.createIssue(s.member, map[string]any{"title": "Call", "type_id": et})
+	s.member.must("PATCH", "/api/issues/"+call.Key, map[string]any{"customer_id": s.acme}, 200, nil)
+	if got := startOf(call.Key); got != today {
+		t.Fatalf("epic made a ticket starts %q, want %q", got, today)
+	}
+	planned := s.createIssue(s.member, map[string]any{"title": "Planned", "type_id": et, "start_date": "2026-01-05"})
+	late := s.createIssue(s.member, map[string]any{"title": "Overdue", "type_id": et, "target_date": "2020-01-31"})
+	for _, k := range []string{planned.Key, late.Key} {
+		s.member.must("PATCH", "/api/issues/"+k, map[string]any{"customer_id": s.acme}, 200, nil)
+	}
+	if a, b := startOf(planned.Key), startOf(late.Key); a != "2026-01-05" || b != "" {
+		t.Fatalf("kept start %q, start after target %q", a, b)
+	}
+}

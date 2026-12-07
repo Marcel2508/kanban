@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // CustomerMail queues the e-mails to a customer ticket's contacts (implemented by *notify.Service).
@@ -336,6 +337,24 @@ func (p *issuePatch) shareDescriptionFiles(raw map[string]json.RawMessage, befor
 		before = ""
 	}
 	return ShareDescriptionFiles(p.tx, p.issue.ID, after, before)
+}
+
+// startTicket gives an epic that just became a customer ticket today as its start date, the day
+// the request came in: only if it has none, and not after its target date.
+func (p *issuePatch) startTicket(now time.Time) error {
+	if !p.becameTicket {
+		return nil
+	}
+	today := now.Format("2006-01-02")
+	res, err := p.tx.Exec(`UPDATE issues SET start_date = ? WHERE id = ? AND start_date IS NULL AND (target_date IS NULL OR target_date >= ?)`,
+		today, p.issue.ID, today)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return p.record("start_date", "", today)
+	}
+	return nil
 }
 
 // customerTicketDone sends what follows a change of the customer fields (after the commit): the
