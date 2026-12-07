@@ -166,17 +166,11 @@ func (svc *Service) inviteBase(r *http.Request, u *domain.User, projectKey strin
 	return svc.Site.RequestURL(r)
 }
 
-// errNoMail refuses invitations while e-mail is not set up: the link would never arrive.
-var errNoMail = httpx.NewError(409, "smtp_not_configured", "e-mail is not configured (Administration → E-mail)")
-
-// invitesPerWindow limits the invitation e-mails one person sends within the limiter window.
+// invitesPerWindow limits the invitations one person sends within the limiter window.
 const invitesPerWindow = 30
 
-// inviteAllowed checks the mail setup and counts one invitation e-mail of u.
+// inviteAllowed counts one invitation of u.
 func (svc *Service) inviteAllowed(u *domain.User) error {
-	if !svc.Mailer.Configured() {
-		return errNoMail
-	}
 	key := "invite:" + strconv.FormatInt(u.ID, 10)
 	if svc.Limiter.Blocked(key, invitesPerWindow) {
 		return httpx.NewError(429, "too_many_attempts", "too many invitations, try again later")
@@ -185,8 +179,30 @@ func (svc *Service) inviteAllowed(u *domain.User) error {
 	return nil
 }
 
+// Invitation is the answer to an invitation: the link (valid InviteTTL) for the inviter to pass on
+// when the e-mail doesn't arrive, and whether an e-mail went out (not without SMTP).
+type Invitation struct {
+	domain.Contact
+	InviteURL string `json:"invite_url"`
+	Mailed    bool   `json:"mailed"`
+}
+
+// sendInvite e-mails the invitation link if e-mail is set up and answers it to the inviter.
+func (svc *Service) sendInvite(w http.ResponseWriter, r *http.Request, u, acc *domain.User, project, token string, status int) {
+	link := setPasswordLink(svc.inviteBase(r, u, project), token)
+	mailed := svc.AccountMail != nil && svc.Mailer.Configured()
+	if mailed {
+		svc.AccountMail.Invite(acc, u.Name, acc.CustomerName, link)
+	}
+	httpx.WriteJSON(w, status, Invitation{
+		Contact:   domain.Contact{ID: acc.ID, Name: acc.Name, Email: acc.Email, IsActive: true, Pending: true},
+		InviteURL: link, Mailed: mailed,
+	})
+}
+
 // InviteAccount serves POST /api/customers/{id}/accounts {email, name, lang, project}: creates a
-// customer account without password and e-mails the invitation (link valid 14 days).
+// customer account without password and e-mails the invitation (link valid 14 days); the inviter
+// gets the link too.
 func (svc *Service) InviteAccount(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	cid, err := svc.manageableCustomer(r, u)
 	if err != nil {
@@ -256,16 +272,13 @@ func (svc *Service) InviteAccount(w http.ResponseWriter, r *http.Request, u *dom
 	if err != nil {
 		return err
 	}
-	if svc.AccountMail != nil {
-		svc.AccountMail.Invite(acc, u.Name, acc.CustomerName, setPasswordLink(svc.inviteBase(r, u, in.Project), token))
-	}
-	httpx.WriteJSON(w, 201, domain.Contact{ID: acc.ID, Name: acc.Name, Email: acc.Email, IsActive: true, Pending: true})
+	svc.sendInvite(w, r, u, acc, in.Project, token, 201)
 	return nil
 }
 
 // ResendInvite serves POST /api/users/{id}/invite {project}: a new invitation link for a customer
-// account that has not chosen a password yet (the old link stops working). Accounts with a password
-// use "Forgot password" themselves.
+// account that has not chosen a password yet (the old link stops working), e-mailed and answered
+// like an invitation. Accounts with a password use "Forgot password" themselves.
 func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := httpx.PathInt(r, "id")
 	if err != nil {
@@ -299,9 +312,6 @@ func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *doma
 	if err != nil {
 		return err
 	}
-	if svc.AccountMail != nil {
-		svc.AccountMail.Invite(acc, u.Name, acc.CustomerName, setPasswordLink(svc.inviteBase(r, u, in.Project), token))
-	}
-	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
+	svc.sendInvite(w, r, u, acc, in.Project, token, 200)
 	return nil
 }

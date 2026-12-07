@@ -106,27 +106,32 @@ func (svc *Service) setSupport(p *domain.Project, on bool, u *domain.User) error
 		if !on || planning.EpicTypeID(tx, p.ID) != nil {
 			return nil
 		}
-		var pos int
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(position), -1) + 1 FROM issue_types WHERE project_id = ?`, p.ID).Scan(&pos); err != nil {
+		return addRequestType(tx, p.ID, u.Lang)
+	})
+}
+
+// addRequestType gives a support board its epic type for customer tickets, named in lang.
+func addRequestType(tx *sql.Tx, pid int64, lang string) error {
+	var pos int
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(position), -1) + 1 FROM issue_types WHERE project_id = ?`, pid).Scan(&pos); err != nil {
+		return err
+	}
+	names := requestTypeNames["de"]
+	if lang == "en" {
+		names = requestTypeNames["en"]
+	}
+	for i := 2; i <= 20; i++ {
+		names = append(names, names[0]+" "+strconv.Itoa(i))
+	}
+	// The first free name wins ("Request", "Customer request", "Request 2" …).
+	for _, name := range names {
+		_, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, is_epic, created_at) VALUES (?, ?, 'question', 'purple', ?, 0, 1, ?)`,
+			pid, name, pos, store.Now())
+		if !store.IsUniqueErr(err) {
 			return err
 		}
-		names := requestTypeNames["de"]
-		if u.Lang == "en" {
-			names = requestTypeNames["en"]
-		}
-		for i := 2; i <= 20; i++ {
-			names = append(names, names[0]+" "+strconv.Itoa(i))
-		}
-		// The first free name wins ("Request", "Customer request", "Request 2" …).
-		for _, name := range names {
-			_, err := tx.Exec(`INSERT INTO issue_types (project_id, name, icon, color, position, is_default, is_epic, created_at) VALUES (?, ?, 'question', 'purple', ?, 0, 1, ?)`,
-				p.ID, name, pos, store.Now())
-			if !store.IsUniqueErr(err) {
-				return err
-			}
-		}
-		return httpx.NewError(409, "type_exists", "no free name for the customer ticket type; make one type the epic type first")
-	})
+	}
+	return httpx.NewError(409, "type_exists", "no free name for the customer ticket type; make one type the epic type first")
 }
 
 // supportBoard loads project {key} for an owner and requires it to be a support board.

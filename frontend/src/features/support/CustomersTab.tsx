@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { qk, type ProjectCustomer, type ProjectData } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { Select } from '../../components/Picker'
-import { Avatar, ErrorNote, Field, Modal, toast } from '../../components/ui'
+import { Avatar, CopyField, ErrorNote, Field, Modal } from '../../components/ui'
 import { useInvalidate, useMeData, useRun, useSubmit } from '../../hooks'
 import { useT } from '../../i18n'
-import { addProjectCustomer, inviteAccount, listCustomers, removeProjectCustomer, resendInvite } from './api'
+import { addProjectCustomer, inviteAccount, listCustomers, removeProjectCustomer, resendInvite, type Invitation } from './api'
 import './support.css'
 
 /**
@@ -25,6 +25,7 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
   const [pick, setPick] = useState('')
   const [name, setName] = useState('')
   const [inviting, setInviting] = useState<ProjectCustomer | null>(null)
+  const [sent, setSent] = useState<Invitation | null>(null)
   const refresh = () => {
     invalidate.project(key)
     invalidate.customers()
@@ -40,7 +41,10 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
     const ok = await confirmDialog({ title: t('support.removeTitle', { name: c.name }), message: t('support.removeMessage', { name: c.name }), confirmLabel: t('support.removeCustomer'), danger: true })
     if (ok && (await run(() => removeProjectCustomer(key, c.id))).ok) refresh()
   }
-  const resend = (id: number, email: string) => run(() => resendInvite(id, key), t('support.invited', { email }))
+  const resend = async (id: number) => {
+    const res = await run(() => resendInvite(id, key))
+    if (res.ok) setSent(res.value)
+  }
 
   return (
     <section className="card-section">
@@ -65,7 +69,7 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
                       {a.pending && <span className="cust-tag pending">{t('support.pending')}</span>}
                       {!a.is_active && <span className="cust-tag">{t('support.inactive')}</span>}
                       {canManage && a.is_active && a.pending && (
-                        <button type="button" className="link-btn" onClick={() => resend(a.id, a.email)}>{t('support.resend')}</button>
+                        <button type="button" className="link-btn" onClick={() => resend(a.id)}>{t('support.resend')}</button>
                       )}
                     </span>
                   </li>
@@ -88,22 +92,23 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
           </form>
         </div>
       )}
-      {inviting && <InviteModal customer={inviting} projectKey={key} onClose={() => setInviting(null)} onDone={refresh} />}
+      {inviting && <InviteModal customer={inviting} projectKey={key} onClose={() => setInviting(null)} onDone={(inv) => { refresh(); setSent(inv) }} />}
+      {sent && <InviteLinkModal invitation={sent} onClose={() => setSent(null)} />}
     </section>
   )
 }
 
-function InviteModal({ customer, projectKey, onClose, onDone }: { customer: ProjectCustomer; projectKey: string; onClose: () => void; onDone: () => void }) {
+function InviteModal({ customer, projectKey, onClose, onDone }: { customer: ProjectCustomer; projectKey: string; onClose: () => void; onDone: (inv: Invitation) => void }) {
   const t = useT()
   const me = useMeData()
   const { busy, error, submit } = useSubmit()
   const [f, setF] = useState({ name: '', email: '', lang: me.user.lang as string })
   const send = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!(await submit(() => inviteAccount(customer.id, { ...f, project: projectKey })))) return
-    toast(t('support.invited', { email: f.email }))
-    onDone()
+    let inv: Invitation | undefined
+    if (!(await submit(async () => { inv = await inviteAccount(customer.id, { ...f, project: projectKey }) })) || !inv) return
     onClose()
+    onDone(inv)
   }
   return (
     <Modal title={t('support.inviteTitle', { name: customer.name })} onClose={onClose}>
@@ -120,6 +125,21 @@ function InviteModal({ customer, projectKey, onClose, onDone }: { customer: Proj
           <button className="btn btn-primary" disabled={busy}>{t('support.invite')}</button>
         </div>
       </form>
+    </Modal>
+  )
+}
+
+/** After an invitation: the link to pass on yourself, when the e-mail doesn't arrive or e-mail isn't set up. */
+function InviteLinkModal({ invitation: inv, onClose }: { invitation: Invitation; onClose: () => void }) {
+  const t = useT()
+  return (
+    <Modal title={t('support.linkTitle', { name: inv.name })} onClose={onClose}>
+      <div className="stack">
+        <p>{inv.mailed ? t('support.linkMailed', { email: inv.email }) : t('support.linkNoMail', { name: inv.name })}</p>
+        <CopyField value={inv.invite_url} label={t('app.copyLink')} />
+        <p className="muted small">{t('support.linkHint')}</p>
+        <div className="row-end"><button type="button" className="btn btn-primary" onClick={onClose}>{t('app.close')}</button></div>
+      </div>
     </Modal>
   )
 }

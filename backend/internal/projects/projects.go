@@ -51,9 +51,10 @@ type Input struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	UseSprints  bool   `json:"use_sprints"`
+	IsSupport   bool   `json:"is_support"` // a support board (no sprints; gets an epic type for customer tickets)
 }
 
-// Insert creates a project with the default lanes (in the creator's language) and makes
+// Insert creates a project with the default lanes and types (in the creator's language) and makes
 // ownerID its owner. It validates key and name and runs inside the caller's transaction.
 func Insert(tx *sql.Tx, in Input, ownerID int64, lang string) (int64, error) {
 	in.Key = strings.ToUpper(strings.TrimSpace(in.Key))
@@ -70,8 +71,11 @@ func Insert(tx *sql.Tx, in Input, ownerID int64, lang string) (int64, error) {
 	if in.Name == "" {
 		return 0, httpx.BadRequest("name required")
 	}
-	res, err := tx.Exec(`INSERT INTO projects (key, name, description, use_sprints, created_at) VALUES (?, ?, ?, ?, ?)`,
-		in.Key, in.Name, strings.TrimSpace(in.Description), in.UseSprints, store.Now())
+	if in.IsSupport && in.UseSprints {
+		return 0, errSupportSprints
+	}
+	res, err := tx.Exec(`INSERT INTO projects (key, name, description, use_sprints, is_support, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		in.Key, in.Name, strings.TrimSpace(in.Description), in.UseSprints, in.IsSupport, store.Now())
 	if store.IsUniqueErr(err) {
 		return 0, httpx.NewError(409, "key_exists", "project key already exists")
 	}
@@ -93,6 +97,11 @@ func Insert(tx *sql.Tx, in Input, ownerID int64, lang string) (int64, error) {
 	}
 	if err := planning.InsertDefaultTypes(tx, pid, lang); err != nil {
 		return 0, err
+	}
+	if in.IsSupport {
+		if err := addRequestType(tx, pid, lang); err != nil {
+			return 0, err
+		}
 	}
 	return pid, nil
 }

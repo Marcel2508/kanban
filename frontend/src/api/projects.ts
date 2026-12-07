@@ -9,6 +9,8 @@ export interface ProjectCreate {
   key: string
   description: string
   use_sprints: boolean
+  /** a support board (no sprints) */
+  is_support?: boolean
 }
 export const createProject = (body: ProjectCreate) => post<Project>('/projects', body)
 

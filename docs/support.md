@@ -7,7 +7,8 @@ never sees.
 
 ## Turning it on
 
-Project settings → **General** → **Support board** (owners). This
+**Support board** when creating a project (Administration → Projects → New project), or later under Project
+settings → **General** (owners). This
 
 - switches sprints off (work that belongs in a sprint lives in an internal project and is [linked](links.md) to
   the ticket),
@@ -33,10 +34,11 @@ and never anything internal.
   tickets stay, internal until it gets access again). Giving an *existing* customer access to another board is
   for admins, because its accounts then see their tickets there too.
 - **Invite person**: name, e-mail and the language of the e-mails. The person gets an e-mail with a link (valid
-  14 days) to choose a password; until then the account is marked "Invited", and "Send the invitation again"
-  sends a new link. Owners invite people only into customers whose boards they all own, and not with an address
-  of the team's single sign-on domain; otherwise an admin does. Inviting needs working e-mail
-  (Administration → E-mail).
+  14 days, works once) to choose a password; until then the account is marked "Invited", and "Send the
+  invitation again" makes a new link (the old one stops working). After both, the dialog shows the link with
+  **Copy link**, for when the e-mail doesn't arrive or e-mail isn't set up (then nothing is mailed and the link
+  is the only way). Treat it like a password. Owners invite people only into customers whose boards they all
+  own, and not with an address of the team's single sign-on domain; otherwise an admin does.
 - An e-mail address belongs to either a team account or a customer account, never both.
 - Administration → **Users** lists customer accounts too, marked "External · Acme Corp" (filter All / Team /
   External). Admins deactivate or delete them there; deleting a customer account also removes its name ("Former

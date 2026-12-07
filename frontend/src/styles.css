@@ -777,6 +777,8 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .project-table .cell-badge { width: 44px; }
 .project-table .cell-link { width: 160px; text-align: right; }
 .project-table .cell-link .btn svg, .project-table .sprints-inline { display: none; }
+.project-table .cell-sprints { white-space: nowrap; }
+.project-table .cell-sprints .badge + .badge, .project-table .sprints-inline .badge + .badge { margin-left: 4px; }
 .lane-list { display: flex; flex-direction: column; }
 .lane-row { display: grid; grid-template-columns: 28px 20px 1fr 120px 92px 32px; gap: 10px; align-items: center; padding: 6px 0; background: var(--bg-elev); border-radius: var(--r); }
 .lane-row-head { padding-bottom: 2px; }

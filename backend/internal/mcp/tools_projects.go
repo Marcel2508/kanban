@@ -21,7 +21,7 @@ var toolWhoami = tool{
 		}
 		ps := []map[string]any{}
 		for _, p := range me.Projects {
-			ps = append(ps, map[string]any{"key": p.Key, "name": p.Name, "role": p.Role, "uses_sprints": p.UseSprints})
+			ps = append(ps, map[string]any{"key": p.Key, "name": p.Name, "role": p.Role, "uses_sprints": p.UseSprints, "support_board": p.IsSupport})
 		}
 		return map[string]any{"username": me.User.Username, "name": me.User.Name, "email": me.User.Email, "is_admin": me.User.IsAdmin, "projects": ps}, nil
 	},
@@ -38,7 +38,7 @@ var toolListProjects = tool{
 		}
 		out := []map[string]any{}
 		for _, p := range ps {
-			out = append(out, map[string]any{"key": p.Key, "name": p.Name, "description": p.Description, "your_role": p.Role, "uses_sprints": p.UseSprints})
+			out = append(out, map[string]any{"key": p.Key, "name": p.Name, "description": p.Description, "your_role": p.Role, "uses_sprints": p.UseSprints, "support_board": p.IsSupport})
 		}
 		return map[string]any{"projects": out}, nil
 	},
@@ -100,7 +100,7 @@ var toolGetProject = tool{
 		out := map[string]any{
 			"versions": versions, "labels": labels, "issue_types": types,
 			"key": b.Project.Key, "name": b.Project.Name, "description": b.Project.Description,
-			"uses_sprints": b.Project.UseSprints, "your_role": b.Project.Role,
+			"uses_sprints": b.Project.UseSprints, "support_board": b.Project.IsSupport, "your_role": b.Project.Role,
 			"estimation_unit": b.Project.Estimation,
 			"statuses":        lanes, "members": members, "sprints": sprints,
 			"url": c.base + "/p/" + b.Project.Key + "/board",

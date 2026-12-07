@@ -828,13 +828,39 @@ func TestPortalLanes(t *testing.T) {
 	waitFor(t, "status notification", func() bool { return hasNotification(s.member, "status", tk.Key) })
 }
 
-func TestPortalInviteNeedsMail(t *testing.T) {
+func TestPortalInviteWithoutMail(t *testing.T) {
 	f := newFixture(t)
 	f.owner.must("PATCH", "/api/projects/WEB", map[string]any{"is_support": true}, 200, nil)
 	var cs []projects.ProjectCustomer
 	f.owner.must("POST", "/api/projects/WEB/customers", map[string]any{"name": "Acme"}, 200, &cs)
-	if st, data := f.owner.do("POST", "/api/customers/"+itoa(cs[0].ID)+"/accounts", map[string]any{"email": "a@customer.test", "name": "A"}); st != 409 || errCode(data) != "smtp_not_configured" {
-		t.Fatalf("invite without SMTP: %d %s", st, data)
+	// without SMTP the inviter gets the link to pass on
+	var inv auth.Invitation
+	f.owner.must("POST", "/api/customers/"+itoa(cs[0].ID)+"/accounts", map[string]any{"email": "a@customer.test", "name": "A", "project": "WEB"}, 201, &inv)
+	m := linkRe.FindStringSubmatch(inv.InviteURL)
+	if inv.Mailed || !inv.Pending || m == nil {
+		t.Fatalf("invitation: %+v", inv)
+	}
+	c := f.client()
+	c.must("POST", "/api/auth/password/reset", map[string]any{"token": m[1], "password": "customer-pass-1"}, 200, nil)
+	var me domain.User
+	c.must("GET", "/api/me", nil, 200, &struct {
+		User *domain.User `json:"user"`
+	}{&me})
+	if me.Email != "a@customer.test" {
+		t.Fatalf("signed in as %+v", me)
+	}
+	// a new link replaces the old one; an account with a password gets none
+	f.owner.must("POST", "/api/customers/"+itoa(cs[0].ID)+"/accounts", map[string]any{"email": "b@customer.test", "name": "B", "project": "WEB"}, 201, &inv)
+	old := inv.InviteURL
+	f.owner.must("POST", "/api/users/"+itoa(inv.ID)+"/invite", map[string]any{"project": "WEB"}, 200, &inv)
+	if inv.InviteURL == "" || inv.InviteURL == old || inv.Mailed {
+		t.Fatalf("new link: %+v", inv)
+	}
+	if st, _ := f.client().do("POST", "/api/auth/password/token", map[string]any{"token": linkRe.FindStringSubmatch(old)[1]}); st != 400 {
+		t.Fatalf("old link still works: %d", st)
+	}
+	if st, data := f.owner.do("POST", "/api/users/"+itoa(me.ID)+"/invite", map[string]any{"project": "WEB"}); st != 409 || errCode(data) != "account_active" {
+		t.Fatalf("link for an active account: %d %s", st, data)
 	}
 }
 
@@ -908,5 +934,34 @@ func TestPortalStatusMails(t *testing.T) {
 	s.app.db.QueryRow(`SELECT MIN(id) FROM issue_log WHERE id > ?`, last).Scan(&next)
 	if next <= last+1 {
 		t.Fatalf("issue_log id reused: last %d, next %d", last, next)
+	}
+}
+
+// A project can be created as a support board: no sprints, an epic type for customer tickets.
+func TestCreateSupportBoard(t *testing.T) {
+	f := newFixture(t)
+	var p domain.Project
+	f.admin.must("POST", "/api/projects", map[string]any{"key": "HELP", "name": "Help desk", "is_support": true}, 201, &p)
+	if !p.IsSupport || p.UseSprints {
+		t.Fatalf("support board: %+v", p)
+	}
+	var data struct {
+		IssueTypes []domain.IssueType `json:"issue_types"`
+	}
+	f.admin.must("GET", "/api/projects/HELP", nil, 200, &data)
+	epics := 0
+	for _, ty := range data.IssueTypes {
+		if ty.IsEpic {
+			epics++
+			if ty.Name != "Anfrage" && ty.Name != "Request" {
+				t.Fatalf("request type: %+v", ty)
+			}
+		}
+	}
+	if epics != 1 {
+		t.Fatalf("epic types: %+v", data.IssueTypes)
+	}
+	if st, data := f.admin.do("POST", "/api/projects", map[string]any{"key": "BOTH", "name": "Both", "is_support": true, "use_sprints": true}); st != 400 || errCode(data) != "support_no_sprints" {
+		t.Fatalf("support board with sprints: %d %s", st, data)
 	}
 }

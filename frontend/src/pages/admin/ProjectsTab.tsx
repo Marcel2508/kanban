@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { createProject, type ProjectCreate } from '../../api'
+import { createProject, type Project, type ProjectCreate } from '../../api'
 import { SettingsSection } from '../../components/Settings'
 import { ErrorNote, Field, IconGear, IconPlus, ListSkeleton, Modal, Toggle } from '../../components/ui'
 import { ImportProjectModal } from '../../features/transfer/ProjectTransfer'
@@ -33,10 +33,10 @@ export function ProjectsTab() {
               <td className="cell-badge"><span className="project-badge">{projectBadge(p.key)}</span></td>
               <td className="cell-project">
                 <Link to={`/p/${p.key}/board`} className="strong" style={{ color: 'var(--text)' }}>{p.name}</Link> <span className="issue-key">{p.key}</span>
-                {p.use_sprints && <span className="badge sprints-inline">{t('admin.usesSprints')}</span>}
+                <span className="sprints-inline"><KindBadges p={p} /></span>
                 <div className="muted small">{p.description}</div>
               </td>
-              <td className="cell-sprints">{p.use_sprints && <span className="badge">{t('admin.usesSprints')}</span>}</td>
+              <td className="cell-sprints"><KindBadges p={p} /></td>
               <td className="cell-link">
                 <Link className="btn btn-sm btn-ghost" to={`/p/${p.key}/settings`} aria-label={t('nav.settings')}><IconGear /><span className="link-text">{t('nav.settings')}</span></Link>
               </td>
@@ -50,11 +50,22 @@ export function ProjectsTab() {
   )
 }
 
+/** What kind of project it is: sprints, support board. */
+function KindBadges({ p }: { p: Project }) {
+  const t = useT()
+  return (
+    <>
+      {p.is_support && <span className="badge">{t('support.board')}</span>}
+      {p.use_sprints && <span className="badge">{t('admin.usesSprints')}</span>}
+    </>
+  )
+}
+
 function NewProjectModal({ onClose }: { onClose: () => void }) {
   const t = useT()
   const invalidate = useInvalidate()
-  const { error, submit } = useSubmit()
-  const [f, setF] = useState<ProjectCreate>({ name: '', key: '', description: '', use_sprints: false })
+  const { busy, error, submit } = useSubmit()
+  const [f, setF] = useState<ProjectCreate>({ name: '', key: '', description: '', use_sprints: false, is_support: false })
   const [keyTouched, setKeyTouched] = useState(false)
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -76,11 +87,15 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
         </div>
         <p className="muted small">{t('settings.projectKeyHint')}</p>
         <Field label={t('settings.description')}><textarea className="input" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-        <Toggle checked={f.use_sprints} onChange={(use_sprints) => setF({ ...f, use_sprints })} title={t('settings.useSprints')} hint={t('settings.useSprintsHint')} />
+        {/* as in the project settings: a support board runs without sprints */}
+        <Toggle checked={!!f.is_support} onChange={(is_support) => setF({ ...f, is_support, use_sprints: is_support ? false : f.use_sprints })}
+          title={t('support.board')} hint={t('support.boardHint')} />
+        <Toggle disabled={f.is_support} checked={f.use_sprints && !f.is_support} onChange={(use_sprints) => setF({ ...f, use_sprints })} title={t('settings.useSprints')}
+          hint={f.is_support ? t('support.sprintsOff') : t('settings.useSprintsHint')} />
         <ErrorNote error={error} />
         <div className="row-end">
           <button type="button" className="btn" onClick={onClose}>{t('app.cancel')}</button>
-          <button className="btn btn-primary">{t('app.create')}</button>
+          <button className="btn btn-primary" disabled={busy}>{t('app.create')}</button>
         </div>
       </form>
     </Modal>
