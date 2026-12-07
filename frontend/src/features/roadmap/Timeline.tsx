@@ -46,6 +46,8 @@ interface Props {
   today: string
   /** incremented by the "Today" button: scroll to today */
   todayTick: number
+  /** shows the epics' progress (bar fill, "x of y", tooltip) */
+  progress: boolean
   canEdit: boolean
   /** shown instead of rows when there are none */
   emptyText: ReactNode
@@ -57,7 +59,7 @@ interface Props {
   onAddRelease: (name: string, date: string) => Promise<boolean>
 }
 
-export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedRange, today, todayTick, canEdit, emptyText, onOpen, onHide, actions, onAddRelease }: Props) {
+export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedRange, today, todayTick, progress, canEdit, emptyText, onOpen, onHide, actions, onAddRelease }: Props) {
   const t = useT()
   const lang = useLang()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -264,7 +266,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
             <div key={r.epic.id} className="rm-srow-wrap" style={{ height: ROW_H }}>
               <button type="button" className={`rm-srow ${r.done ? 'done' : ''}`} onClick={() => onOpen(r.epic.key)}>
                 <span className="l1"><TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span><span className="t">{r.epic.title}</span></span>
-                <span className="l2"><EpicStatus row={r} /><MiniProgress row={r} /></span>
+                <span className="l2"><EpicStatus row={r} />{progress && <MiniProgress row={r} />}</span>
               </button>
               <button type="button" className="rm-hide" title={t('roadmap.hide')} aria-label={t('roadmap.hideEpic', { t: r.epic.title })} onClick={() => onHide(r.epic.key)}>
                 <IconEyeOff />
@@ -325,7 +327,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                 const d = shown(r)
                 const p = placement(d.start, d.target, range)
                 const { done, total } = r.progress
-                const count = `${done}/${total}`
+                const count = progress ? `${done}/${total}` : ''
                 const handlers = {
                   onClick: () => click(r.epic.key),
                   onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setHover(r.epic.key) },
@@ -348,14 +350,14 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                         onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'milestone', x0: e.clientX, delta: 0, moved: false })}
                       />
                       <span className="rm-dlabel" style={{ left: px(p.at) + 14 }}>
-                        {r.epic.title}<span>{shortDate(d.target, lang)} · {count}</span>
+                        {r.epic.title}<span>{shortDate(d.target, lang)}{count && ` · ${count}`}</span>
                       </span>
                     </div>
                   )
                 }
                 const left = px(p.left)
                 const w = Math.max(6, px(p.right) - left)
-                const label = `${r.done ? '✓ ' : ''}${r.epic.title} ${count}`
+                const label = `${r.done ? '✓ ' : ''}${r.epic.title}${count && ` ${count}`}`
                 const inside = labelFits(label, w)
                 return (
                   <div key={r.epic.id} className={`rm-row ${r.done ? 'done' : ''}`} style={{ height: ROW_H }}>
@@ -368,9 +370,9 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                       {...handlers}
                       onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'move', x0: e.clientX, delta: 0, moved: false })}
                     >
-                      <span className="fill" style={{ width: `${r.progress.ratio * 100}%` }} />
+                      {progress && <span className="fill" style={{ width: `${r.progress.ratio * 100}%` }} />}
                       <span className="lbl">
-                        {inside ? <>{r.done && '✓ '}{r.epic.title}<span>{count}</span></> : r.done && w >= 24 ? '✓' : null}
+                        {inside ? <>{r.done && '✓ '}{r.epic.title}{count && <span>{count}</span>}</> : r.done && w >= 24 ? '✓' : null}
                       </span>
                       {canDrag && !p.clipStart && (
                         <span className="rm-handle start" title={t('roadmap.dragStart')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'start', x0: e.clientX, delta: 0, moved: false })} />
@@ -389,7 +391,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
 
             {draggedEpic && <DragLabel row={draggedEpic} dates={shown(draggedEpic)} index={rows.indexOf(draggedEpic)} range={range} width={width} />}
             {hovered >= 0 && origin && (
-              <Tooltip row={rows[hovered]!} index={hovered} members={members} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} origin={origin} />
+              <Tooltip row={rows[hovered]!} index={hovered} members={members} progress={progress} canEdit={canEdit} epicType={epicType} x={tipX(rows[hovered]!, range, width)} view={vis} origin={origin} />
             )}
             {pop && origin && <ReleasePopover date={pop} x={px(midFraction(pop, range))} view={vis} origin={origin} onClose={() => setPop(null)} onCreate={onAddRelease} />}
           </div>
@@ -444,12 +446,13 @@ function DragLabel({ row, dates, index, range, width }: { row: ScheduledRow; dat
 /** Rough height of the tooltip (px), to decide whether it fits below its row. */
 const TIP_H = 200
 
-function Tooltip({ row, index, members, canEdit, epicType, x, view, origin }: {
+function Tooltip({ row, index, members, progress, canEdit, epicType, x, view, origin }: {
   row: ScheduledRow
   /** viewport position of the timeline's top-left corner (the tooltip is portalled to the body) */
   origin: { x: number; y: number }
   index: number
   members: Member[]
+  progress: boolean
   canEdit: boolean
   epicType: IssueType
   x: number
@@ -472,8 +475,10 @@ function Tooltip({ row, index, members, canEdit, epicType, x, view, origin }: {
         <dt>{dates.start ? t('roadmap.tip.period') : t('roadmap.tip.target')}</dt>
         <dd>{period(dates, lang)}{row.targetFromVersion && v && <span className="muted"> ({t('roadmap.tip.fromVersion', { v: v.name })})</span>}</dd>
         {v && <><dt>{t('roadmap.tip.version')}</dt><dd>{v.name}{v.release_date && ` (${fullDate(v.release_date, lang)})`}</dd></>}
-        <dt>{t('roadmap.tip.progress')}</dt>
-        <dd>{total > 0 ? t('roadmap.tip.progressValue', { d: done, n: total }) : t('roadmap.tip.noIssues')}</dd>
+        {progress && <>
+          <dt>{t('roadmap.tip.progress')}</dt>
+          <dd>{total > 0 ? t('roadmap.tip.progressValue', { d: done, n: total }) : t('roadmap.tip.noIssues')}</dd>
+        </>}
         <dt>{t('roadmap.tip.status')}</dt>
         <dd>{[row.lane?.name, assignee].filter(Boolean).join(' · ')}</dd>
       </dl>

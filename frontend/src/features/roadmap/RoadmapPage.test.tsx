@@ -214,6 +214,21 @@ describe('roadmap page', () => {
     expect(tip.textContent).toContain('Doing')
   })
 
+  it('progress can be hidden (views for customers): no fill, counts or tooltip line', async () => {
+    const { container } = setup()
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    expect(container.querySelectorAll('.rm-bar .fill').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Progress' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Hide' }))
+    expect(screen.getByRole('button', { name: 'Progress' }).textContent).toContain('hidden')
+    expect(container.querySelectorAll('.rm-bar .fill')).toHaveLength(0)
+    expect(screen.queryByText('4 of 7')).toBeNull()
+    expect(bar(/^Blog migration/).parentElement?.textContent).not.toMatch(/\d\/\d/)
+    fireEvent.pointerEnter(bar(/^Checkout & payments/), { pointerType: 'mouse' })
+    expect(screen.getByRole('tooltip').textContent).not.toContain('issues done')
+    expect(screen.getByTestId('search').textContent).toContain('progress=0')
+  })
+
   it('a click into the release row creates a version', async () => {
     const { container, calls } = setup()
     await screen.findByRole('heading', { name: 'Roadmap' })

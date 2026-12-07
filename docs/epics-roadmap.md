@@ -115,12 +115,13 @@ the epic in the side panel.
 | **With label** / **Without label** | epics with at least one of the chosen labels / with none of them (the epic's own labels; once the project has labels) |
 | **Period** | **Automatic** (around the epics, default), **From now, 3/6/12 months** (moves along with the current month) or a **fixed period** (stays as it is). With a chosen period the timeline shows exactly those months and only the epics that reach into them; the tray stays |
 | **Releases** | which release flags appear: all versions with a release date; with a version, label or hidden-epic filter only the versions of the epics shown, so a customer view doesn't show internal releases. Single releases can be switched on or off |
+| **Progress** | **shown** (default) or **hidden**: without it the bars have no darker part, and “3 of 8”, “3/8” and the tooltip's progress are gone, on screen, on the phone and in the PDF. For views meant for customers |
 
 The eye at the right of an epic's row (on hover or keyboard focus, always on touch screens) **hides** that epic;
 **n hidden** in the filter bar shows single ones or all of them again. **Reset** goes back to the default filters and
-period; the PDF options stay.
+period; progress and the PDF options stay.
 
-**Shareable view.** Filters, period, hidden epics and the PDF options are part of the page's address. **Copy link**
+**Shareable view.** Filters, period, hidden epics, progress and the PDF options are part of the page's address. **Copy link**
 copies it: whoever opens it (members of the project) sees the same view with today's data, e.g. one link “Roadmap for
 customers” for the whole team. New epics show up there when they pass the filters; only what was hidden by hand stays
 hidden. So for a customer view prefer **With label** (e.g. a label “customer”: only epics carrying it get through) over
@@ -167,14 +168,14 @@ epics shown). The preview's toolbar has the PDF's own options:
 | Option | Meaning |
 |---|---|
 | **Title** | Heading of the document (default: “*Project* – Roadmap”) |
-| **Progress** | Progress in the bars, labelled as a percentage (customer version) or “3/8” (with Details, where the list also shows “3 of 8”) |
+| **Progress** | Progress in the bars, labelled as a percentage (customer version) or “3/8” (with Details, where the list also shows “3 of 8”). The same switch as **Progress** in the roadmap's filter bar |
 | **Today line** | Marks today in red |
 | **Details (list, issue keys, status)** | The internal version (off by default) |
 
 They are part of the page's address too, so a copied link brings them along.
 
 Without **Details** you get the **customer version**: only the timeline over the full width, with epic titles and
-progress, but no issue keys, assignees or status. **Details** adds a list of the epics with their keys and status next
+progress (unless it is hidden), but no issue keys, assignees or status. **Details** adds a list of the epics with their keys and status next
 to the timeline. The PDF shows every epic with a target date whose bar or milestone falls into the period (bars that
 reach beyond it are cut off at its edges, e.g. a February–June epic in a January–March PDF); epics without target date
 are left out. Long periods (more than 15 months) are shown in quarters.

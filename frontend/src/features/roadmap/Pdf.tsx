@@ -1,7 +1,8 @@
 // PDF export: a print view of what the roadmap shows (filters, period, hidden epics and release
 // flags come from the view, see view.ts), a layer on document.body that the print stylesheet shows
-// alone (A4 landscape), printed with the browser's print dialog ("Save as PDF"). Its own options
-// (title, progress, today line, details) sit in the preview's toolbar and are part of the URL too.
+// alone (A4 landscape), printed with the browser's print dialog ("Save as PDF"). Its options
+// (title, progress — the roadmap's own switch —, today line, details) sit in the preview's toolbar
+// and are part of the URL too.
 // The default is the customer version: timeline over the full width, titles and progress in %,
 // no issue keys, assignees or status. "Details" adds the epic list with keys and status.
 
@@ -19,6 +20,9 @@ import {
   fullDate, gridLines, labelFits, lastMonthOf, longMonth, midFraction, monthsBetween, placement, shortDate, ticks, type Placement, type Range,
 } from './scale'
 import { MAX_TITLE, type PrintOptions } from './view'
+
+/** The print options plus the roadmap's progress switch, which the preview offers too. */
+type PdfOptions = PrintOptions & { progress: boolean }
 
 const CHECKS: { key: 'progress' | 'today' | 'details'; label: TKey }[] = [
   { key: 'progress', label: 'roadmap.pdf.progress' },
@@ -41,14 +45,14 @@ interface PrintRow {
  * period (whole months).
  */
 export function PrintView({ opts, defaultTitle, rows, versions, range, epicType, today, onChange, onClose }: {
-  opts: PrintOptions
+  opts: PdfOptions
   defaultTitle: string
   rows: EpicRow[]
   versions: Version[]
   range: Range
   epicType: IssueType
   today: string
-  onChange: (o: PrintOptions) => void
+  onChange: (o: PdfOptions) => void
   onClose: () => void
 }) {
   const t = useT()

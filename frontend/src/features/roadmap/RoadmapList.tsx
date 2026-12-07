@@ -7,7 +7,14 @@ import { datesOf, isScheduled, monthGroups, type EpicRow } from './model'
 import { EpicStatus, MiniProgress } from './parts'
 import { longMonth, period } from './scale'
 
-export function RoadmapList({ rows, epicType, emptyText, onOpen }: { rows: EpicRow[]; epicType: IssueType; emptyText: string; onOpen: (key: string) => void }) {
+export function RoadmapList({ rows, epicType, progress, emptyText, onOpen }: {
+  rows: EpicRow[]
+  epicType: IssueType
+  /** shows each epic's progress */
+  progress: boolean
+  emptyText: string
+  onOpen: (key: string) => void
+}) {
   const t = useT()
   const lang = useLang()
   const groups = monthGroups(rows)
@@ -25,7 +32,7 @@ export function RoadmapList({ rows, epicType, emptyText, onOpen }: { rows: EpicR
                 <span className="issue-key">{r.epic.key}</span>
               </span>
               {isScheduled(r) && <span className="rm-card-period">{period(datesOf(r), lang)}</span>}
-              <MiniProgress row={r} wide />
+              {progress && <MiniProgress row={r} wide />}
               <span className="rm-card-meta">
                 <EpicStatus row={r} />
                 {r.version && <span className="rm-card-version">◆ {r.version.name}</span>}

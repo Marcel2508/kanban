@@ -1,5 +1,6 @@
 // The roadmap's filters (they decide what the timeline, the phone list and the PDF show): status,
-// version, labels (with / without), period, release flags and the epics hidden by hand.
+// version, labels (with / without), period, release flags, the epics hidden by hand, and whether
+// progress is shown (off for views meant for customers).
 
 import { useMemo, useState } from 'react'
 import type { Label, Version } from '../../api'
@@ -125,6 +126,16 @@ export function RoadmapFilters({ view, onChange, labels, versions, releases, hid
           <span className="caret"><IconChevronDown /></span>
         </Picker>
       )}
+      <Picker
+        className={`pill ${view.progress ? '' : 'active'}`}
+        ariaLabel={t('roadmap.progress')}
+        value={view.progress ? 'shown' : 'hidden'}
+        onChange={(v) => set({ progress: v === 'shown' })}
+        options={[{ value: 'shown', label: t('roadmap.progress.show') }, { value: 'hidden', label: t('roadmap.progress.hide') }]}
+      >
+        <span className="label">{t('roadmap.progress')}: {view.progress ? t('roadmap.progress.shown') : t('roadmap.progress.hidden')}</span>
+        <span className="caret"><IconChevronDown /></span>
+      </Picker>
       {hidden.length > 0 && (
         <Picker
           className="pill active"

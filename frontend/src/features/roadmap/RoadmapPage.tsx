@@ -137,11 +137,11 @@ function Roadmap() {
           )}
           <RoadmapFilters view={view} onChange={setView} labels={data.labels} versions={data.versions} releases={flagChoices} hidden={hidden} today={today} />
           {changed && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setView({ ...defaultView, print: view.print })}>{t('roadmap.reset')}</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setView({ ...defaultView, progress: view.progress, print: view.print })}>{t('roadmap.reset')}</button>
           )}
           {!mobile && (
             <div className="rm-legend" aria-hidden>
-              <span><i className={`lg-bar lc-${et.color}`} />{t('roadmap.legend.bar')}</span>
+              <span><i className={`lg-bar lc-${et.color}`} />{view.progress ? t('roadmap.legend.bar') : t('roadmap.legend.barPlain')}</span>
               <span><i className={`lg-dia lc-${et.color}`} />{t('roadmap.legend.milestone')}</span>
               <span><i className="lg-rel" />{t('roadmap.legend.release')}</span>
               <span><i className="lg-today" />{t('roadmap.legend.today')}</span>
@@ -149,7 +149,7 @@ function Roadmap() {
           )}
         </div>
         {mobile ? (
-          <RoadmapList rows={shown} epicType={et} emptyText={t('roadmap.noMatch')} onOpen={open} />
+          <RoadmapList rows={shown} epicType={et} progress={view.progress} emptyText={t('roadmap.noMatch')} onOpen={open} />
         ) : (
           <Timeline
             rows={scheduled}
@@ -161,6 +161,7 @@ function Roadmap() {
             fixedRange={period}
             today={today}
             todayTick={todayTick}
+            progress={view.progress}
             canEdit={canEdit}
             emptyText={noDates ? <><b>{t('roadmap.noDates')}</b>{canEdit && <span> {t('roadmap.noDatesHint')}</span>}</> : t('roadmap.noMatch')}
             onOpen={open}
@@ -198,14 +199,14 @@ function Roadmap() {
 
       {printing && et && (
         <PrintView
-          opts={view.print}
+          opts={{ ...view.print, progress: view.progress }}
           defaultTitle={t('roadmap.pdf.defaultTitle', { p: data.project.name })}
           rows={shown}
           versions={flags}
           range={printRange(view.period, shown, today)}
           epicType={et}
           today={today}
-          onChange={(print) => setView({ ...view, print })}
+          onChange={({ progress, ...print }) => setView({ ...view, progress, print })}
           onClose={() => { setPrinting(false); backToExport() }}
         />
       )}

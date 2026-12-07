@@ -1,6 +1,6 @@
 // What the roadmap shows, kept in the URL so a link reopens the same view (and the same PDF) with
-// today's data: filters (status, version, labels), the period, hidden epics and release flags, and
-// the options of the print view. Only values that differ from the default are written, other
+// today's data: filters (status, version, labels), the period, hidden epics and release flags,
+// whether progress is shown, and the options of the print view. Only values that differ from the default are written, other
 // parameters of the URL (e.g. the issue panel's `issue`) are kept. Pure functions.
 
 import type { Label, Version } from '../../api'
@@ -14,7 +14,6 @@ export type Period = { kind: 'auto' } | { kind: 'fixed'; from: string; to: strin
 export interface PrintOptions {
   /** null: the default title ("<project> – Roadmap") */
   title: string | null
-  progress: boolean
   today: boolean
   /** internal version: epic list with keys and status */
   details: boolean
@@ -35,6 +34,8 @@ export interface RoadmapView {
   /** release flags shown or hidden against the default (see releaseFlags) */
   showReleases: number[]
   hideReleases: number[]
+  /** progress of the epics (bar fill, "x of y", %) on the timeline, the phone list and the PDF */
+  progress: boolean
   print: PrintOptions
 }
 
@@ -47,7 +48,8 @@ export const defaultView: RoadmapView = {
   hidden: [],
   showReleases: [],
   hideReleases: [],
-  print: { title: null, progress: true, today: true, details: false },
+  progress: true,
+  print: { title: null, today: true, details: false },
 }
 
 /** Choices for "from now on" (months). */
@@ -86,7 +88,8 @@ export function parseView(p: URLSearchParams): RoadmapView {
     hidden: keys(p.get('hide')),
     showReleases: ids(p.get('showrel')),
     hideReleases: ids(p.get('hiderel')),
-    print: { title: title || null, progress: p.get('progress') !== '0', today: p.get('today') !== '0', details: p.get('details') === '1' },
+    progress: p.get('progress') !== '0',
+    print: { title: title || null, today: p.get('today') !== '0', details: p.get('details') === '1' },
   }
 }
 
@@ -110,13 +113,13 @@ export function writeView(p: URLSearchParams, v: RoadmapView): URLSearchParams {
   set('showrel', v.showReleases.join(','))
   set('hiderel', v.hideReleases.join(','))
   set('title', v.print.title)
-  set('progress', !v.print.progress && '0')
+  set('progress', !v.progress && '0')
   set('today', !v.print.today && '0')
   set('details', v.print.details && '1')
   return out
 }
 
-/** Whether anything but the PDF options differs from the default view (then "Reset" is offered). */
+/** Whether a filter differs from the default view (then "Reset" is offered; progress and the PDF options stay). */
 export const isChanged = (v: RoadmapView) =>
   v.status !== defaultView.status || v.version !== defaultView.version || v.withLabels.length > 0 || v.withoutLabels.length > 0 ||
   v.hidden.length > 0 || v.showReleases.length > 0 || v.hideReleases.length > 0 || v.period.kind !== 'auto'

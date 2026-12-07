@@ -30,7 +30,8 @@ describe('roadmap view in the URL', () => {
     expect(writeView(new URLSearchParams('issue=WEB-9'), defaultView).toString()).toBe('issue=WEB-9')
     const v: RoadmapView = {
       status: 'all', version: 'none', withLabels: [10, 12], withoutLabels: [11], period: { kind: 'fixed', from: '2027-01', to: '2027-03' },
-      hidden: ['WEB-4'], showReleases: [3], hideReleases: [1], print: { title: 'Für Kunden', progress: false, today: false, details: true },
+      hidden: ['WEB-4'], showReleases: [3], hideReleases: [1], progress: false,
+      print: { title: 'Für Kunden', today: false, details: true },
     }
     const p = writeView(new URLSearchParams('issue=WEB-9'), v)
     expect(p.get('issue')).toBe('WEB-9')
