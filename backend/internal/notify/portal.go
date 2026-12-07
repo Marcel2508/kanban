@@ -25,6 +25,7 @@ import (
 	"kanban/internal/store"
 	"kanban/internal/textx"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,60 +39,70 @@ const (
 	portalCursorKey   = "portal_log_cursor" // issue_log handled up to this id
 	portalSeenKey     = "portal_log_seen"   // highest issue_log id the previous run saw
 	laneSep           = "\n"                // between the old and the new lane name of a status event
+	waitingLane       = "\x00"              // stands for the "waiting for customer" lane in a status event
 )
 
 // portalRetry is the wait after the n-th failed delivery (1-based).
 func portalRetry(n int) time.Duration {
-	return []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour, 12 * time.Hour}[min(n, portalMaxAttempts)-1]
+	waits := []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour}
+	return waits[min(n, len(waits))-1]
 }
 
 // Portal e-mail kinds.
 const (
 	PortalReceived = "received" // the customer's own new ticket arrived
-	PortalOpened   = "opened"   // the team opened a ticket for the customer (or added them as contact)
+	PortalOpened   = "opened"   // the team opened a ticket for the customer
+	PortalAdded    = "added"    // the team made the account a contact of a ticket
 	PortalReply    = "reply"    // external comment of the team (detail: comment id)
 	PortalStatus   = "status"   // lane changed (detail: old and new lane, laneSep between)
+	PortalWaiting  = "waiting"  // moved to the "waiting for customer" lane (detail as status)
 	PortalClosed   = "closed"
 	PortalReopened = "reopened"
 )
 
 var portalTexts = map[string]map[string]string{
 	"de": {
-		"c.received": "Ihr Ticket ist eingegangen",
-		"c.opened":   "%s hat ein Ticket für Sie angelegt",
-		"c.reply":    "%s hat geantwortet",
-		"c.status":   "Neuer Status",
-		"c.closed":   "Das Ticket ist erledigt",
-		"c.reopened": "Das Ticket wurde wieder geöffnet",
-		"c.open":     "Ticket ansehen",
-		"c.footer":   "Sie erhalten diese E-Mail als Ansprechpartner für Tickets bei %s.",
-		"c.manage":   "E-Mail-Benachrichtigungen abbestellen",
-		"c.updates":  "%d Neuigkeiten",
+		"c.received":    "Ihr Ticket ist eingegangen",
+		"c.opened":      "%s hat ein Ticket für Sie angelegt",
+		"c.added":       "%s hat Sie zu diesem Ticket hinzugefügt",
+		"c.reply":       "%s hat geantwortet",
+		"c.status":      "Neuer Status",
+		"c.waiting":     "Wir brauchen Ihre Antwort",
+		"c.waitingLane": "Wartet auf Ihre Antwort",
+		"c.closed":      "Das Ticket ist erledigt",
+		"c.reopened":    "Das Ticket wurde wieder geöffnet",
+		"c.open":        "Ticket ansehen",
+		"c.footer":      "Sie erhalten diese E-Mail, weil Sie Ansprechpartner für dieses Ticket sind.",
+		"c.manage":      "E-Mail-Benachrichtigungen abbestellen",
+		"c.updates":     "%d Neuigkeiten",
 
 		"inviteSubject": "Ihr Zugang zum Kundenportal von %s",
-		"inviteBody":    "Hallo %s,\n\n%s hat Sie%s zum Kundenportal von %s eingeladen. Dort sehen Sie Ihre Tickets, legen neue an und antworten dem Team.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n\nSie melden sich mit Ihrer E-Mail-Adresse an.\n",
+		"inviteBody":    "Hallo %s,\n\n%s hat Sie%s zum Kundenportal von %s eingeladen.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n\nSie melden sich mit Ihrer E-Mail-Adresse an.\n",
 		"inviteFor":     " für %s",
 		"resetSubject":  "Passwort zurücksetzen: %s",
-		"resetBody":     "Hallo %s,\n\nfür Ihr Konto bei %s wurde ein neues Passwort angefordert. Wählen Sie es hier:\n%s\n\nDer Link ist zwei Stunden gültig und funktioniert einmal. Wenn Sie nichts angefordert haben, ignorieren Sie diese E-Mail einfach.\n",
-		"resetBodyTeam": "Hallo %s,\n\nfür dein Konto bei %s wurde ein neues Passwort angefordert. Wähle es hier:\n%s\n\nDer Link ist zwei Stunden gültig und funktioniert einmal. Wenn du nichts angefordert hast, ignoriere diese E-Mail einfach.\n",
+		"resetBody":     "Hallo %s,\n\nfür Ihr Konto bei %s wurde ein neues Passwort angefordert. Wählen Sie es hier:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Wenn Sie nichts angefordert haben, ignorieren Sie diese E-Mail einfach.\n",
+		"resetBodyTeam": "Hallo %s,\n\nfür dein Konto bei %s wurde ein neues Passwort angefordert. Wähle es hier:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Wenn du nichts angefordert hast, ignoriere diese E-Mail einfach.\n",
 	},
 	"en": {
-		"c.received": "Your ticket has been received",
-		"c.opened":   "%s opened a ticket for you",
-		"c.reply":    "%s replied",
-		"c.status":   "Status changed",
-		"c.closed":   "The ticket is done",
-		"c.reopened": "The ticket was reopened",
-		"c.open":     "View ticket",
-		"c.footer":   "You're receiving this email because you're a contact for tickets at %s.",
-		"c.manage":   "Unsubscribe from email notifications",
-		"c.updates":  "%d updates",
+		"c.received":    "Your ticket has been received",
+		"c.opened":      "%s opened a ticket for you",
+		"c.added":       "%s added you to this ticket",
+		"c.reply":       "%s replied",
+		"c.status":      "Status changed",
+		"c.waiting":     "We need your reply",
+		"c.waitingLane": "Waiting for your reply",
+		"c.closed":      "The ticket is done",
+		"c.reopened":    "The ticket was reopened",
+		"c.open":        "View ticket",
+		"c.footer":      "You're receiving this email because you're a contact for this ticket.",
+		"c.manage":      "Unsubscribe from email notifications",
+		"c.updates":     "%d updates",
 
 		"inviteSubject": "Your access to the %s customer portal",
-		"inviteBody":    "Hello %s,\n\n%s invited you%s to the %s customer portal. There you can see your tickets, open new ones and reply to the team.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address.\n",
+		"inviteBody":    "Hello %s,\n\n%s invited you%s to the %s customer portal.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address.\n",
 		"inviteFor":     " for %s",
 		"resetSubject":  "Reset password: %s",
-		"resetBody":     "Hello %s,\n\nA new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for two hours and works once. If you didn't ask for it, just ignore this email.\n",
+		"resetBody":     "Hello %s,\n\nA new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for two hours and can only be used once. If you didn't ask for it, just ignore this email.\n",
 	},
 }
 
@@ -163,6 +174,11 @@ func (svc *Service) Opened(issueID, actorID int64, userIDs []int64) {
 	svc.queueAll(userIDs, issueID, PortalOpened, access.UserName(svc.DB, &actorID), "")
 }
 
+// Added tells customer accounts that the team made them contacts of a ticket (issues.CustomerMail).
+func (svc *Service) Added(issueID, actorID int64, userIDs []int64) {
+	svc.queueAll(userIDs, issueID, PortalAdded, access.UserName(svc.DB, &actorID), "")
+}
+
 // Replied sends the team's external comment to the ticket's contacts (issues.CustomerMail).
 func (svc *Service) Replied(issueID, commentID int64) {
 	ids, err := contacts(svc.DB, issueID)
@@ -202,8 +218,8 @@ func setSetting(q store.Querier, key string, v int64) error {
 
 // detectStatusChanges handles the lane changes in issue_log that the previous run saw (so they had
 // a run's time to settle): for each customer ticket among them it queues a status e-mail if its
-// lane differs from the one its customer last heard of. A ticket that fails is tried again in the
-// next run.
+// lane (or whether that lane is done) differs from what its customer last heard of. A ticket that
+// fails is logged and skipped: its next change is mailed again.
 func (svc *Service) detectStatusChanges() error {
 	var last int64
 	if err := svc.DB.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM issue_log`).Scan(&last); err != nil {
@@ -224,40 +240,38 @@ func (svc *Service) detectStatusChanges() error {
 		return err
 	}
 	if seen > cursor {
-		issues, err := store.IDs(svc.DB, `SELECT DISTINCT issue_id FROM issue_log WHERE kind = 'lane' AND id > ? AND id <= ?`, cursor, seen)
+		issues, err := store.IDs(svc.DB, `SELECT DISTINCT i.id FROM issue_log g JOIN issues i ON i.id = g.issue_id
+			JOIN projects p ON p.id = i.project_id WHERE g.kind = 'lane' AND g.id > ? AND g.id <= ? AND `+access.CustomerTicketSQL, cursor, seen)
 		if err != nil {
 			return err
 		}
-		failed := false
 		for _, id := range issues {
 			if err := svc.statusChanged(id); err != nil {
 				log.Printf("portal status of issue %d: %v", id, err)
-				failed = true
 			}
 		}
-		if !failed {
-			if err := setSetting(svc.DB, portalCursorKey, seen); err != nil {
-				return err
-			}
+		if err := setSetting(svc.DB, portalCursorKey, seen); err != nil {
+			return err
 		}
 	}
 	return setSetting(svc.DB, portalSeenKey, last)
 }
 
-// statusChanged queues the status e-mail of one customer ticket if its lane changed since its
-// customer was last told, and remembers the lane.
+// statusChanged queues the status e-mail of one customer ticket if its lane, or whether that lane
+// is done, changed since its customer was last told, and remembers both.
 func (svc *Service) statusChanged(issueID int64) error {
 	var lane int64
 	var told sql.NullInt64
 	var name, oldName string
-	var done, wasDone bool
-	err := svc.DB.QueryRow(`SELECT i.lane_id, i.customer_lane_id, l.name, l.is_done, COALESCE(ol.name, ''), COALESCE(ol.is_done, 0)
+	var done, wasDone, waiting, wasWaiting bool
+	err := svc.DB.QueryRow(`SELECT i.lane_id, i.customer_lane_id, l.name, l.is_done, COALESCE(ol.name, ''),
+			COALESCE(i.customer_done, ol.is_done, 0), i.lane_id IS p.waiting_lane_id, i.customer_lane_id IS p.waiting_lane_id
 		FROM issues i JOIN projects p ON p.id = i.project_id JOIN lanes l ON l.id = i.lane_id LEFT JOIN lanes ol ON ol.id = i.customer_lane_id
-		WHERE i.id = ? AND `+access.CustomerTicketSQL, issueID).Scan(&lane, &told, &name, &done, &oldName, &wasDone)
+		WHERE i.id = ? AND `+access.CustomerTicketSQL, issueID).Scan(&lane, &told, &name, &done, &oldName, &wasDone, &waiting, &wasWaiting)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil // not a customer ticket (any more)
 	}
-	if err != nil || (told.Valid && told.Int64 == lane) {
+	if err != nil || (told.Valid && told.Int64 == lane && done == wasDone) {
 		return err
 	}
 	kind := PortalStatus
@@ -266,13 +280,21 @@ func (svc *Service) statusChanged(issueID int64) error {
 		kind = PortalClosed
 	case !done && wasDone:
 		kind = PortalReopened
+	case waiting:
+		kind = PortalWaiting
+	}
+	if waiting {
+		name = waitingLane
+	}
+	if wasWaiting && told.Valid {
+		oldName = waitingLane
 	}
 	to, err := contacts(svc.DB, issueID)
 	if err != nil {
 		return err
 	}
 	return svc.DB.Tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE issues SET customer_lane_id = ? WHERE id = ?`, lane, issueID); err != nil {
+		if _, err := tx.Exec(`UPDATE issues SET customer_lane_id = ?, customer_done = ? WHERE id = ?`, lane, done, issueID); err != nil {
 			return err
 		}
 		for _, uid := range to {
@@ -397,15 +419,18 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	v.Issues[0].URL = base + "/portal/t/" + it.IssueKey
 	v.Issues[0].Events = events
 	v.OpenLabel = t["c.open"]
-	v.Footer = fmt.Sprintf(t["c.footer"], it.Project)
+	v.Footer = t["c.footer"]
 	v.Manage, v.ManageURL = t["c.manage"], base+"/portal/profile"
 	first := events[0].line()
-	short := first
+	short, subject := first, first
 	if len(events) > 1 {
 		short = fmt.Sprintf(t["c.updates"], len(events))
-		first = ""
+		subject, first = short, ""
+		if i := slices.IndexFunc(events, func(e eventView) bool { return e.Quote != "" }); i >= 0 {
+			subject = events[i].line() // the team's reply is what matters
+		}
 	}
-	v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, short)
+	v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, subject)
 	v.Preheader = short
 	if q := events[0].Quote; q != "" && len(events) == 1 {
 		v.Preheader += ": " + textx.Truncate(strings.Join(strings.Fields(q), " "), 140)
@@ -446,8 +471,13 @@ func (svc *Service) portalEvent(t map[string]string, project string, r portalRow
 	}
 	e := eventView{Before: before, Actor: actor, After: after, Initials: initials(face), AvatarBg: template.CSS(avatarColor(face))}
 	switch r.kind {
-	case PortalStatus, PortalClosed, PortalReopened:
+	case PortalStatus, PortalWaiting: // done and reopened say it in the sentence
 		e.Old, e.New, _ = strings.Cut(r.detail, laneSep)
+		for _, n := range []*string{&e.Old, &e.New} {
+			if *n == waitingLane {
+				*n = t["c.waitingLane"]
+			}
+		}
 	case PortalReply:
 		e.Quote, e.More = quoteText(quote)
 	}

@@ -49,7 +49,7 @@ var publicRoutes = []string{
 	"GET /api/auth/oidc/start",
 	"GET /api/auth/oidc/callback",
 	"POST /api/auth/password/forgot", // same answer for every address, rate-limited
-	"GET /api/auth/password/token",   // authenticated by the one-time link itself
+	"POST /api/auth/password/token",  // authenticated by the one-time link itself
 	"POST /api/auth/password/reset",  // authenticated by the one-time link itself
 }
 
@@ -473,7 +473,7 @@ func TestSecUnauthenticatedAccessDenied(t *testing.T) {
 		// A valid admin cookie must not be used as a fallback when an invalid bearer token is present.
 		{"valid cookie + invalid bearer", map[string]string{"Cookie": adminCookie, "Authorization": "Bearer kb_invalid"}},
 	}
-	for _, r := range protectedRoutes {
+	for _, r := range append(append([]string{}, protectedRoutes...), customerRoutes...) {
 		method, pattern := splitRoute(r)
 		for _, c := range creds {
 			hdr := map[string]string{"X-Requested-With": "test"} // so CSRF cannot mask the auth result
@@ -935,7 +935,7 @@ func TestSecCSRFOnEveryMutation(t *testing.T) {
 	s := newSecFixture(t)
 	adm := noCSRF(s.admin)
 	var routes []string
-	for _, r := range append(append([]string{}, protectedRoutes...), publicRoutes...) {
+	for _, r := range append(append(append([]string{}, protectedRoutes...), publicRoutes...), customerRoutes...) {
 		if m, _ := splitRoute(r); isMutating(m) {
 			routes = append(routes, r)
 		}

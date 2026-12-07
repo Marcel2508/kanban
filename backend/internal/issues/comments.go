@@ -70,7 +70,7 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 		if ok, err := IsCustomerTicket(svc.DB, s); err != nil {
 			return err
 		} else if !ok {
-			return errNotCustomerTicket
+			return ErrNotCustomerTicket
 		}
 	default:
 		return httpx.BadRequest("visibility must be internal or external")
@@ -89,7 +89,7 @@ func (svc *Service) CreateComment(w http.ResponseWriter, r *http.Request, u *dom
 	}
 	cid, _ := res.LastInsertId()
 	if in.Visibility == domain.VisibilityExternal {
-		if err := ShareLinkedFiles(tx, s.ID, body); err != nil {
+		if err := ShareReplyFiles(tx, s.ID, body); err != nil {
 			return err
 		}
 	}
@@ -179,7 +179,7 @@ func (svc *Service) UpdateComment(w http.ResponseWriter, r *http.Request, u *dom
 	}
 	// an edited reply to the customer may link further files
 	if store.ScalarString(svc.DB, `SELECT visibility FROM comments WHERE id = ?`, &id) == domain.VisibilityExternal {
-		if err := ShareLinkedFiles(svc.DB, s.ID, body); err != nil {
+		if err := ShareReplyFiles(svc.DB, s.ID, body); err != nil {
 			return err
 		}
 	}

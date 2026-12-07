@@ -17,6 +17,7 @@ import (
 	"kanban/internal/projects"
 	"kanban/internal/realtime"
 	"kanban/internal/store"
+	"log"
 	"net/http"
 	"regexp"
 	"slices"
@@ -25,8 +26,10 @@ import (
 
 // CustomerMail queues the e-mails to a customer ticket's contacts (implemented by *notify.Service).
 type CustomerMail interface {
-	// Opened tells contacts that the team opened (or added them to) a ticket for their company.
+	// Opened tells contacts that the team opened a ticket for their company.
 	Opened(issueID, actorID int64, userIDs []int64)
+	// Added tells customer accounts that the team made them contacts of a ticket.
+	Added(issueID, actorID int64, userIDs []int64)
 	// Replied sends an external comment of the team to the ticket's contacts.
 	Replied(issueID, commentID int64)
 }
@@ -35,8 +38,9 @@ var (
 	errCustomerNotEpic    = httpx.NewError(400, "customer_not_epic", "only epics of a support board can be customer tickets")
 	errCustomerNoAccess   = httpx.NewError(400, "customer_no_access", "the customer has no access to this board")
 	errContactNotCustomer = httpx.NewError(400, "invalid_contact", "contacts must be active accounts of the ticket's customer")
-	errNotCustomerTicket  = httpx.NewError(400, "not_customer_ticket", "only customer tickets have replies to the customer")
-	errCustomerHistory    = httpx.NewError(409, "customer_has_history", "the ticket holds the conversation with another customer; open a new ticket for this one")
+	// ErrNotCustomerTicket: the issue is no customer ticket (for replies to the customer, the preview).
+	ErrNotCustomerTicket = httpx.NewError(400, "not_customer_ticket", "not a customer ticket")
+	errCustomerHistory   = httpx.NewError(409, "customer_has_history", "the ticket holds the conversation with another customer; open a new ticket for this one")
 )
 
 // CustomerName returns the name of customer id ("" for nil or unknown ids).
@@ -71,16 +75,75 @@ func ContactsOf(q store.Querier, issueID int64) ([]domain.Contact, error) {
 // attachmentLink finds attachment links in Markdown (/api/attachments/12, …/12?inline=1).
 var attachmentLink = regexp.MustCompile(`/api/attachments/(\d+)\b`)
 
-// ShareLinkedFiles shares the attachments of issue issueID that text links with the customer. It is
-// called for text the customer sees and the team wrote (a reply, the description of a customer
-// ticket); the portal serves only shared files, so links a customer writes share nothing.
-func ShareLinkedFiles(q store.Querier, issueID int64, text string) error {
+// linkedFiles returns the attachment ids text links.
+func linkedFiles(text string) map[string]bool {
+	ids := map[string]bool{}
 	for _, m := range attachmentLink.FindAllStringSubmatch(text, -1) {
-		if _, err := q.Exec(`UPDATE attachments SET external = 1 WHERE id = ? AND issue_id = ?`, m[1], issueID); err != nil {
+		ids[m[1]] = true
+	}
+	return ids
+}
+
+// customerLinks returns the attachment ids the customer side of issueID mentioned: in its replies
+// and, withDescription, in a description a customer account wrote (the ticket was opened in the
+// portal). Ids are sequential and easy to guess, so text a customer writes must never share a file.
+func customerLinks(q store.Querier, issueID int64, withDescription bool) (map[string]bool, error) {
+	texts, err := store.ScanAll(q, func(s store.Scanner) (string, error) {
+		var t string
+		err := s.Scan(&t)
+		return t, err
+	}, `SELECT c.body FROM comments c LEFT JOIN users u ON u.id = c.user_id
+		WHERE c.issue_id = ? AND (c.from_customer = 1 OR u.customer_id IS NOT NULL)
+		UNION ALL SELECT i.description FROM issues i JOIN users u ON u.id = i.reporter_id
+		WHERE i.id = ? AND ? AND u.customer_id IS NOT NULL`, issueID, issueID, withDescription)
+	if err != nil {
+		return nil, err
+	}
+	return linkedFiles(strings.Join(texts, "\n")), nil
+}
+
+// shareFiles makes attachments ids of issue issueID visible to the customer, except those in skip.
+func shareFiles(q store.Querier, issueID int64, ids, skip map[string]bool) error {
+	for id := range ids {
+		if skip[id] {
+			continue
+		}
+		if _, err := q.Exec(`UPDATE attachments SET external = 1 WHERE id = ? AND issue_id = ?`, id, issueID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// ShareReplyFiles shares the files of issue issueID that a reply of the team links (a pasted
+// screenshot), except files the customer side mentioned itself.
+func ShareReplyFiles(q store.Querier, issueID int64, body string) error {
+	skip, err := customerLinks(q, issueID, true)
+	if err != nil {
+		return err
+	}
+	return shareFiles(q, issueID, linkedFiles(body), skip)
+}
+
+// ShareDescriptionFiles shares the files a team edit of a customer ticket's description added
+// (linked in after, not in before), except files the customer side mentioned in its replies.
+func ShareDescriptionFiles(q store.Querier, issueID int64, after, before string) error {
+	ids := linkedFiles(after)
+	for id := range linkedFiles(before) {
+		delete(ids, id)
+	}
+	skip, err := customerLinks(q, issueID, false)
+	if err != nil {
+		return err
+	}
+	return shareFiles(q, issueID, ids, skip)
+}
+
+// isCustomerTicketID is IsCustomerTicket by id (e.g. inside an update's transaction).
+func isCustomerTicketID(q store.Querier, id int64) (bool, error) {
+	var ok bool
+	err := q.QueryRow(`SELECT `+access.CustomerTicketSQL+` FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, id).Scan(&ok)
+	return ok, err
 }
 
 // AddContact makes customer account userID a contact of the issue.
@@ -129,9 +192,12 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 			}
 			// Replies and shared files were for one customer: they never move to another one.
 			if conversation.Int64 != *customer {
+				// a ticket a customer opened is that customer's too (its text and author's name)
 				var shared bool
 				if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM comments WHERE issue_id = ? AND visibility = 'external')
-					OR EXISTS (SELECT 1 FROM attachments WHERE issue_id = ? AND external = 1)`, s.ID, s.ID).Scan(&shared); err != nil {
+					OR EXISTS (SELECT 1 FROM attachments WHERE issue_id = ? AND external = 1)
+					OR EXISTS (SELECT 1 FROM issues i JOIN users u ON u.id = i.reporter_id WHERE i.id = ? AND u.customer_id IS NOT NULL AND u.customer_id != ?)`,
+					s.ID, s.ID, s.ID, *customer).Scan(&shared); err != nil {
 					return err
 				}
 				if shared {
@@ -145,6 +211,11 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 				_ = json.Unmarshal(v, &lane) // validated by applyLane
 			}
 			p.set("customer_lane_id", lane)
+			var done bool
+			if err := tx.QueryRow(`SELECT is_done FROM lanes WHERE id = ?`, lane).Scan(&done); err != nil {
+				return err
+			}
+			p.set("customer_done", done)
 			if s.CustomerID == nil {
 				p.becameTicket = true
 			}
@@ -153,6 +224,11 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 			return err
 		}
 		// Contacts belong to the former customer.
+		if names := contactNames(tx, s.ID); names != "" {
+			if err := p.record("contacts", names, ""); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(`DELETE FROM issue_contacts WHERE issue_id = ?`, s.ID); err != nil {
 			return err
 		}
@@ -165,6 +241,7 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 	if err := json.Unmarshal(v, &ids); err != nil {
 		return httpx.BadRequest("contact_ids must be a list of ids")
 	}
+	ids = uniqueIDs(ids)
 	if len(ids) > 0 && customer == nil {
 		return errContactNotCustomer
 	}
@@ -201,6 +278,19 @@ func (p *issuePatch) applyCustomer(raw map[string]json.RawMessage, newType *int6
 	return p.record("contacts", oldNames, strings.Join(names, ", "))
 }
 
+// uniqueIDs drops repeated ids, keeping the first of each.
+func uniqueIDs(ids []int64) []int64 {
+	seen := map[int64]bool{}
+	out := ids[:0:0]
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // sameIDs reports whether a and b hold the same ids (order and duplicates ignored).
 func sameIDs(a, b []int64) bool {
 	in := map[int64]bool{}
@@ -227,17 +317,43 @@ func contactNames(q store.Querier, issueID int64) string {
 	return strings.Join(names, ", ")
 }
 
+// shareDescriptionFiles shares the files the team links in a customer ticket's description: those
+// this update added, or, when a ticket the team wrote becomes a customer ticket, all of them.
+func (p *issuePatch) shareDescriptionFiles(raw map[string]json.RawMessage, before string) error {
+	_, edited := raw["description"]
+	if !edited && !p.becameTicket {
+		return nil
+	}
+	if ok, err := isCustomerTicketID(p.tx, p.issue.ID); err != nil || !ok {
+		return err
+	}
+	after := store.ScalarString(p.tx, `SELECT description FROM issues WHERE id = ?`, &p.issue.ID)
+	if !edited { // became a ticket: only a description the team wrote
+		var byCustomer bool
+		if err := p.tx.QueryRow(`SELECT COALESCE((SELECT customer_id IS NOT NULL FROM users WHERE id = ?), 0)`, p.issue.ReporterID).Scan(&byCustomer); err != nil || byCustomer {
+			return err
+		}
+		before = ""
+	}
+	return ShareDescriptionFiles(p.tx, p.issue.ID, after, before)
+}
+
 // customerTicketDone sends what follows a change of the customer fields (after the commit): the
 // team watches a new customer ticket, newly added contacts hear about it.
 func (svc *Service) customerTicketDone(p *issuePatch, actorID int64) {
 	s := p.issue
 	if p.becameTicket {
 		if err := WatchAll(svc.DB, s.ID, s.ProjectID); err != nil {
-			return
+			log.Printf("watch customer ticket %d: %v", s.ID, err)
 		}
 	}
-	if len(p.newContacts) > 0 && svc.CustomerMail != nil {
+	if len(p.newContacts) == 0 || svc.CustomerMail == nil {
+		return
+	}
+	if p.becameTicket {
 		svc.CustomerMail.Opened(s.ID, actorID, p.newContacts)
+	} else {
+		svc.CustomerMail.Added(s.ID, actorID, p.newContacts)
 	}
 }
 
@@ -268,7 +384,7 @@ func (svc *Service) SetAttachmentExternal(w http.ResponseWriter, r *http.Request
 		if ok, err := IsCustomerTicket(svc.DB, s); err != nil {
 			return err
 		} else if !ok {
-			return errNotCustomerTicket
+			return ErrNotCustomerTicket
 		}
 	}
 	if _, err := svc.DB.Exec(`UPDATE attachments SET external = ? WHERE id = ?`, *in.External, id); err != nil {
@@ -302,6 +418,6 @@ func LaneName(q store.Querier, id int64) string {
 }
 
 // NotifyCustomerTicket tells the team about a ticket a customer opened (all of them watch it).
-func (svc *Service) NotifyCustomerTicket(issueID, actorID int64, title string) {
-	svc.Notifier.Notify(notify.Notification{Kind: "customer_ticket", IssueID: issueID, ActorID: actorID, Detail: title})
+func (svc *Service) NotifyCustomerTicket(issueID, actorID int64) {
+	svc.Notifier.Notify(notify.Notification{Kind: "customer_ticket", IssueID: issueID, ActorID: actorID})
 }

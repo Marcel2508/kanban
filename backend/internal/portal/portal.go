@@ -30,7 +30,8 @@ import (
 // Limits per customer account within the limiter window (spam, runaway scripts).
 const (
 	maxNewTickets = 20
-	maxReplies    = 60
+	maxReplies    = 60 // replies and "Problem solved"
+	maxUploads    = 30 // upload requests (each within the upload size limit)
 )
 
 // ReopenWindow is how long after it was closed a reply reopens a ticket; later, the customer opens
@@ -105,6 +106,7 @@ type File struct {
 
 var (
 	errNoRequestType = httpx.NewError(409, "no_request_type", "the board has no type for customer tickets (epic type)")
+	errNoLanes       = httpx.NewError(409, "no_lanes", "the board has no lanes")
 	errTicketClosed  = httpx.NewError(409, "ticket_closed", "the ticket was closed too long ago; please open a new one")
 )
 
@@ -113,7 +115,7 @@ const visibleSQL = access.VisibleToCustomerSQL
 
 const summarySelect = `SELECT p.key || '-' || i.number, p.key, p.name, i.title, l.name, l.is_done, COALESCE(l.id = p.waiting_lane_id, 0),
 	i.priority, COALESCE(r.name, ''), i.created_at,
-	MAX(i.created_at, COALESCE((SELECT MAX(at) FROM issue_log g WHERE g.issue_id = i.id AND (g.kind = 'lane' OR g.external = 1)), '')),
+	MAX(i.created_at, COALESCE((SELECT MAX(at) FROM issue_log g WHERE g.issue_id = i.id AND (g.kind = 'lane' OR g.external = 1)), '')) AS activity,
 	i.id, i.project_id, i.lane_id
 	FROM issues i JOIN projects p ON p.id = i.project_id JOIN lanes l ON l.id = i.lane_id LEFT JOIN users r ON r.id = i.reporter_id `
 
@@ -121,6 +123,13 @@ const summarySelect = `SELECT p.key || '-' || i.number, p.key, p.name, i.title, 
 type ticketRow struct {
 	TicketSummary
 	id, projectID, laneID int64
+}
+
+// refresh re-reads the ticket's lane inside a transaction: the team may have moved it since the
+// request read it.
+func (t *ticketRow) refresh(tx *sql.Tx) error {
+	return tx.QueryRow(`SELECT i.lane_id, l.name, l.is_done FROM issues i JOIN lanes l ON l.id = i.lane_id WHERE i.id = ?`, t.id).
+		Scan(&t.laneID, &t.Status, &t.Done)
 }
 
 func scanSummary(s store.Scanner) (ticketRow, error) {
@@ -181,7 +190,7 @@ func (svc *Service) List(w http.ResponseWriter, r *http.Request, u *domain.User)
 	default:
 		return httpx.BadRequest("state must be open, done or all")
 	}
-	rows, err := store.ScanAll(svc.DB, scanSummary, summarySelect+where+` ORDER BY 11 DESC, i.id DESC LIMIT 500`, args...)
+	rows, err := store.ScanAll(svc.DB, scanSummary, summarySelect+where+` ORDER BY activity DESC, i.id DESC LIMIT 500`, args...)
 	if err != nil {
 		return err
 	}
@@ -268,7 +277,7 @@ func (svc *Service) Preview(w http.ResponseWriter, r *http.Request, u *domain.Us
 	if ok, err := issues.IsCustomerTicket(svc.DB, s); err != nil {
 		return err
 	} else if !ok {
-		return httpx.NewError(400, "not_customer_ticket", "not a customer ticket")
+		return issues.ErrNotCustomerTicket
 	}
 	t, err := scanSummary(svc.DB.QueryRow(summarySelect+`WHERE i.id = ?`, s.ID))
 	if err != nil {
@@ -292,8 +301,9 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return httpx.NewError(429, "too_many_attempts", "too many new tickets, try again later")
 	}
 	var pid int64
-	err := svc.DB.QueryRow(`SELECT p.id FROM projects p JOIN project_customers pc ON pc.project_id = p.id AND pc.customer_id = ?
-		WHERE p.key = ? AND p.is_support = 1`, *u.CustomerID, strings.ToUpper(r.PathValue("key"))).Scan(&pid)
+	var projectKey string
+	err := svc.DB.QueryRow(`SELECT p.id, p.key FROM projects p JOIN project_customers pc ON pc.project_id = p.id AND pc.customer_id = ?
+		WHERE p.key = ? AND p.is_support = 1`, *u.CustomerID, strings.ToUpper(r.PathValue("key"))).Scan(&pid, &projectKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return httpx.ErrNotFound
 	}
@@ -340,11 +350,10 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		if err != nil {
 			return err
 		}
-		key = r.PathValue("key")
-		key = strings.ToUpper(key) + "-" + strconv.FormatInt(num, 10)
+		key = projectKey + "-" + strconv.FormatInt(num, 10)
 		now := clock.Stamp(svc.Clock)
 		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, priority, reporter_id, rank, created_at, updated_at, type_id,
-			customer_id, conversation_customer_id, customer_lane_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			customer_id, conversation_customer_id, customer_lane_id, customer_done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 			pid, num, title, desc, lane, in.Priority, u.ID, issues.BottomRank(tx, pid), now, now, *typeID, *u.CustomerID, *u.CustomerID, lane)
 		if err != nil {
 			return err
@@ -362,7 +371,7 @@ func (svc *Service) Create(w http.ResponseWriter, r *http.Request, u *domain.Use
 		return err
 	}
 	svc.Events.Publish(pid, realtime.Event{Type: realtime.TypeIssue, IssueKey: key, ActorID: u.ID})
-	svc.Issues.NotifyCustomerTicket(id, u.ID, title)
+	svc.Issues.NotifyCustomerTicket(id, u.ID)
 	if svc.Mail != nil {
 		svc.Mail.Received(id, u.ID)
 	}
@@ -402,8 +411,11 @@ func firstLane(q store.Querier, pid, skip int64) (int64, error) {
 		err := s.Scan(&l.id, &l.done)
 		return l, err
 	}, `SELECT id, is_done FROM lanes WHERE project_id = ? ORDER BY position, id`, pid)
-	if err != nil || len(lanes) == 0 {
+	if err != nil {
 		return 0, err
+	}
+	if len(lanes) == 0 {
+		return 0, errNoLanes
 	}
 	for _, l := range lanes {
 		if l.id != skip && ok(l.id, l.done) {
@@ -450,7 +462,8 @@ func (svc *Service) move(tx *sql.Tx, t *ticketRow, lane int64, u *domain.User) e
 		return nil
 	}
 	now := clock.Stamp(svc.Clock)
-	if _, err := tx.Exec(`UPDATE issues SET lane_id = ?, customer_lane_id = ?, updated_at = ? WHERE id = ?`, lane, lane, now, t.id); err != nil {
+	if _, err := tx.Exec(`UPDATE issues SET lane_id = ?, customer_lane_id = ?, customer_done = (SELECT is_done FROM lanes WHERE id = ?),
+		updated_at = ? WHERE id = ?`, lane, lane, lane, now, t.id); err != nil {
 		return err
 	}
 	var newName string
@@ -490,8 +503,12 @@ func (svc *Service) Reply(w http.ResponseWriter, r *http.Request, u *domain.User
 	} else if !ok {
 		return errTicketClosed
 	}
+	svc.Limiter.Fail(limitKey)
 	moved := int64(0)
 	err = svc.DB.Tx(func(tx *sql.Tx) error {
+		if err := t.refresh(tx); err != nil {
+			return err
+		}
 		now := clock.Stamp(svc.Clock)
 		if _, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility, from_customer) VALUES (?, ?, ?, ?, ?, 'external', 1)`,
 			t.id, u.ID, body, now, now); err != nil {
@@ -543,11 +560,16 @@ func (svc *Service) Reply(w http.ResponseWriter, r *http.Request, u *domain.User
 // Close serves POST /api/portal/tickets/{key}/close: the customer marks the ticket as solved (it
 // moves to the board's first done lane).
 func (svc *Service) Close(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	limitKey := "portal-reply:" + strconv.FormatInt(u.ID, 10)
+	if svc.Limiter.Blocked(limitKey, maxReplies) {
+		return httpx.NewError(429, "too_many_attempts", "too many changes, try again later")
+	}
 	t, err := svc.ticket(u, r.PathValue("key"))
 	if err != nil {
 		return err
 	}
 	if !t.Done {
+		svc.Limiter.Fail(limitKey)
 		var lane int64
 		err := svc.DB.QueryRow(`SELECT id FROM lanes WHERE project_id = ? AND is_done = 1 ORDER BY position, id LIMIT 1`, t.projectID).Scan(&lane)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -556,7 +578,12 @@ func (svc *Service) Close(w http.ResponseWriter, r *http.Request, u *domain.User
 		if err != nil {
 			return err
 		}
-		if err := svc.DB.Tx(func(tx *sql.Tx) error { return svc.move(tx, t, lane, u) }); err != nil {
+		if err := svc.DB.Tx(func(tx *sql.Tx) error {
+			if err := t.refresh(tx); err != nil {
+				return err
+			}
+			return svc.move(tx, t, lane, u)
+		}); err != nil {
 			return err
 		}
 		svc.Events.Publish(t.projectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: t.Key, ActorID: u.ID})
@@ -577,8 +604,8 @@ func (svc *Service) Close(w http.ResponseWriter, r *http.Request, u *domain.User
 // Upload serves POST /api/portal/tickets/{key}/attachments (multipart "file" parts): files of the
 // customer, listed in the portal. Only while the customer may reply.
 func (svc *Service) Upload(w http.ResponseWriter, r *http.Request, u *domain.User) error {
-	limitKey := "portal-reply:" + strconv.FormatInt(u.ID, 10)
-	if svc.Limiter.Blocked(limitKey, maxReplies) {
+	limitKey := "portal-upload:" + strconv.FormatInt(u.ID, 10)
+	if svc.Limiter.Blocked(limitKey, maxUploads) {
 		return httpx.NewError(429, "too_many_attempts", "too many uploads, try again later")
 	}
 	t, err := svc.ticket(u, r.PathValue("key"))

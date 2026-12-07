@@ -109,7 +109,7 @@ Errors are returned as `{"error":"<code>","message":"…"}` with a matching HTTP
 | GET · POST | `/setup` | Public: whether first-run setup is needed · create the first admin and project (only while no user exists; `setup_token` when `SETUP_TOKEN` is set) |
 | POST | `/auth/login` · `/auth/logout` | Browser sign-in (`login`: username or e-mail, `password`; sets the session cookie) · sign-out |
 | POST | `/auth/password/forgot` | "Forgot password": `email`; sends a reset link (valid 2 hours) when the address belongs to an account that may use a password. Same answer for every address; at most 3 requests per address and 10 per client in 10 minutes (429) |
-| GET | `/auth/password/token?token=…` | Whom an invitation / reset link is for: `purpose` (`invite`/`reset`), `name`, `email`, `customer`; 400 `token_invalid` |
+| POST | `/auth/password/token` | Whom an invitation / reset link is for: `token` in the body; answers `purpose` (`invite`/`reset`), `name`, `email`, `customer`; 400 `token_invalid` |
 | POST | `/auth/password/reset` | Redeem a link: `token`, `password`. Sets the password, ends all sessions, revokes API tokens and the account's other links, and signs in. Links also stop working when the account's e-mail or password changes or it is deactivated |
 | GET | `/auth/oidc/config` · `/auth/oidc/start` · `/auth/oidc/callback` | Single sign-on (OIDC): whether it is enabled · redirect to the provider · return from it |
 | POST · GET | `/uploads/{link}` · `/downloads/{link}` | One-time upload/download links (see `upload-link` / `download-link` below); the link is the credential |
@@ -164,10 +164,10 @@ How it works: [support.md](support.md). Customer accounts (users with `customer_
 | Method | Path | Description |
 |---|---|---|
 | GET · POST · PATCH | `/customers` · `/customers/{id}` | Customers (companies), admins: list (with active `accounts` and `projects`) · create · rename (`name`, 409 `customer_exists`) |
-| GET · POST | `/customers/{id}/accounts` | A customer's accounts (`pending`: invited, no password yet) · invite one: `email`, `name`, `lang`, `project` (the board whose address the link uses). Admins, and owners of *every* board the customer has access to (else 404). 409 `email_is_team` / `user_exists` / `smtp_not_configured`; 30 invitations per person in 10 minutes |
-| POST | `/users/{id}/invite` | A new invitation link for a customer account without password (409 `account_active` once it has one); `project` as above |
+| GET · POST | `/customers/{id}/accounts` | A customer's accounts (`pending`: invited, no password yet) · invite one: `email`, `name`, `lang`, `project` (the board whose address the link uses). Admins, and owners of *every* board the customer has access to (else 404). 409 `email_is_team` / `user_exists` / `smtp_not_configured`, and for non-admins `email_team_domain` (an address of the team's single sign-on domain); 30 invitations per person in 10 minutes |
+| POST | `/users/{id}/invite` | A new invitation link for a customer account without password (409 `account_active` once it has one); `project` as above; counts towards the same limit |
 | POST · DELETE | `/projects/{key}/customers` · `/projects/{key}/customers/{customerId}` | Owner of a support board: create a customer with access (`name`; 409 `customer_exists`) or, admins only, give an existing one access (`customer_id`; else 403 `admin_only`) · remove the access. Both answer the board's customers (viewers get them without accounts) |
-| PATCH | `/issues/{KEY-n}` | Also `customer_id` (epics of a support board only: 400 `customer_not_epic`, `customer_no_access`; 409 `customer_has_history` when the ticket holds replies or shared files of another customer; clears the contacts) and `contact_ids` (active accounts of that customer, else 400 `invalid_contact`). Details of a customer ticket carry `customer_id`, `customer_name` and `contacts` (viewers: without e-mail). Files linked in the description of a customer ticket become visible to the customer |
+| PATCH | `/issues/{KEY-n}` | Also `customer_id` (epics of a support board only: 400 `customer_not_epic`, `customer_no_access`; 409 `customer_has_history` when the ticket holds replies or shared files of another customer, or another customer opened it; clears the contacts) and `contact_ids` (active accounts of that customer, else 400 `invalid_contact`). Details of a customer ticket carry `customer_id`, `customer_name` and `contacts` (viewers: without e-mail). Files the team links in the description of a customer ticket become visible to the customer (not those a customer linked) |
 | PATCH | `/attachments/{id}` | `external`: show a file of a customer ticket to the customer, or not (editors) |
 | GET | `/issues/{KEY-n}/portal` | The ticket exactly as its customer sees it (team, read only) |
 | GET | `/portal/projects` | Customer accounts: the support boards of their customer (`key`, `name`) |
@@ -175,8 +175,10 @@ How it works: [support.md](support.md). Customer accounts (users with `customer_
 | GET | `/portal/tickets/{KEY-n}` | One ticket plus `description`, `replies` (`author`, `from_team`, `body`, `edited`), `files`, `can_reply` |
 | POST | `/portal/projects/{key}/tickets` | Open a ticket: `title`, `description`, `priority` (20 per 10 minutes) |
 | POST | `/portal/tickets/{KEY-n}/comments` | Reply: `body`. Leaves the "waiting for customer" lane, reopens a done ticket (409 `ticket_closed` after 30 days) |
-| POST | `/portal/tickets/{KEY-n}/close` | "Problem solved": moves it to the first done lane |
+| POST | `/portal/tickets/{KEY-n}/close` | "Problem solved": moves it to the first done lane (409 `no_done_lane`) |
 | POST · GET | `/portal/tickets/{KEY-n}/attachments` · `/portal/attachments/{id}` | Upload files (multipart `file`, visible to the customer) · download a file visible to the customer (`?inline=1` as for team downloads) |
+
+Limits per customer account (429 `too_many_attempts`): 20 new tickets, 60 replies and "Problem solved" together, 30 uploads, each per 10 minutes.
 
 ### Epics
 

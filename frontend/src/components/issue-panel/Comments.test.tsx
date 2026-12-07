@@ -14,6 +14,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const ticket = issueDetail({
   key: 'WEB-1',
+  contacts: [{ id: 50, name: 'Clara', email: 'clara@acme.test', pending: false, is_active: true }],
   comments: [
     { id: 1, user_id: 1, user_name: 'Anna', body: 'internal one', created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z', visibility: 'internal' },
     { id: 2, user_id: 1, user_name: 'Anna', body: 'to them', created_at: '2026-12-01T11:00:00Z', updated_at: '2026-12-01T11:00:00Z', visibility: 'external' },
@@ -37,7 +38,7 @@ describe('comments of a customer ticket', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(bodies()).toEqual([{ body: 'note' }]))
     fireEvent.click(screen.getByRole('button', { name: 'Reply to the customer' }))
-    expect(screen.getByText(/Acme sees the reply in the portal/)).toBeTruthy()
+    expect(screen.getByText('By email to Clara')).toBeTruthy()
     expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('Reply to Acme …')
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send to Acme' }))

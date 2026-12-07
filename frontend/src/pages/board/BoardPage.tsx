@@ -56,7 +56,8 @@ function Board() {
 
   const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
   useDropMissingEpic(filter, setFilter, issues.data && data ? epics.epics : undefined)
-  // Issues in board scope: all of them, or only the active sprint's. Epics (never in a sprint) only on request.
+  // Issues in board scope: all of them, or only the active sprint's. Epics (never in a sprint) only when
+  // shown: on request, on support boards by default.
   const scoped = useMemo(() => {
     const all = (issues.data ?? []).filter((i) => withEpics || !epics.isEpic(i))
     if (!useSprints) return all

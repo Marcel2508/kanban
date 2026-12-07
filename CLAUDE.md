@@ -220,8 +220,9 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
 - **issue_log** (SLA raw data, all projects) is written by SQLite triggers (issue insert / lane change, lane done
   toggle, comment insert), so every code path is covered; don't write it from Go. Lane timestamps use the issue's
   `updated_at` when it changed, so set `updated_at` with a lane change. The portal mailer reads lane rows by id (a
-  run handles what the previous run saw) for status mails; `issues.customer_lane_id` is the lane the customer last
-  heard of.
+  run handles what the previous run saw; ids are AUTOINCREMENT, never reused) for status mails;
+  `issues.customer_lane_id` / `customer_done` are the lane the customer last heard of and whether it was done: set
+  both wherever the customer already knows of a move (portal actions).
 
 ## Tests
 

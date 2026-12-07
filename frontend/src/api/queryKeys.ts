@@ -43,6 +43,7 @@ export const qk = {
   // customer portal (customer accounts)
   portal: ['portal'] as const,
   portalProjects: ['portal', 'projects'] as const,
+  portalTicketLists: ['portal', 'tickets'] as const,
   portalTickets: (state: string, project: string) => ['portal', 'tickets', state, project] as const,
   portalTicket: (key: string) => ['portal', 'ticket', key] as const,
 }

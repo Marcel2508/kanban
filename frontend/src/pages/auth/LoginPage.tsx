@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { login as signIn } from '../../api'
 import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
@@ -20,6 +20,9 @@ export default function LoginPage({ appName }: { appName: string }) {
   const [showPassword, setShowPassword] = useState(false)
   // "Request a new link" on an expired invitation lands here with ?forgot=1
   const [forgot, setForgot] = useState(() => new URLSearchParams(window.location.search).has('forgot'))
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('forgot')) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [])
 
   const sso = oidc.data?.enabled ? oidc.data : null
   // Password login is either fully available, or (SSO-only mode) hidden behind a break-glass toggle for admins.

@@ -262,7 +262,11 @@ func (c *session) issueView(key string) (any, error) {
 	if d.CustomerID != nil {
 		contacts := []string{}
 		for _, ct := range d.Contacts {
-			contacts = append(contacts, ct.Name+" <"+ct.Email+">")
+			if ct.Email == "" { // hidden from viewers
+				contacts = append(contacts, ct.Name)
+			} else {
+				contacts = append(contacts, ct.Name+" <"+ct.Email+">")
+			}
 		}
 		out["customer_ticket"] = map[string]any{"customer": d.CustomerName, "contacts": contacts}
 	}

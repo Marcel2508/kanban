@@ -21,8 +21,8 @@ interface Props {
   issue: IssueDetail
   data: ProjectData
   canEdit: boolean
-  /** resolves once the change is saved (or failed) */
-  update: (body: IssuePatch) => Promise<void> | void
+  /** resolves once the change is saved (true) or failed (false) */
+  update: (body: IssuePatch) => Promise<boolean | void> | void
 }
 
 /** Status/priority/assignee pills directly under the title. */
@@ -38,13 +38,18 @@ export function QuickProperties({ issue, data, canEdit, update }: Props) {
         <TypePicker types={data.issue_types} noEpic={issue.subtask_count > 0} disabled={!canEdit} value={issue.type_id} onChange={async (v) => {
           const wasEpic = isEpic(issue, data.issue_types)
           const toEpic = data.issue_types.some((x) => x.id === v && x.is_epic)
-          // An epic that becomes another type lets go of its issues and dates: ask first.
-          if (wasEpic && !toEpic && (issue.child_count > 0 || issue.start_date || issue.target_date)
-            && !(await confirmDialog({ title: t('issue.unEpicTitle'), message: issue.child_count > 0 ? t('issue.unEpicMessage', { n: issue.child_count }) : t('issue.unEpicDatesMessage'), confirmLabel: t('issue.unEpicConfirm') }))) return
-          // A customer ticket that stops being an epic is taken away from its customer.
+          // An epic that becomes another type lets go of its issues and dates, a customer ticket of
+          // its customer: ask first, in one dialog.
           const customer = customerOf(issue, data)
-          if (wasEpic && !toEpic && customer
-            && !(await confirmDialog({ title: t('support.typeTitle'), message: t('support.typeMessage', { customer: customer.name }), confirmLabel: t('issue.unEpicConfirm') }))) return
+          if (wasEpic && !toEpic) {
+            const lost = [
+              customer && t('support.typeMessage', { customer: customer.name }),
+              issue.child_count > 0 ? t('issue.unEpicMessage', { n: issue.child_count }) : (issue.start_date || issue.target_date) && t('issue.unEpicDatesMessage'),
+            ].filter(Boolean).join(' ')
+            if (lost && !(await confirmDialog({
+              title: customer ? t('support.typeTitle') : t('issue.unEpicTitle'), message: lost, confirmLabel: t('issue.unEpicConfirm'), danger: !!customer,
+            }))) return
+          }
           // Becoming an epic takes the issue out of its sprint, parent and epic: ask first.
           const openSprint = data.sprints.some((s) => s.id === issue.sprint_id && s.state !== 'closed')
           if (!wasEpic && toEpic && (openSprint || issue.parent_id !== null || issue.epic_id !== null)
@@ -116,10 +121,10 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
       {epicMode && (
         <>
           <Prop label={t('issue.start')}>
-            <DateField value={issue.start_date} max={issue.target_date} disabled={!canEdit} ariaLabel={t('issue.start')} onSave={(v) => update({ start_date: v })} />
+            <DateField value={issue.start_date} max={issue.target_date} disabled={!canEdit} ariaLabel={t('issue.start')} onSave={async (v) => { await update({ start_date: v }) }} />
           </Prop>
           <Prop label={t('issue.target')}>
-            <DateField value={issue.target_date} min={issue.start_date} disabled={!canEdit} ariaLabel={t('issue.target')} onSave={(v) => update({ target_date: v })} />
+            <DateField value={issue.target_date} min={issue.start_date} disabled={!canEdit} ariaLabel={t('issue.target')} onSave={async (v) => { await update({ target_date: v }) }} />
           </Prop>
           <CustomerProps issue={issue} data={data} canEdit={canEdit} update={update} Prop={Prop} />
         </>

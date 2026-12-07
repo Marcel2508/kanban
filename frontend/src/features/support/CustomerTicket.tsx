@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { qk, type IssueDetail, type IssuePatch, type ProjectData } from '../../api'
+import { confirmDialog } from '../../components/Dialog'
 import { Picker } from '../../components/Picker'
 import { Avatar, ErrorNote, IconChevronDown, ListSkeleton, Modal } from '../../components/ui'
 import { errorText, useT } from '../../i18n'
@@ -23,7 +24,7 @@ export function CustomerProps({ issue, data, canEdit, update, Prop }: {
   issue: IssueDetail
   data: ProjectData
   canEdit: boolean
-  update: (body: IssuePatch) => Promise<void> | void
+  update: (body: IssuePatch) => Promise<boolean | void> | void
   Prop: (p: { label: string; children: React.ReactNode; wide?: boolean }) => React.ReactNode
 }) {
   const t = useT()
@@ -46,11 +47,26 @@ export function CustomerProps({ issue, data, canEdit, update, Prop }: {
     ...(customer?.accounts ?? []).filter((a) => a.is_active),
     ...contacts.filter((c) => !customer?.accounts.some((a) => a.id === c.id && a.is_active)),
   ]
-  const toggle = (v: string) => {
+  const toggle = async (v: string) => {
     const next = latest.current.includes(v) ? latest.current.filter((x) => x !== v) : [...latest.current, v]
     latest.current = next
     setSelected(next)
-    update({ contact_ids: next.map(Number) })
+    if ((await update({ contact_ids: next.map(Number) })) === false && latest.current === next) {
+      latest.current = serverIds // back to what is saved
+      setSelected(serverIds)
+    }
+  }
+  // Taking a ticket from its customer removes it from their portal and drops the contacts: ask first.
+  const changeCustomer = async (v: string) => {
+    const id = v ? Number(v) : null
+    if (id === issue.customer_id) return
+    if (customer && !(await confirmDialog({
+      title: id ? t('support.changeTitle') : t('support.internalTitle'),
+      message: t('support.typeMessage', { customer: customer.name }),
+      confirmLabel: id ? t('support.changeConfirm') : t('support.internalConfirm'),
+      danger: true,
+    }))) return
+    update({ customer_id: id })
   }
   const names = accounts.filter((a) => selected.includes(String(a.id))).map((a) => a.name)
   return (
@@ -59,7 +75,7 @@ export function CustomerProps({ issue, data, canEdit, update, Prop }: {
         <Picker className="full" ariaLabel={t('support.customer')} disabled={!canEdit} searchable={customers.length > 6}
           value={issue.customer_id ? String(issue.customer_id) : ''}
           options={[{ value: '', label: t('support.internal') }, ...customers.map((c) => ({ value: String(c.id), label: c.name }))]}
-          onChange={(v) => update({ customer_id: v ? Number(v) : null })}>
+          onChange={changeCustomer}>
           <span className="label">{customer?.name ?? t('support.internal')}</span><span className="caret"><IconChevronDown /></span>
         </Picker>
       </Prop>

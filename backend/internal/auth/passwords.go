@@ -85,14 +85,17 @@ func (svc *Service) tokenUser(token string) (*domain.User, string, int64, error)
 
 var errTokenInvalid = httpx.NewError(400, "token_invalid", "the link is invalid or has expired")
 
-// passwordAllowed reports whether u may (re)set a local password: customer accounts and admins
-// always; other team accounts while password login is on and they have a password already (an
-// SSO-only account must not get a second way in that switching it off in the provider misses).
+// passwordAllowed reports whether u may (re)set a local password: customer accounts always; team
+// accounts unless they sign in with SSO only (a second way in that switching the person off in the
+// provider would miss), and while password login is on (admins keep it as break-glass access).
 func (svc *Service) passwordAllowed(u *domain.User) bool {
-	if u.IsCustomer() || u.IsAdmin {
+	if u.IsCustomer() {
 		return true
 	}
-	return !svc.Site.SSO().PasswordRestricted() && (u.HasPassword || !u.SSO)
+	if !u.HasPassword && u.SSO {
+		return false
+	}
+	return u.IsAdmin || !svc.Site.SSO().PasswordRestricted()
 }
 
 // ForgotPassword serves POST /api/auth/password/forgot {email}: e-mails a reset link when the
@@ -133,14 +136,20 @@ func (svc *Service) ForgotPassword(w http.ResponseWriter, r *http.Request) error
 // tokenLimitKey limits guessing tokens per client IP.
 func tokenLimitKey(r *http.Request, svc *Service) string { return "pwtoken:" + svc.Site.ClientIP(r) }
 
-// CheckPasswordToken serves GET /api/auth/password/token?token=…: whom the link is for, so the page
-// can greet the person before they choose a password.
+// CheckPasswordToken serves POST /api/auth/password/token {token}: whom the link is for, so the page
+// can greet the person before they choose a password. (A POST keeps the token out of access logs.)
 func (svc *Service) CheckPasswordToken(w http.ResponseWriter, r *http.Request) error {
 	key := tokenLimitKey(r, svc)
 	if svc.Limiter.Blocked(key, LoginMaxFails) {
 		return httpx.NewError(429, "too_many_attempts", "too many failed attempts, try again later")
 	}
-	u, purpose, _, err := svc.tokenUser(r.URL.Query().Get("token"))
+	var in struct {
+		Token string `json:"token"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	u, purpose, _, err := svc.tokenUser(in.Token)
 	if errors.Is(err, errTokenInvalid) {
 		svc.Limiter.Fail(key)
 	}

@@ -150,7 +150,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/auth/login", public(a.auth.Login))
 	m.HandleFunc("POST /api/auth/logout", public(a.auth.Logout))
 	m.HandleFunc("POST /api/auth/password/forgot", public(a.auth.ForgotPassword))
-	m.HandleFunc("GET /api/auth/password/token", public(a.auth.CheckPasswordToken))
+	m.HandleFunc("POST /api/auth/password/token", public(a.auth.CheckPasswordToken))
 	m.HandleFunc("POST /api/auth/password/reset", public(a.auth.ResetPassword))
 	m.HandleFunc("GET /api/me", a.anyUser(a.auth.GetMe))
 	m.HandleFunc("PATCH /api/me", a.anyUser(a.auth.PatchMe))

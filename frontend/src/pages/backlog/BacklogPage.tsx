@@ -84,7 +84,8 @@ function Backlog() {
   // Subtasks are listed under their parent (indented, when expanded), never as rows of their own.
   const epics = useMemo(() => epicIndex(issues.data ?? [], data?.issue_types ?? []), [issues.data, data?.issue_types])
   useDropMissingEpic(filter, setFilter, issues.data && data && (!includeDone || withClosed.data) ? epics.epics : undefined)
-  // Epics are listed only on request (they never join a sprint; the roadmap is their place).
+  // Epics are listed on request, on support boards by default (they never join a sprint; the roadmap
+  // is their place).
   const topLevel = useMemo(() => (issues.data ?? []).filter((i) => i.parent_id === null && (withEpics || !epics.isEpic(i))), [issues.data, withEpics, epics])
   const subs = useMemo(() => subtasksByParent(issues.data ?? []), [issues.data])
   // Filters (other than the default "open" status) also search subtasks: a hit shows up under its

@@ -89,8 +89,12 @@ export function Comments({ issue, members, canEdit, onChange, customer }: { issu
             {customer && (
               <>
                 <Segmented className="cmt-mode" ariaLabel={t('support.mode')} value={mode} onChange={setMode}
-                  options={(['internal', 'external'] as const).map((m) => ({ value: m, label: t(`support.mode.${m}`), className: m }))} />
-                {external && <p className="cmt-external-hint">{t('support.externalHint', { customer })}</p>}
+                  options={(['internal', 'external'] as const).map((m) => ({ value: m, label: t(`support.mode.${m}`), className: m === 'external' ? 'cmt-external' : undefined }))} />
+                {external && (
+                  <p className="cmt-external-hint">
+                    {issue.contacts?.length ? t('support.mailTo', { names: issue.contacts.map((c) => c.name).join(', ') }) : t('support.noMailTo')}
+                  </p>
+                )}
               </>
             )}
             <MarkdownEditor

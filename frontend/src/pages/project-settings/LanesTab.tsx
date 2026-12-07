@@ -92,12 +92,12 @@ export function LanesTab({ data, canManage }: { data: ProjectData; canManage: bo
                       <StatusDot tone={laneTone(l, lanes)} />
                       <LaneName lane={l} disabled={!canManage} onSave={(name) => saveLane(l, { name })} />
                       <label className="lane-done" title={t('settings.laneDoneHint')}>
-                        <input type="checkbox" disabled={!canManage} checked={l.is_done} onChange={(e) => saveLane(l, { is_done: e.target.checked })} />
+                        <input type="checkbox" disabled={!canManage || (support && waiting === l.id)} checked={l.is_done} onChange={(e) => saveLane(l, { is_done: e.target.checked })} />
                         <span className="lane-inline-label">{t('settings.laneDone')}</span>
                       </label>
                       {support && (
                         <label className="lane-waiting">
-                          <input type="radio" name="waiting-lane" disabled={!canManage} checked={waiting === l.id} onChange={() => setWaiting(l.id)}
+                          <input type="radio" name="waiting-lane" disabled={!canManage || l.is_done} checked={waiting === l.id} onChange={() => setWaiting(l.id)}
                             aria-label={t('support.waitingFor', { lane: l.name })} />
                           <span className="lane-inline-label">{t('support.waitingLane')}</span>
                         </label>

@@ -41,7 +41,7 @@ export function GeneralTab({ data, canManage }: { data: ProjectData; canManage: 
       const ok = await confirmDialog({
         title: t(on ? 'support.onTitle' : 'support.offTitle'),
         message: t(on ? (hasEpicType ? 'support.onMessage' : 'support.onMessageType') : 'support.offMessage'),
-        confirmLabel: t('app.save'),
+        confirmLabel: t(on ? 'support.onConfirm' : 'support.offConfirm'),
         danger: !on,
       })
       if (!ok) return
@@ -61,10 +61,10 @@ export function GeneralTab({ data, canManage }: { data: ProjectData; canManage: 
           <Field label={t('settings.projectKey')}><input className="input mono" value={data.project.key} disabled /></Field>
         </div>
         <Field label={t('settings.description')}><textarea className="input" rows={3} disabled={!canManage} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-        <Toggle disabled={!canManage || f.is_support} checked={f.use_sprints && !f.is_support} onChange={(use_sprints) => setF({ ...f, use_sprints })} title={t('settings.useSprints')}
-          hint={f.is_support ? t('support.sprintsOff') : t('settings.useSprintsHint')} />
         <Toggle disabled={!canManage} checked={!!f.is_support} onChange={(is_support) => setF({ ...f, is_support, use_sprints: is_support ? false : f.use_sprints })}
           title={t('support.board')} hint={t('support.boardHint')} />
+        <Toggle disabled={!canManage || f.is_support} checked={f.use_sprints && !f.is_support} onChange={(use_sprints) => setF({ ...f, use_sprints })} title={t('settings.useSprints')}
+          hint={f.is_support ? t('support.sprintsOff') : t('settings.useSprintsHint')} />
         <Field label={t('est.mode')} hint={t('est.modeHint')}>
           <div>
             <Picker

@@ -47,6 +47,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
     if (!ok) return
     invalidate.users()
     invalidate.allProjects()
+    if (external) invalidate.customers()
     if (isSelf) invalidate.me()
     onClose()
   }
@@ -73,6 +74,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
     if (!ok || !(await run(() => deleteUser(user.id))).ok) return
     invalidate.users()
     invalidate.allProjects()
+    if (external) invalidate.customers()
     onClose()
   }
 
@@ -84,6 +86,7 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
   return (
     <Modal title={user ? t('admin.editUser') : t('admin.newUser')} onClose={onClose} width={640}>
       <form className="stack" onSubmit={save}>
+        {external && <p className="muted small">{t('support.externalAccount', { customer: user?.customer_name ?? '' })}</p>}
         <div className="grid2">
           <Field label={t('user.name')}><input className="input" value={f.name} onChange={set('name')} required autoFocus={!user && !isCoarsePointer()} /></Field>
           <Field label={t('user.username')}><input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={f.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{2,32}" /></Field>
@@ -96,7 +99,6 @@ export function UserModal({ user, onClose }: { user: User | null; onClose: () =>
         <Field label={user ? t('user.newPassword') : t('user.password')} hint={user ? t('admin.passwordKeep') : t('user.passwordHint')}>
           <input className="input" type="password" autoComplete="new-password" minLength={8} value={f.password} onChange={set('password')} required={!user} />
         </Field>
-        {external && <p className="muted small">{t('support.externalAccount', { customer: user?.customer_name ?? '' })}</p>}
         <div className="row-gap">
           {!external && <label className="check"><input type="checkbox" checked={f.is_admin} disabled={isSelf} onChange={(e) => setF({ ...f, is_admin: e.target.checked })} /> {t('user.admin')}</label>}
           {user && <label className="check"><input type="checkbox" checked={f.is_active} disabled={isSelf} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> {t('user.active')}</label>}

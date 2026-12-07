@@ -37,8 +37,10 @@ interface Props {
   ariaLabel?: string
   variant?: 'boxed' | 'plain'
   mono?: boolean
-  /** for people who don't know Markdown (customer portal): bold, list, link and files only, no syntax hints */
+  /** for people who don't know Markdown (customer portal): bold, list, link and files only, no syntax hints or preview */
   simple?: boolean
+  /** the toolbar's "attach file" button (pasting and dropping files work either way) */
+  attachButton?: boolean
 }
 
 /** Unique token that ties an upload placeholder in the text to its file. */
@@ -47,6 +49,7 @@ const newToken = () => Math.random().toString(36).slice(2, 10) + Date.now().toSt
 export default function MarkdownEditor({
   value, onChange, onSubmit, onCancel, members = [], placeholder, autoFocus, minRows = 3, maxRows = 18,
   upload, actions, onUploadingChange, ariaLabel, variant = 'boxed', mono = false, simple = false,
+  attachButton = true,
 }: Props) {
   const t = useT()
   const me = useMeData()
@@ -290,7 +293,7 @@ export default function MarkdownEditor({
         {!simple && tb(t('editor.numbered'), null, () => cmd.prefix('numbered'), <span className="mde-num">1.</span>)}
         {!simple && tb(t('editor.checklist'), null, () => cmd.prefix('task'), <Ico d="M2.5 3.5h4v4h-4zM3.5 5.5l1 1 1.5-2M8.5 5.5h5M2.5 9.5h4v4h-4zM8.5 11.5h5" />)}
         {!simple && tb(t('editor.quote'), null, () => cmd.prefix('quote'), <Ico d="M3 4v8M6.5 5.5h7M6.5 8h7M6.5 10.5h5" />)}
-        {upload && (
+        {upload && attachButton && (
           <>
             <span className="mde-sep" />
             {tb(t('editor.attach'), null, () => fileInput.current?.click(), <Ico d="M10.5 5L6 9.5a1.4 1.4 0 002 2L13 6.5a2.8 2.8 0 00-4-4L4 7.5a4.2 4.2 0 006 6l4-4" />)}
@@ -298,10 +301,10 @@ export default function MarkdownEditor({
           </>
         )}
         <span className="mde-spacer" />
-        <div className="mde-tabs" role="tablist">
+        {!simple && <div className="mde-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => { setMode('write'); requestAnimationFrame(() => ref.current?.focus()) }}>{t('editor.write')}</button>
           <button type="button" role="tab" aria-selected={mode === 'preview'} className={mode === 'preview' ? 'on' : ''} onClick={() => setMode('preview')}>{t('editor.preview')}</button>
-        </div>
+        </div>}
       </div>
 
       {mode === 'write' ? (

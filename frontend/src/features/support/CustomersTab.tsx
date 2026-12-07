@@ -25,20 +25,22 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
   const [pick, setPick] = useState('')
   const [name, setName] = useState('')
   const [inviting, setInviting] = useState<ProjectCustomer | null>(null)
-  const refresh = () => invalidate.project(key)
+  const refresh = () => {
+    invalidate.project(key)
+    invalidate.customers()
+  }
 
   const others = (all.data ?? []).filter((c) => !customers.some((x) => x.id === c.id))
   const add = async (body: { customer_id: number } | { name: string }) => {
     if (!(await run(() => addProjectCustomer(key, body))).ok) return false
     refresh()
-    if (me.user.is_admin) all.refetch()
     return true
   }
   const remove = async (c: ProjectCustomer) => {
     const ok = await confirmDialog({ title: t('support.removeTitle', { name: c.name }), message: t('support.removeMessage', { name: c.name }), confirmLabel: t('support.removeCustomer'), danger: true })
     if (ok && (await run(() => removeProjectCustomer(key, c.id))).ok) refresh()
   }
-  const resend = (id: number, email: string) => run(() => resendInvite(id, key), t('support.resent', { email }))
+  const resend = (id: number, email: string) => run(() => resendInvite(id, key), t('support.invited', { email }))
 
   return (
     <section className="card-section">
@@ -51,7 +53,7 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
             <div className="cust-head">
               <h3>{c.name}</h3>
               {canManage && <button type="button" className="btn btn-sm" onClick={() => setInviting(c)}>{t('support.invite')}</button>}
-              {canManage && <button type="button" className="btn btn-sm btn-danger-ghost" onClick={() => remove(c)}>{t('support.removeCustomer')}</button>}
+              {canManage && <button type="button" className="link-btn danger" onClick={() => remove(c)}>{t('support.removeCustomer')}</button>}
             </div>
             {c.accounts.length === 0 ? <p className="muted small">{t('support.noAccounts')}</p> : (
               <ul className="cust-accounts">
@@ -77,7 +79,7 @@ export function CustomersTab({ data, canManage }: { data: ProjectData; canManage
         <div className="cust-add">
           {others.length > 0 && (
             <Select size="sm" className="w-wide" width={300} ariaLabel={t('support.addExisting')} placeholder={t('support.addExisting')} value={pick}
-              onChange={async (v) => { setPick(v); if (await add({ customer_id: Number(v) })) setPick('') }}
+              onChange={async (v) => { setPick(v); await add({ customer_id: Number(v) }); setPick('') }}
               options={others.map((c) => ({ value: String(c.id), label: c.name }))} />
           )}
           <form className="inline-form" onSubmit={async (e) => { e.preventDefault(); if (name.trim() && (await add({ name }))) setName('') }}>

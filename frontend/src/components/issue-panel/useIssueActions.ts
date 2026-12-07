@@ -20,9 +20,10 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
     invalidate.issueChanged(issue.project_key, fresh ? undefined : issue.key, issue.parent_key)
   }
 
-  const update = async (body: IssuePatch) => {
+  /** saves a change; false when it failed (the error is shown) */
+  const update = async (body: IssuePatch): Promise<boolean> => {
     const res = await run(() => updateIssue(issue.key, body))
-    if (!res.ok) return
+    if (!res.ok) return false
     refresh(res.value)
     // Epic membership changed (directly, by a type change or by becoming a subtask): the epics'
     // issue lists and progress change too; an epic changing type releases all of its issues.
@@ -32,6 +33,7 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
         qc.invalidateQueries({ queryKey: qk.allIssues, predicate: (q) => q.queryKey[1] !== issue.key && String(q.queryKey[1]).startsWith(`${issue.project_key}-`) })
       }
     }
+    return true
   }
 
   const toggleWatch = async (watching: boolean) => {

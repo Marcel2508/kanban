@@ -1,7 +1,7 @@
 # Support boards & customer portal
 
 A **support board** is a project whose customers open tickets themselves, follow them and reply, in a
-**customer portal** of their own. The team works on them on the normal board: customer tickets are **epics**,
+**customer portal** of their own. The team works on them on the normal board: customer tickets are epics,
 and the work behind them runs in normal issues of the epic (with subtasks and estimates), which the customer
 never sees.
 
@@ -26,21 +26,22 @@ optional and can't be a done lane.
 ## Customers and accounts
 
 A **customer** is a company with any number of **customer accounts** (its people). All accounts of a customer
-see **all tickets of that customer** on every board the customer has access to, never tickets of other customers
+see all tickets of that customer on every board the customer has access to, never tickets of other customers
 and never anything internal.
 
 - Project settings → **Customers** (owners): create a customer for the board, or remove a customer's access (its
   tickets stay, internal until it gets access again). Giving an *existing* customer access to another board is
   for admins, because its accounts then see their tickets there too.
-- **Invite account**: name, e-mail and the language of the e-mails. The person gets an e-mail with a link (valid
+- **Invite person**: name, e-mail and the language of the e-mails. The person gets an e-mail with a link (valid
   14 days) to choose a password; until then the account is marked "Invited", and "Send the invitation again"
-  sends a new link. Owners invite accounts only into customers whose boards they all own; otherwise an admin does.
-  Inviting needs working e-mail (Administration → E-mail).
+  sends a new link. Owners invite people only into customers whose boards they all own, and not with an address
+  of the team's single sign-on domain; otherwise an admin does. Inviting needs working e-mail
+  (Administration → E-mail).
 - An e-mail address belongs to either a team account or a customer account, never both.
-- **Administration → Users** lists customer accounts too, marked **External · Acme Corp** (filter All / Team /
+- Administration → **Users** lists customer accounts too, marked "External · Acme Corp" (filter All / Team /
   External). Admins deactivate or delete them there; deleting a customer account also removes its name ("Former
   customer"). Customer accounts can never become admins or project members.
-- **Administration → Customers** lists every customer with its active accounts and boards; rename them in place.
+- Administration → **Customers** lists every customer with its active accounts and boards; rename them in place.
 
 Customer accounts sign in on the normal sign-in page with their password, also when the team signs in with
 [single sign-on](oidc.md) only. "Forgot password?" on the sign-in page sends a reset link, valid two hours.
@@ -50,15 +51,16 @@ Customer accounts sign in on the normal sign-in page with their password, also w
 An **epic of a support board with a customer** is a customer ticket.
 
 - Customers open tickets in the portal (subject, description, urgency = priority, files). The ticket lands in the
-  board's first lane that is neither done nor "waiting", with its author as contact. **The board's whole team
-  watches it** and gets the notification "opened the customer ticket".
+  board's first lane that is neither done nor "waiting", with its author as contact. The board's whole team
+  watches it and gets the notification "opened the customer ticket".
 - For a ticket the team opens (after a phone call, say): create an epic of the customer-ticket type and choose the
   **Customer** in the issue panel. **Contacts** picks which of the customer's accounts get its e-mails. People who
   open a ticket or reply become contacts automatically.
 - On the board, epics of a support board are shown by default (Filter → More → Show epics hides them) and carry the
   customer's name. The roadmap shows them like other epics, with their target dates as the team's planning.
-- In the issue panel a banner says what the customer sees. **Preview as customer** shows the ticket as the portal
-  does.
+- In the issue panel a banner marks a customer ticket; **Preview as customer** shows it as the portal does.
+  Setting the customer back to "Internal" or to another customer asks first: the customer loses the ticket and
+  the contacts are removed.
 - A ticket's replies and shared files belong to its customer: once there are any, the ticket can't move to another
   customer (open a new ticket instead). Changing its type to a non-epic type takes it away from the customer (the
   panel asks first).
@@ -66,8 +68,8 @@ An **epic of a support board with a customer** is a customer ticket.
 ### Internal notes and replies to the customer
 
 Comments on a customer ticket are **internal notes** by default. Switch to **Reply to the customer** above the
-editor for an answer the customer sees in the portal and the contacts get by e-mail; after sending, it switches
-back to an internal note. Replies are marked "To the customer", the customer's own "From the customer". A reply can
+editor for an answer the customer sees in the portal and the contacts get by e-mail (the hint below names them);
+after sending, it switches back to an internal note. Replies are marked "To the customer", the customer's own "From the customer". A reply can
 be edited or deleted afterwards, but not turned into an internal note.
 
 In the portal, issue keys in a reply stay plain text; the epic's issues, links and the history are never shown.
@@ -80,21 +82,23 @@ is only in an internal note, or that only the customer links, never is.
 
 ## The portal
 
-Customer accounts only see the portal (`/portal`): **Your tickets** (open / done / all, by project when they have
-several), a ticket with description, files, the conversation and a reply box, **New ticket**, and **Profile**
-(name, e-mails, password; the language is switched in the footer). Every other page and API of the team answers
+Customer accounts only see the portal (`/portal`): their tickets (open / done / all, by project when they have
+several), a ticket with description, files, the conversation and a reply box, a form for a new ticket, and the
+profile (name, colour mode, e-mails, password; the language is switched in the footer). Every other page and API of the team answers
 "not found" for them.
 
-- **Problem solved** marks a ticket as done (it moves to the board's first done lane).
+- "Problem solved" next to the title marks a ticket as done (it moves to the board's first done lane).
 - A reply to a done ticket reopens it, up to 30 days after it was closed; later the portal asks for a new ticket.
 
 ## E-mails to customers
 
 Contacts get an e-mail, in their language and with a link to the ticket in the portal, when
 
-- their ticket arrived, or the team opened one for them,
+- the ticket they opened arrived (to its author), or the team opened one for them,
+- the team made them a contact of a ticket,
 - the team replied (with the text),
-- the status changed, the ticket was marked as done or reopened.
+- the ticket waits for their reply ("We need your reply"), its status changed, or it was marked as done or
+  reopened (also when the lane it is in becomes a done lane or stops being one).
 
 E-mails go out about two minutes later, so a reply and the status change that usually follows arrive as one
 e-mail, and a reply edited or deleted right away goes out as it is then. Changes the customer made themselves

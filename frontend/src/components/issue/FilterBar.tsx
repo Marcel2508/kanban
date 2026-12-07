@@ -227,7 +227,7 @@ export function FilterBar({ filter, onChange, members, versions = [], labels = [
             { value: 'all', label: t('filter.all') },
             { value: 'blocked', label: t('filter.blocked') },
             { value: 'unestimated', label: t('filter.unestimated') },
-            // a toggle next to the single choice above: epics are hidden from board and backlog unless shown
+            // a toggle next to the single choice above: shows or hides the epics (shown by default on support boards)
             ...(epicType && canShowEpics ? [{ value: 'epics', label: t('epic.show'), hint: showsEpics(filter, epicsByDefault) ? '✓' : undefined, icon: <TypeIcon type={epicType} /> }] : []),
           ]}
         >

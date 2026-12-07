@@ -445,6 +445,51 @@ CREATE TRIGGER issue_log_comment AFTER INSERT ON comments BEGIN
 		NEW.from_customer OR COALESCE((SELECT customer_id IS NOT NULL FROM users WHERE id = NEW.user_id), 0), NEW.created_at);
 END;
 `,
+	// 20: issue_log ids never come back (AUTOINCREMENT): readers keep a cursor on them, and without it
+	// SQLite reuses the ids of rows deleted with their issue. customer_done: whether the lane the
+	// customer last heard of was done (a lane can be made done without anyone moving the ticket).
+	`
+DROP TRIGGER issue_log_created;
+DROP TRIGGER issue_log_moved;
+DROP TRIGGER issue_log_done;
+DROP TRIGGER issue_log_comment;
+CREATE TABLE issue_log_v2 (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	issue_id    INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	kind        TEXT NOT NULL CHECK (kind IN ('lane','comment')),
+	lane_id     INTEGER,
+	is_done     INTEGER NOT NULL DEFAULT 0,
+	comment_id  INTEGER,
+	external    INTEGER NOT NULL DEFAULT 0,
+	by_customer INTEGER NOT NULL DEFAULT 0,
+	at          TEXT NOT NULL
+);
+INSERT INTO issue_log_v2 (id, issue_id, kind, lane_id, is_done, comment_id, external, by_customer, at)
+	SELECT id, issue_id, kind, lane_id, is_done, comment_id, external, by_customer, at FROM issue_log;
+DROP TABLE issue_log;
+ALTER TABLE issue_log_v2 RENAME TO issue_log;
+CREATE INDEX issue_log_issue ON issue_log(issue_id, id);
+CREATE TRIGGER issue_log_created AFTER INSERT ON issues BEGIN
+	INSERT INTO issue_log (issue_id, kind, lane_id, is_done, at)
+	VALUES (NEW.id, 'lane', NEW.lane_id, COALESCE((SELECT is_done FROM lanes WHERE id = NEW.lane_id), 0), NEW.created_at);
+END;
+CREATE TRIGGER issue_log_moved AFTER UPDATE OF lane_id ON issues WHEN NEW.lane_id != OLD.lane_id BEGIN
+	INSERT INTO issue_log (issue_id, kind, lane_id, is_done, at)
+	VALUES (NEW.id, 'lane', NEW.lane_id, COALESCE((SELECT is_done FROM lanes WHERE id = NEW.lane_id), 0),
+		CASE WHEN NEW.updated_at IS NOT OLD.updated_at THEN NEW.updated_at ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END);
+END;
+CREATE TRIGGER issue_log_done AFTER UPDATE OF is_done ON lanes WHEN NEW.is_done != OLD.is_done BEGIN
+	INSERT INTO issue_log (issue_id, kind, lane_id, is_done, at)
+	SELECT id, 'lane', NEW.id, NEW.is_done, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM issues WHERE lane_id = NEW.id;
+END;
+CREATE TRIGGER issue_log_comment AFTER INSERT ON comments BEGIN
+	INSERT INTO issue_log (issue_id, kind, comment_id, external, by_customer, at)
+	VALUES (NEW.issue_id, 'comment', NEW.id, NEW.visibility = 'external',
+		NEW.from_customer OR COALESCE((SELECT customer_id IS NOT NULL FROM users WHERE id = NEW.user_id), 0), NEW.created_at);
+END;
+ALTER TABLE issues ADD COLUMN customer_done INTEGER;
+UPDATE issues SET customer_done = (SELECT is_done FROM lanes WHERE id = issues.customer_lane_id) WHERE customer_lane_id IS NOT NULL;
+`,
 }
 
 // contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case

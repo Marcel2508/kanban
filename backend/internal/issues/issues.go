@@ -627,6 +627,7 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	}
 	defer tx.Rollback()
 
+	oldDesc := store.ScalarString(tx, `SELECT description FROM issues WHERE id = ?`, &s.ID)
 	p := &issuePatch{tx: tx, issue: s, userID: u.ID}
 	if err := p.applyText(raw); err != nil {
 		return err
@@ -662,6 +663,9 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	if err := p.save(); err != nil {
 		return err
 	}
+	if err := p.shareDescriptionFiles(raw, oldDesc); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -675,17 +679,6 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 	ns, err := IssueByID(svc.DB, s.ID)
 	if err != nil {
 		return err
-	}
-	// Files the team links in a customer ticket's description are the customer's to see.
-	if _, edited := raw["description"]; edited || p.becameTicket {
-		if ok, err := IsCustomerTicket(svc.DB, ns); err != nil {
-			return err
-		} else if ok {
-			desc := store.ScalarString(svc.DB, `SELECT description FROM issues WHERE id = ?`, &ns.ID)
-			if err := ShareLinkedFiles(svc.DB, ns.ID, desc); err != nil {
-				return err
-			}
-		}
 	}
 	d, err := svc.issueDetail(ns, role)
 	if err != nil {

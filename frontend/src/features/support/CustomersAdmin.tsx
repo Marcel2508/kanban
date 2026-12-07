@@ -26,13 +26,12 @@ export default function CustomersAdmin() {
     <SettingsSection title={t('support.admin')} description={t('support.adminIntro')}>
       {q.data.length === 0 ? <p className="muted">{t('support.adminNone')}</p> : (
         <table className="table">
-          <thead><tr><th>{t('support.customer')}</th><th>{t('support.accounts')}</th><th>{t('support.boards')}</th></tr></thead>
           <tbody>
             {q.data.map((c) => (
               <tr key={c.id}>
                 <td><NameInput value={c.name} ariaLabel={`${t('support.rename')}: ${c.name}`} disabled={false} onSave={(name) => rename(c.id, name)} /></td>
-                <td className="muted small">{c.accounts}</td>
-                <td className="muted small">{(c.projects ?? []).join(', ')}</td>
+                <td className="muted small">{t('support.accounts', { n: c.accounts })}</td>
+                <td className="muted small">{c.projects?.length ? t('support.boards', { names: c.projects.join(', ') }) : t('support.noBoards')}</td>
               </tr>
             ))}
           </tbody>

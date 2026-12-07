@@ -70,7 +70,8 @@ export function useProjects() {
   return useQuery({ queryKey: qk.projects, queryFn: listProjects, enabled: !!me.data && !me.data.user.customer_id })
 }
 
-const NO_KEYS: ReadonlySet<string> = new Set()
+/** An empty key set (stable, for memoised values). */
+export const NO_KEYS: ReadonlySet<string> = new Set()
 
 /** Keys of the projects the user can see (issue keys in text are linked only for these). */
 export function useProjectKeys(): ReadonlySet<string> {

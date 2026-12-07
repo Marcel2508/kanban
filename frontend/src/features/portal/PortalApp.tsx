@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router'
 import { logout, qk, updateMe, type Priority } from '../../api'
@@ -8,7 +8,7 @@ import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { PasswordSection } from '../../components/PasswordSection'
 import { Select } from '../../components/Picker'
-import { Empty, EmptyState, ErrorNote, Field, IconPlus, ListSkeleton, Segmented, toast, Toggle } from '../../components/ui'
+import { EmptyState, ErrorNote, Field, IconPlus, ListSkeleton, Segmented, toast, Toggle } from '../../components/ui'
 import { useInvalidate, useMeData, useRun, useSubmit } from '../../hooks'
 import { errorText, relativeTime, useLang, useT } from '../../i18n'
 import { AttachmentViewerHost } from '../attachments/AttachmentViewer'
@@ -101,7 +101,7 @@ function TicketList() {
         <Link to="/portal/new" className="btn btn-primary"><IconPlus /> {t('portal.newTicket')}</Link>
       </div>
       <div className="pt-filters">
-        <Segmented ariaLabel={t('portal.tickets')} value={state} onChange={setState}
+        <Segmented ariaLabel={t('portal.status')} value={state} onChange={setState}
           options={(['open', 'done', 'all'] as const).map((s) => ({ value: s, label: t(`portal.state.${s}`) }))} />
         {many && (
           <Select ariaLabel={t('portal.new.project')} value={project} onChange={setProject} size="sm"
@@ -109,7 +109,8 @@ function TicketList() {
         )}
       </div>
       {tickets.isLoading ? <ListSkeleton /> : tickets.isError ? <ErrorNote error={errorText(t, tickets.error)} /> : list.length === 0 ? (
-        <EmptyState title={state === 'open' ? t('portal.emptyOpen') : t('portal.empty')} hint={t('portal.emptyHint')} />
+        // the hint only when there is no ticket at all
+        <EmptyState title={t(`portal.empty.${state}`)} hint={state === 'all' && !project ? t('portal.emptyHint') : undefined} />
       ) : (
         <ul className="pt-list">
           {list.map((tk) => (
@@ -142,21 +143,29 @@ function TicketPage() {
   const [body, setBody] = useState('')
   const [uploading, setUploading] = useState(0)
   const { busy, error, submit } = useSubmit()
+  const sending = useRef(false) // Ctrl+Enter and the button may both fire before busy re-renders
   const tk = q.data
 
   if (q.isLoading) return <div className="pt-page"><ListSkeleton /></div>
   if (!tk) {
     const notFound = (q.error as { status?: number } | null)?.status === 404
-    return <div className="pt-page"><Empty>{notFound ? t('portal.notFound') : errorText(t, q.error)}</Empty><Link to="/portal">{t('portal.back')}</Link></div>
+    return (
+      <div className="pt-page">
+        <EmptyState title={notFound ? t('portal.notFound') : errorText(t, q.error)}
+          action={<Link to="/portal" className="btn">{t('portal.back')}</Link>} />
+      </div>
+    )
   }
 
   const update = (next: Ticket) => {
     qc.setQueryData(qk.portalTicket(key), next)
-    qc.invalidateQueries({ queryKey: ['portal', 'tickets'] })
+    qc.invalidateQueries({ queryKey: qk.portalTicketLists })
   }
   const send = async () => {
-    if (!body.trim() || uploading) return
+    if (!body.trim() || uploading || sending.current) return
+    sending.current = true
     const ok = await submit(async () => update(await replyToTicket(key, body)))
+    sending.current = false
     if (ok) {
       setBody('')
       toast(t('portal.sent'))
@@ -170,7 +179,6 @@ function TicketPage() {
 
   const composer = tk.can_reply ? (
     <form className="pt-composer" onSubmit={(e) => { e.preventDefault(); send() }}>
-      <h3>{t('portal.reply')}</h3>
       {tk.done && <p className="muted small">{t('portal.reopenHint')}</p>}
       <MarkdownEditor value={body} onChange={setBody} onSubmit={send} placeholder={t('portal.replyPlaceholder')} ariaLabel={t('portal.reply')}
         minRows={4} onUploadingChange={setUploading} simple
@@ -181,18 +189,16 @@ function TicketPage() {
             return created
           },
         }}
-        actions={<>
-          {!tk.done && <button type="button" className="btn btn-sm" onClick={close}>{t('portal.close')}</button>}
-          <button className="btn btn-primary btn-sm" disabled={busy || !!uploading || !body.trim()}>{t('portal.send')}</button>
-        </>} />
+        actions={<button className="btn btn-primary btn-sm" disabled={busy || !!uploading || !body.trim()}>{t('portal.send')}</button>} />
       <ErrorNote error={error} />
     </form>
-  ) : <p className="pt-closed-note muted">{t('portal.closedHint')}</p>
+  ) : <p className="pt-closed-note muted">{t('portal.closedHint')} <Link to="/portal/new">{t('portal.closedNew')}</Link></p>
 
   return (
     <div className="pt-page">
       <Link to="/portal" className="pt-back">← {t('portal.back')}</Link>
-      <TicketView ticket={tk} composer={composer} />
+      <TicketView ticket={tk} composer={composer}
+        actions={tk.can_reply && !tk.done && <button type="button" className="btn btn-sm" onClick={close}>{t('portal.close')}</button>} />
     </div>
   )
 }
@@ -206,7 +212,10 @@ function NewTicket() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [f, setF] = useState({ project: '', title: '', description: '', priority: 'medium' as Priority })
-  const [files, setFiles] = useState<File[]>([])
+  // files with an id each, so removing one keeps the others' list items
+  const [files, setFiles] = useState<{ id: number; file: File }[]>([])
+  const nextFile = useRef(0)
+  const addFiles = (more: Iterable<File>) => setFiles((x) => [...x, ...Array.from(more, (file) => ({ id: nextFile.current++, file }))])
   const list = projects.data ?? []
   const project = f.project || list[0]?.key || ''
 
@@ -221,7 +230,7 @@ function NewTicket() {
     try {
       const tk = await createTicket(project, { title: f.title, description: f.description, priority: f.priority })
       if (files.length) {
-        await uploadTicketFiles(tk.key, files.map((file) => ({ file }))).catch((err) => toast(`${t('portal.new.filesFailed')} ${errorText(t, err)}`, 'err'))
+        await uploadTicketFiles(tk.key, files.map(({ file }) => ({ file }))).catch((err) => toast(`${t('portal.new.filesFailed')} ${errorText(t, err)}`, 'err'))
       }
       qc.invalidateQueries({ queryKey: qk.portal })
       toast(t('portal.new.created', { key: tk.key }))
@@ -231,7 +240,7 @@ function NewTicket() {
       setBusy(false)
     }
   }
-  const tooBig = files.find((x) => x.size > me.max_upload_mb * 1024 * 1024)
+  const tooBig = files.find((x) => x.file.size > me.max_upload_mb * 1024 * 1024)?.file
 
   return (
     <div className="pt-page pt-narrow">
@@ -250,8 +259,8 @@ function NewTicket() {
           <span className="field-label">{t('portal.new.description')}</span>
           {/* the ticket doesn't exist yet: pasted or dropped files join the list below */}
           <MarkdownEditor value={f.description} onChange={(description) => setF((x) => ({ ...x, description: stripPlaceholders(description) }))}
-            placeholder={t('portal.new.descriptionPlaceholder')} ariaLabel={t('portal.new.description')} minRows={6} simple
-            upload={{ defer: (_token, file) => setFiles((x) => [...x, file]) }} />
+            placeholder={t('portal.new.descriptionPlaceholder')} ariaLabel={t('portal.new.description')} minRows={6} simple attachButton={false}
+            upload={{ defer: (_token, file) => addFiles([file]) }} />
         </div>
         <Field label={t('portal.new.priority')}>
           <Select ariaLabel={t('portal.new.priority')} value={f.priority} onChange={(v) => setF({ ...f, priority: v as Priority })} options={priorityOptions(t)} />
@@ -260,18 +269,18 @@ function NewTicket() {
           <span className="field-label">{t('portal.new.files')}</span>
           {files.length > 0 && (
             <ul className="pt-pending">
-              {files.map((file, i) => (
-                <li key={i}>
+              {files.map(({ id, file }) => (
+                <li key={id}>
                   <span>{file.name}</span>
                   <button type="button" className="btn btn-sm btn-ghost" aria-label={t('portal.new.remove', { name: file.name })}
-                    onClick={() => setFiles(files.filter((_, j) => j !== i))}>✕</button>
+                    onClick={() => setFiles((x) => x.filter((f) => f.id !== id))}>✕</button>
                 </li>
               ))}
             </ul>
           )}
           <label className="btn btn-sm pt-attach">
             {t('portal.attach')}
-            <input type="file" multiple className="sr-only" onChange={(e) => { setFiles([...files, ...(e.target.files ?? [])]); e.target.value = '' }} />
+            <input type="file" multiple className="sr-only" onChange={(e) => { addFiles(e.target.files ?? []); e.target.value = '' }} />
           </label>
           <span className="field-hint">{t('portal.new.filesHint', { mb: me.max_upload_mb })}</span>
         </div>

@@ -559,7 +559,8 @@ func (w *importWriter) writeCustomers(tx *sql.Tx) error {
 			}
 			customers[strings.ToLower(name)] = cid
 		}
-		if _, err := tx.Exec(`UPDATE issues SET customer_id = ?, conversation_customer_id = ?, customer_lane_id = lane_id WHERE id = ?`, cid, cid, id); err != nil {
+		if _, err := tx.Exec(`UPDATE issues SET customer_id = ?, conversation_customer_id = ?, customer_lane_id = lane_id,
+			customer_done = (SELECT is_done FROM lanes WHERE id = issues.lane_id) WHERE id = ?`, cid, cid, id); err != nil {
 			return err
 		}
 	}

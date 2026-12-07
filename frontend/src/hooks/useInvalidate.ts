@@ -13,6 +13,8 @@ export function useInvalidate() {
     return {
       me: () => inv(qk.me),
       users: () => inv(qk.users),
+      /** Admin → Customers (account counts, boards) */
+      customers: () => inv(qk.customers),
       projects: () => inv(qk.projects),
       /** project settings, lanes, members, sprints, versions */
       project: (key: string) => inv(qk.project(key)),

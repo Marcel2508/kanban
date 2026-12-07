@@ -3,12 +3,10 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../../i18n'
 import { markdownImageItem, openViewer } from '../../features/attachments/viewer'
-import { useProjectKeys } from '../../hooks/queries'
+import { NO_KEYS, useProjectKeys } from '../../hooks/queries'
 import { issueKeyOfHref, projectOfKey, remarkIssueKeys } from '../../lib/issueKeys'
 import { highlightMentions, isAttachmentImage } from '../../lib/markdown'
 import { childrenAre, IssueRef } from '../issue/IssueRef'
-
-const NO_PROJECTS: ReadonlySet<string> = new Set()
 
 // Minimal hast shape for the plugin below (avoids a dependency on @types/hast).
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] }
@@ -48,7 +46,7 @@ export function Markdown({ text, onToggleTask, preview }: { text: string; onTogg
   const t = useT()
   const portal = useContext(PortalMarkdown)
   const teamProjects = useProjectKeys()
-  const projects = portal ? NO_PROJECTS : teamProjects
+  const projects = portal ? NO_KEYS : teamProjects
   const remarkPlugins = useMemo(() => [remarkGfm, remarkIssueKeys(projects)], [projects])
   return (
     <div className="md">

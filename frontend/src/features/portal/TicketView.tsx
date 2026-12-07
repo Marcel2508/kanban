@@ -19,9 +19,14 @@ export function TicketStatus({ t: tk }: { t: TicketSummary }) {
 /**
  * A ticket with what the customer may see: description, replies, files. In the portal (`mode`
  * 'portal') files come from the portal's download; the team's preview uses the team's.
- * `composer` goes below the conversation.
+ * `actions` go next to the title, `composer` below the conversation.
  */
-export function TicketView({ ticket, composer, mode = 'portal' }: { ticket: Ticket; composer?: ReactNode; mode?: 'portal' | 'preview' }) {
+export function TicketView({ ticket, actions, composer, mode = 'portal' }: {
+  ticket: Ticket
+  actions?: ReactNode
+  composer?: ReactNode
+  mode?: 'portal' | 'preview'
+}) {
   const t = useT()
   const lang = useLang()
   return (
@@ -33,7 +38,10 @@ export function TicketView({ ticket, composer, mode = 'portal' }: { ticket: Tick
             <TicketStatus t={ticket} />
             <span className="pt-prio"><PriorityIcon p={ticket.priority} /> {t(`prio.${ticket.priority}`)}</span>
           </div>
-          <h1>{ticket.title}</h1>
+          <div className="pt-ticket-title">
+            <h1>{ticket.title}</h1>
+            {actions && <div className="pt-ticket-actions">{actions}</div>}
+          </div>
           <div className="muted small">
             {t('portal.openedBy', { name: ticket.reporter || '—', date: formatDate(ticket.created_at, lang, true) })}
             {ticket.project_name && <> · {ticket.project_name}</>}

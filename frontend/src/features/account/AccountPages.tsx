@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLocation, useNavigate } from 'react-router'
 import { qk } from '../../api'
+import { ApiError } from '../../api/client'
 import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { ErrorNote, Field, Spinner } from '../../components/ui'
 import { useInvalidate, useSubmit } from '../../hooks'
-import { useT } from '../../i18n'
+import { errorText, useT } from '../../i18n'
 import { Brand } from '../theme/Brand'
 import { checkPasswordToken, forgotPassword, setPasswordWithToken } from './api'
 
@@ -60,22 +61,34 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
 
 /**
  * /set-password?token=…: the invitation or reset link. The token moves from the address into the
- * page right away (so it doesn't stay in the history); choosing the password signs the user in.
+ * history entry's state right away (so it isn't in the address any more, but a reload still works);
+ * choosing the password signs the user in.
  */
 export function SetPasswordPage({ appName }: { appName: string }) {
   const t = useT()
   const navigate = useNavigate()
+  const location = useLocation()
+  const qc = useQueryClient()
   const invalidate = useInvalidate()
-  const [token] = useState(() => new URLSearchParams(window.location.search).get('token') ?? '')
+  const [token] = useState(() => new URLSearchParams(location.search).get('token') ?? (location.state as { token?: string } | null)?.token ?? '')
   useEffect(() => {
-    if (window.location.search) navigate('/set-password', { replace: true })
-  }, [navigate])
+    if (location.search) navigate('/set-password', { replace: true, state: { token } })
+  }, [location.search, navigate, token])
   const info = useQuery({ queryKey: qk.passwordToken(token), queryFn: () => checkPasswordToken(token), retry: false, enabled: !!token })
   const { busy, error, setError, submit } = useSubmit()
   const [pw, setPw] = useState({ a: '', b: '' })
 
   if (token && info.isLoading) return <AuthFrame appName={appName}><div className="center"><Spinner /></div></AuthFrame>
-  if (!token || info.isError || !info.data) {
+  const invalid = !token || (info.error instanceof ApiError && info.error.code === 'token_invalid')
+  if (info.isError && !invalid) {
+    return (
+      <AuthFrame appName={appName}>
+        <h1>{t('auth.setPassword')}</h1>
+        <ErrorNote error={errorText(t, info.error)} />
+      </AuthFrame>
+    )
+  }
+  if (invalid || !info.data) {
     return (
       <AuthFrame appName={appName}>
         <h1>{t('auth.setPassword')}</h1>
@@ -91,10 +104,11 @@ export function SetPasswordPage({ appName }: { appName: string }) {
       setError(t('auth.mismatch'))
       return
     }
-    if (await submit(() => setPasswordWithToken(token, pw.a))) {
-      await invalidate.me()
-      navigate('/', { replace: true })
-    }
+    if (!(await submit(() => setPasswordWithToken(token, pw.a)))) return
+    // signed in now: nothing of an earlier session in this tab stays cached
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== qk.me[0] })
+    await invalidate.me()
+    navigate('/', { replace: true })
   }
   return (
     <AuthFrame appName={appName}>

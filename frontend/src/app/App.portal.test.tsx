@@ -23,7 +23,7 @@ describe('customer accounts in the app', () => {
       'GET /api/setup': { needed: false, app_name: 'Kanban' },
       'GET /api/theme': { app_name: 'Kanban', accent: '#5b5bd6', logo_url: null },
       'GET /api/auth/oidc/config': { enabled: false, password_login: true },
-      'GET /api/auth/password/token?token=abc': { purpose: 'invite', name: 'Clara Berg', email: 'clara@acme.test', customer: 'Acme' },
+      'POST /api/auth/password/token': { purpose: 'invite', name: 'Clara Berg', email: 'clara@acme.test', customer: 'Acme' },
       'POST /api/auth/password/reset': () => { signedIn = true; return { ok: true } },
       'GET /api/portal/projects': [{ key: 'SUP', name: 'Support' }],
       'GET /api/portal/tickets?state=open': [],

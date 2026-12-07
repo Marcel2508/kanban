@@ -237,7 +237,7 @@ describe('epic cache refresh', () => {
     for (const k of keys) client.setQueryData(qk.issue(k), issueDetail({ key: k }))
     return client
   }
-  let update: (b: IssuePatch) => Promise<void>
+  let update: (b: IssuePatch) => Promise<boolean>
   function Actions({ issue: i }: { issue: IssueDetail }) {
     update = useIssueActions(i, () => {}).update
     return null

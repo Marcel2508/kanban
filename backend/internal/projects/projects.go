@@ -239,7 +239,11 @@ func (svc *Service) Update(w http.ResponseWriter, r *http.Request, u *domain.Use
 			if err := CheckLane(svc.DB, p.ID, *id); err != nil {
 				return err
 			}
-			if store.ScalarString(svc.DB, `SELECT is_done FROM lanes WHERE id = ?`, id) == "1" {
+			var done bool
+			if err := svc.DB.QueryRow(`SELECT is_done FROM lanes WHERE id = ?`, *id).Scan(&done); err != nil {
+				return err
+			}
+			if done {
 				return errWaitingDone
 			}
 		}

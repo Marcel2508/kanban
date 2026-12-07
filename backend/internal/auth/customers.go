@@ -215,6 +215,11 @@ func (svc *Service) InviteAccount(w http.ResponseWriter, r *http.Request, u *dom
 	if in.Lang != "en" {
 		in.Lang = "de"
 	}
+	// An address of the team's own single sign-on domain belongs to a colleague: as a customer
+	// account it would block their first SSO login. Admins may still decide otherwise.
+	if sso := svc.Site.SSO(); !u.IsAdmin && sso.Enabled && len(sso.AllowedDomains) > 0 && svc.emailDomainAllowed(email) {
+		return httpx.NewError(409, "email_team_domain", "this address is in the team's single sign-on domain")
+	}
 	var token string
 	var uid int64
 	err = svc.DB.Tx(func(tx *sql.Tx) error {
