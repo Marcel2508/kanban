@@ -11,6 +11,7 @@ import { projectBadge } from '../../lib/format'
 import { Picker } from '../Picker'
 import { Avatar, ErrorNote, IconCalendar, IconTarget, Modal, PriorityIcon, StatusDot, toast } from '../ui'
 import { EstimatePicker, VersionPicker } from './IssueFields'
+import { LabelPicker } from './Labels'
 import { TypeIcon, TypePicker } from './Types'
 import { confirmJoinActiveSprint, joinsActiveSprint } from '../sprint/joinActiveSprint'
 import { assigneeOptions, priorityOptions, sprintOptions, statusOptions } from './options'
@@ -37,6 +38,7 @@ interface Draft {
   sprint_id: string
   estimate: number | null
   version_id: number | null
+  label_ids: number[]
   type_id: number | null
   epic_id: number | null
   /** epics only (YYYY-MM-DD or '') */
@@ -65,6 +67,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
     sprint_id: defaults?.sprint_id == null ? '' : String(defaults.sprint_id),
     estimate: null,
     version_id: null,
+    label_ids: [],
     type_id: defaults?.type_id ?? (data.issue_types.find((x) => x.is_default) ?? data.issue_types[0])?.id ?? null,
     epic_id: defaults?.epic_id ?? null,
     start_date: '',
@@ -101,6 +104,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
         parent_id: defaults?.parent_id ?? null,
         estimate: epicMode ? null : f.estimate, // an epic is estimated by its issues
         version_id: f.version_id,
+        label_ids: f.label_ids,
         type_id: f.type_id,
         ...(epicMode
           ? { start_date: f.start_date || null, target_date: f.target_date || null }
@@ -153,6 +157,7 @@ export default function CreateIssueModal({ data, defaults, onClose, onCreated }:
           </Picker>
           {!epicMode && <EstimatePicker caret={false} mode={project.estimation} value={f.estimate} onChange={(v) => setF({ ...f, estimate: v })} />}
           <VersionPicker caret={false} projectKey={project.key} versions={data.versions} value={f.version_id} canCreate onChange={(v) => setF({ ...f, version_id: v })} />
+          <LabelPicker className="pill" projectKey={project.key} labels={data.labels} value={f.label_ids} canCreate onChange={(label_ids) => setF((prev) => ({ ...prev, label_ids }))} />
           {epicMode && (
             <>
               <DatePicker className="pill" icon={<IconCalendar />} placeholder={t('issue.start')} ariaLabel={t('issue.start')} value={f.start_date} max={f.target_date || undefined} onChange={(v) => setF({ ...f, start_date: v })} />

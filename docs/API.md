@@ -175,7 +175,7 @@ How it works: [support.md](support.md). Customer accounts (users with `customer_
 | GET | `/portal/tickets/{KEY-n}` | One ticket plus `description`, `replies` (`author`, `from_team`, `body`, `edited`), `files`, `can_reply` |
 | POST | `/portal/projects/{key}/tickets` | Open a ticket: `title`, `description`, `priority` (20 per 10 minutes) |
 | POST | `/portal/tickets/{KEY-n}/comments` | Reply: `body`. Leaves the "waiting for customer" lane, reopens a done ticket (409 `ticket_closed` after 30 days) |
-| POST | `/portal/tickets/{KEY-n}/close` | "Problem solved": moves it to the first done lane (409 `no_done_lane`) |
+| POST | `/portal/tickets/{KEY-n}/close` | "Problem solved": moves it to the first done lane (409 `no_done_lane`); an optional `reason` is saved as the customer's reply |
 | POST · GET | `/portal/tickets/{KEY-n}/attachments` · `/portal/attachments/{id}` | Upload files (multipart `file`, visible to the customer) · download a file visible to the customer (`?inline=1` as for team downloads) |
 
 Limits per customer account (429 `too_many_attempts`): 20 new tickets, 60 replies and "Problem solved" together, 30 uploads, each per 10 minutes.

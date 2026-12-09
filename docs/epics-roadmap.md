@@ -85,8 +85,10 @@ If an epic has no target date of its own but its target version has a release da
 
 ## Roadmap
 
-Open it with **Roadmap** in the sidebar or the shortcut <kbd>G</kbd> then <kbd>R</kbd>. Without an epic type, the
-page explains how to set one up (owners get a button to the issue types).
+Open it with **Roadmap** in the sidebar or the shortcut <kbd>G</kbd> then <kbd>R</kbd>. Without epics (or without an
+epic type) it still shows the releases on the timeline, so they can be planned and new ones added; the empty row
+offers “New epic” (or, without an epic type, the way to the issue types for owners). With neither epics nor
+releases, and on phones, the page explains how to start.
 
 ![Roadmap with epics, releases and the today line](screenshots/roadmap.png)
 

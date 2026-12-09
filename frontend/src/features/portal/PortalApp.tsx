@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router'
 import { logout, qk, updateMe, type Priority } from '../../api'
-import { confirmDialog, DialogHost } from '../../components/Dialog'
+import { DialogHost } from '../../components/Dialog'
 import { priorityOptions } from '../../components/issue/options'
 import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
 import { PasswordSection } from '../../components/PasswordSection'
 import { Select } from '../../components/Picker'
-import { EmptyState, ErrorNote, Field, IconPlus, ListSkeleton, Segmented, toast, Toggle } from '../../components/ui'
-import { useInvalidate, useMeData, useRun, useSubmit } from '../../hooks'
+import { EmptyState, ErrorNote, Field, IconPlus, ListSkeleton, Modal, Segmented, toast, Toggle } from '../../components/ui'
+import { useInvalidate, useMeData, useSubmit } from '../../hooks'
 import { errorText, relativeTime, useLang, useT } from '../../i18n'
 import { AttachmentViewerHost } from '../attachments/AttachmentViewer'
 import { stripPlaceholders } from '../editor/markdown'
@@ -138,12 +138,12 @@ function TicketPage() {
   const t = useT()
   const { key = '' } = useParams()
   const qc = useQueryClient()
-  const run = useRun()
   const q = useQuery({ queryKey: qk.portalTicket(key), queryFn: () => getTicket(key) })
   const [body, setBody] = useState('')
   const [uploading, setUploading] = useState(0)
   const { busy, error, submit } = useSubmit()
   const sending = useRef(false) // Ctrl+Enter and the button may both fire before busy re-renders
+  const [closing, setClosing] = useState(false)
   const tk = q.data
 
   if (q.isLoading) return <div className="pt-page"><ListSkeleton /></div>
@@ -171,11 +171,6 @@ function TicketPage() {
       toast(t('portal.sent'))
     }
   }
-  const close = async () => {
-    if (!(await confirmDialog({ title: t('portal.closeTitle'), message: t('portal.closeMessage'), confirmLabel: t('portal.close') }))) return
-    const res = await run(() => closeTicket(key), t('portal.closed'))
-    if (res.ok) update(res.value)
-  }
 
   const composer = tk.can_reply ? (
     <form className="pt-composer" onSubmit={(e) => { e.preventDefault(); send() }}>
@@ -198,8 +193,39 @@ function TicketPage() {
     <div className="pt-page">
       <Link to="/portal" className="pt-back">← {t('portal.back')}</Link>
       <TicketView ticket={tk} composer={composer}
-        actions={tk.can_reply && !tk.done && <button type="button" className="btn btn-sm" onClick={close}>{t('portal.close')}</button>} />
+        actions={tk.can_reply && !tk.done && <button type="button" className="btn btn-sm" onClick={() => setClosing(true)}>{t('portal.close')}</button>} />
+      {closing && <CloseModal ticketKey={key} onClose={() => setClosing(false)} onDone={update} />}
     </div>
+  )
+}
+
+/** "Problem solved": asks for an optional reason, which becomes the customer's reply. */
+function CloseModal({ ticketKey, onClose, onDone }: { ticketKey: string; onClose: () => void; onDone: (t: Ticket) => void }) {
+  const t = useT()
+  const { busy, error, submit } = useSubmit()
+  const [reason, setReason] = useState('')
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault()
+    let done: Ticket | undefined
+    if (!(await submit(async () => { done = await closeTicket(ticketKey, reason) })) || !done) return
+    onDone(done)
+    toast(t('portal.closed'))
+    onClose()
+  }
+  return (
+    <Modal title={t('portal.closeTitle')} onClose={onClose} width={480}>
+      <form className="stack" onSubmit={send}>
+        <p className="muted">{t('portal.closeMessage')}</p>
+        <Field label={t('portal.closeReason')}>
+          <textarea className="input" rows={3} autoFocus value={reason} placeholder={t('portal.closeReasonPlaceholder')} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <ErrorNote error={error} />
+        <div className="row-end">
+          <button type="button" className="btn" onClick={onClose}>{t('app.cancel')}</button>
+          <button className="btn btn-primary" disabled={busy}>{t('portal.close')}</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 

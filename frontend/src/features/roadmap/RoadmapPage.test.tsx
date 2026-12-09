@@ -445,10 +445,16 @@ describe('roadmap empty states', () => {
     expect(await screen.findByText('No epic type set up')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Go to issue types' })).toBeNull()
   })
-  it('no epics yet', async () => {
-    setup({ issues: [EPICS[4]!] })
+  it('no epics yet, but releases: the timeline with the release flags', async () => {
+    const { container } = setup({ issues: [EPICS[4]!] })
     expect(await screen.findByText('No epics yet')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /New epic/ }).length).toBeGreaterThan(0)
+    expect([...container.querySelectorAll('.rm-flag')].map((x) => x.textContent)).toEqual(['◆ 0.9 2 Nov', '◆ 1.1 31 Jan'])
+  })
+  it('no epics and no releases: the empty page', async () => {
+    const { container } = setup({ issues: [EPICS[4]!], data: { ...roadmapProject(), versions: [] } })
+    expect(await screen.findByText('An epic collects issues into a larger piece of work. With a target date it appears on the roadmap.')).toBeTruthy()
+    expect(container.querySelector('.rm')).toBeNull()
   })
   it('no epic with a date: message on the timeline, epics in the tray', async () => {
     const { container } = setup({ issues: [EPICS[3]!] })

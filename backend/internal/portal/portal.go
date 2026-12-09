@@ -510,18 +510,7 @@ func (svc *Service) Reply(w http.ResponseWriter, r *http.Request, u *domain.User
 		if err := t.refresh(tx); err != nil {
 			return err
 		}
-		now := clock.Stamp(svc.Clock)
-		if _, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility, from_customer) VALUES (?, ?, ?, ?, ?, 'external', 1)`,
-			t.id, u.ID, body, now, now); err != nil {
-			return err
-		}
-		if err := issues.AddActivity(tx, t.id, u.ID, "commented", "", "", ""); err != nil {
-			return err
-		}
-		if err := issues.AddContact(tx, t.id, u.ID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE issues SET updated_at = ? WHERE id = ?`, now, t.id); err != nil {
+		if err := svc.addReply(tx, t, u, body); err != nil {
 			return err
 		}
 		// a reply ends the wait for the customer, and reopens a done ticket
@@ -558,8 +547,25 @@ func (svc *Service) Reply(w http.ResponseWriter, r *http.Request, u *domain.User
 	return nil
 }
 
-// Close serves POST /api/portal/tickets/{key}/close: the customer marks the ticket as solved (it
-// moves to the board's first done lane).
+// addReply saves a reply of the customer (external, from the customer) and makes them a contact.
+func (svc *Service) addReply(tx *sql.Tx, t *ticketRow, u *domain.User, body string) error {
+	now := clock.Stamp(svc.Clock)
+	if _, err := tx.Exec(`INSERT INTO comments (issue_id, user_id, body, created_at, updated_at, visibility, from_customer) VALUES (?, ?, ?, ?, ?, 'external', 1)`,
+		t.id, u.ID, body, now, now); err != nil {
+		return err
+	}
+	if err := issues.AddActivity(tx, t.id, u.ID, "commented", "", "", ""); err != nil {
+		return err
+	}
+	if err := issues.AddContact(tx, t.id, u.ID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE issues SET updated_at = ? WHERE id = ?`, now, t.id)
+	return err
+}
+
+// Close serves POST /api/portal/tickets/{key}/close {reason}: the customer marks the ticket as
+// solved (it moves to the board's first done lane). The optional reason is saved as their reply.
 func (svc *Service) Close(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	limitKey := "portal-reply:" + strconv.FormatInt(u.ID, 10)
 	if svc.Limiter.Blocked(limitKey, maxReplies) {
@@ -567,6 +573,16 @@ func (svc *Service) Close(w http.ResponseWriter, r *http.Request, u *domain.User
 	}
 	t, err := svc.ticket(u, r.PathValue("key"))
 	if err != nil {
+		return err
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if err := httpx.DecodeOptional(r, &in); err != nil {
+		return err
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if err := textx.TooLong(reason, textx.MaxComment, "reason"); err != nil {
 		return err
 	}
 	if !t.Done {
@@ -583,11 +599,19 @@ func (svc *Service) Close(w http.ResponseWriter, r *http.Request, u *domain.User
 			if err := t.refresh(tx); err != nil {
 				return err
 			}
+			if reason != "" {
+				if err := svc.addReply(tx, t, u, reason); err != nil {
+					return err
+				}
+			}
 			return svc.move(tx, t, lane, u)
 		}); err != nil {
 			return err
 		}
 		svc.Events.Publish(t.projectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: t.Key, ActorID: u.ID})
+		if reason != "" {
+			svc.Issues.NotifyComment(t.id, u.ID, reason)
+		}
 		svc.Issues.NotifyStatus(t.id, u.ID, t.Status, lane)
 	}
 	nt, err := svc.ticket(u, t.Key)

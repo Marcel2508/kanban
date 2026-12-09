@@ -51,6 +51,8 @@ interface Props {
   canEdit: boolean
   /** shown instead of rows when there are none */
   emptyText: ReactNode
+  /** shown in the left column when there are no rows (instead of emptyText on the timeline) */
+  emptySide?: ReactNode
   onOpen: (key: string) => void
   /** hides an epic from the view (and the PDF) */
   onHide: (key: string) => void
@@ -59,15 +61,20 @@ interface Props {
   onAddRelease: (name: string, date: string) => Promise<boolean>
 }
 
-export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedRange, today, todayTick, progress, canEdit, emptyText, onOpen, onHide, actions, onAddRelease }: Props) {
+export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedRange, today, todayTick, progress, canEdit, emptyText, emptySide, onOpen, onHide, actions, onAddRelease }: Props) {
   const t = useT()
   const lang = useLang()
   const scrollRef = useRef<HTMLDivElement>(null)
   const timeRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const containerW = useWidth(scrollRef)
-  // a chosen period is shown exactly (the epics are filtered by it); else whole units of the zoom
-  const range = useMemo(() => fixedRange ?? snapRange(defaultRange(rows.map(datesOf), today), zoom), [fixedRange, rows, today, zoom])
+  // a chosen period is shown exactly (the epics are filtered by it); else whole units of the zoom,
+  // around the epics, or around the releases while there are none
+  const range = useMemo(() => {
+    if (fixedRange) return fixedRange
+    const dates = rows.length ? rows.map(datesOf) : versions.flatMap((v) => (v.release_date ? [{ start: null, target: v.release_date }] : []))
+    return snapRange(defaultRange(dates, today), zoom)
+  }, [fixedRange, rows, versions, today, zoom])
   const width = timelineWidth(range, zoom, containerW)
   const px = (f: number) => f * width
   const rels = useMemo(() => releases(versions), [versions])
@@ -275,7 +282,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
               </button>
             </div>
           ))}
-          {rows.length === 0 && <div className="rm-side-empty" style={{ height: ROW_H }} />}
+          {rows.length === 0 && <div className="rm-side-empty" style={{ height: ROW_H }}>{emptySide}</div>}
         </div>
 
         <div className="rm-scroll" ref={scrollRef} onScroll={updateView} onPointerDown={startPan}>
@@ -324,7 +331,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
             {ghostDate && <div className="rm-ghostline" style={{ left: px(midFraction(ghostDate, range)), top: MONTHS_H }} aria-hidden />}
 
             <div className="rm-body" style={{ height: bodyH }}>
-              {rows.length === 0 && <div className="rm-empty-row" style={{ height: ROW_H }}>{emptyText}</div>}
+              {rows.length === 0 && <div className="rm-empty-row" style={{ height: ROW_H }}>{!emptySide && emptyText}</div>}
               {rows.map((r) => {
                 const d = shown(r)
                 const p = placement(d.start, d.target, range)

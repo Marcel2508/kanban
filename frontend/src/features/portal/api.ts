@@ -60,7 +60,8 @@ export const getTicket = (key: string) => get<Ticket>(`/portal/tickets/${seg(key
 export const createTicket = (project: string, body: { title: string; description: string; priority: Priority }) =>
   post<Ticket>(`/portal/projects/${seg(project)}/tickets`, body)
 export const replyToTicket = (key: string, body: string) => post<Ticket>(`/portal/tickets/${seg(key)}/comments`, { body })
-export const closeTicket = (key: string) => post<Ticket>(`/portal/tickets/${seg(key)}/close`)
+/** "Problem solved"; a reason becomes the customer's reply. */
+export const closeTicket = (key: string, reason = '') => post<Ticket>(`/portal/tickets/${seg(key)}/close`, { reason })
 export const uploadTicketFiles = (key: string, files: { file: File; name?: string }[]) => upload<Attachment[]>(`/portal/tickets/${seg(key)}/attachments`, files)
 
 /** The download address of a portal file (inline: shown in the browser when safe). */

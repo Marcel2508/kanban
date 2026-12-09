@@ -93,7 +93,8 @@ several), a ticket with description, files, the conversation and a reply box, a 
 profile (name, colour mode, e-mails, password; the language is switched in the footer). Every other page and API of the team answers
 "not found" for them.
 
-- "Problem solved" next to the title marks a ticket as done (it moves to the board's first done lane).
+- "Problem solved" next to the title marks a ticket as done (it moves to the board's first done lane). The dialog
+  asks for a reason (optional), which becomes the customer's reply.
 - A reply to a done ticket reopens it, up to 30 days after it was closed; later the portal asks for a new ticket.
 
 ## E-mails to customers

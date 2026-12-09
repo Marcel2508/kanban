@@ -71,6 +71,15 @@ func Decode(r *http.Request, v any) error {
 	return nil
 }
 
+// DecodeOptional is Decode for a body that may be left out: an empty body leaves v as it is.
+func DecodeOptional(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, MaxJSONBody))
+	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return BadRequest("invalid json body")
+	}
+	return nil
+}
+
 // PathInt parses an integer path parameter; invalid values are reported as 404.
 func PathInt(r *http.Request, name string) (int64, error) {
 	v, err := strconv.ParseInt(r.PathValue(name), 10, 64)

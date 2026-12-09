@@ -3,6 +3,7 @@
 // hidden epics and the PDF's options live in the URL (view.ts): a link reopens the same view.
 
 import { useMemo, useRef, useState } from 'react'
+import type { IssueType } from '../../api'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
 import { nextPanelState, pageChangedState } from '../../components/layout/panelHistory'
@@ -13,7 +14,7 @@ import { copyText } from '../../lib/clipboard'
 import { epicType as findEpicType } from '../../lib/epics'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { useMobileLayout, useRoadmapActions, useZoom } from './hooks'
-import { datesOf, epicRows, isScheduled, sortScheduled, unscheduled } from './model'
+import { datesOf, epicRows, isScheduled, releases, sortScheduled, unscheduled } from './model'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
 import { RoadmapFilters } from './Filters'
 import { RoadmapList } from './RoadmapList'
@@ -23,6 +24,9 @@ import { Timeline } from './Timeline'
 import { placement, todayIso, ZOOMS } from './scale'
 import { defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, writeView, type RoadmapView } from './view'
 import './roadmap.css'
+
+/** Stands in for the epic type on a timeline without epics (only its colour is used). */
+const NO_EPIC_TYPE: IssueType = { id: 0, project_id: 0, name: '', icon: 'epic', color: 'purple', position: 0, is_default: false, is_epic: true }
 
 /** Remount per project so local state never leaks across projects. */
 export default function RoadmapRoute() {
@@ -101,27 +105,50 @@ function Roadmap() {
   }
   const changed = isChanged(urlView)
 
+  const owner = canManageRole(data.project.role)
+  const toTypes = owner && <Link className="btn btn-sm" to={`/p/${projectKey}/settings?tab=types`}>{t('roadmap.toTypes')}</Link>
+  const newEpic = canEdit && et && <button className="btn btn-primary" onClick={() => setCreating(true)}><IconPlus /> {t('roadmap.newEpic')}</button>
   let body
-  if (!et) {
-    const owner = canManageRole(data.project.role)
-    body = (
-      <EmptyState
-        icon={<IconRoadmap />}
-        title={t('roadmap.noEpicType')}
-        hint={owner ? t('roadmap.noEpicTypeHint') : t('roadmap.noEpicTypeAsk')}
-        action={owner && <Link className="btn" to={`/p/${projectKey}/settings?tab=types`}>{t('roadmap.toTypes')}</Link>}
-      />
+  if (rows.length === 0 && (mobile || releases(data.versions).length === 0)) {
+    body = !et ? (
+      <EmptyState icon={<IconRoadmap />} title={t('roadmap.noEpicType')} hint={owner ? t('roadmap.noEpicTypeHint') : t('roadmap.noEpicTypeAsk')} action={toTypes} />
+    ) : (
+      <EmptyState icon={<IconRoadmap />} title={t('roadmap.noEpics')} hint={t('roadmap.noEpicsHint')} action={newEpic} />
     )
   } else if (rows.length === 0) {
+    // no epics yet, but releases: the timeline with its release flags (new ones by a click in their row)
     body = (
-      <EmptyState
-        icon={<IconRoadmap />}
-        title={t('roadmap.noEpics')}
-        hint={t('roadmap.noEpicsHint')}
-        action={canEdit && <button className="btn btn-primary" onClick={() => setCreating(true)}><IconPlus /> {t('roadmap.newEpic')}</button>}
-      />
+      <>
+        <div className="filter-bar rm-toolbar">
+          <div className="rm-seg" role="group" aria-label={t('roadmap.zoom')}>
+            {ZOOMS.map((z) => (
+              <button key={z} type="button" className={zoom === z ? 'on' : ''} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{t(`roadmap.zoom.${z}`)}</button>
+            ))}
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => setTodayTick((n) => n + 1)}>{t('roadmap.today')}</button>
+        </div>
+        <Timeline
+          rows={[]}
+          tray={[]}
+          versions={flags}
+          members={data.members}
+          epicType={et ?? NO_EPIC_TYPE}
+          zoom={zoom}
+          fixedRange={period}
+          today={today}
+          todayTick={todayTick}
+          progress={view.progress}
+          canEdit={canEdit}
+          emptyText={null}
+          emptySide={<><b>{t(et ? 'roadmap.noEpics' : 'roadmap.noEpicType')}</b>{et ? canEdit && <span><button className="btn btn-sm btn-primary" onClick={() => setCreating(true)}><IconPlus /> {t('roadmap.newEpic')}</button></span> : toTypes && <span>{toTypes}</span>}</>}
+          onOpen={open}
+          onHide={hide}
+          actions={actions}
+          onAddRelease={addRelease}
+        />
+      </>
     )
-  } else {
+  } else if (et) {
     body = (
       <>
         <div className="filter-bar rm-toolbar">

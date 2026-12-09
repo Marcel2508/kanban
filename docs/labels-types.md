@@ -21,8 +21,8 @@ The type says what kind of issue it is: Task, Bug, Story … It shows as a colou
 Labels are coloured tags that group issues across status and version, e.g. “frontend”, “Customer X” or “payment”.
 An issue can have any number of them.
 
-- In the issue panel, click the **Labels** field and tick labels. Typing a name that doesn't exist yet offers
-  “Create label”, so new labels can be made on the spot.
+- In the issue panel (or the “New issue” dialog), click the **Labels** field and tick labels. Typing a name that
+  doesn't exist yet offers “Create label”, so new labels can be made on the spot.
 - Under *Project settings → Labels* you rename labels, change their colour (ten colours) and see how many issues use
   each. Deleting a label removes it from all issues; the issues themselves stay.
 - Members create, rename and recolour labels; only project owners delete them.

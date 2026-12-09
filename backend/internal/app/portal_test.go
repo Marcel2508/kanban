@@ -999,3 +999,33 @@ func TestCustomerTicketStartDate(t *testing.T) {
 		t.Fatalf("kept start %q, start after target %q", a, b)
 	}
 }
+
+// "Problem solved" with a reason: the reason is the customer's reply, the ticket goes straight to
+// done (not back from "waiting" first), and the team hears about both.
+func TestPortalCloseWithReason(t *testing.T) {
+	s := newSupportFixture(t)
+	tk := s.newTicket(s.carl, "Printer")
+	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.waiting.ID}, 200, nil)
+	s.carl.must("POST", "/api/portal/tickets/"+tk.Key+"/close", map[string]any{"reason": "  Worked after a restart  "}, 200, &tk)
+	if !tk.Done || len(tk.Replies) != 1 || tk.Replies[0].Body != "Worked after a restart" || tk.Replies[0].FromTeam {
+		t.Fatalf("closed with reason: %+v", tk)
+	}
+	var lanes []int64
+	rows, err := s.app.db.Query(`SELECT lane_id FROM issue_log WHERE issue_id = (SELECT id FROM issues WHERE number = ? AND project_id = ?) AND kind = 'lane' ORDER BY id`, strings.TrimPrefix(tk.Key, "WEB-"), s.pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var l int64
+		_ = rows.Scan(&l)
+		lanes = append(lanes, l)
+	}
+	rows.Close()
+	if len(lanes) != 3 || lanes[1] != s.waiting.ID || lanes[2] != s.lanes[3].ID {
+		t.Fatalf("lane history %v, want start → waiting → done", lanes)
+	}
+	waitFor(t, "comment notification", func() bool { return hasNotification(s.member, "comment", tk.Key) })
+	if st, data := s.carl.do("POST", "/api/portal/tickets/"+tk.Key+"/close", map[string]any{"reason": strings.Repeat("x", 70000)}); st != 400 {
+		t.Fatalf("too long reason: %d %s", st, data)
+	}
+}

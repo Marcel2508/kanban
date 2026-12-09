@@ -48,6 +48,22 @@ describe('customer portal', () => {
     expect((screen.getByRole('img', { name: 'shot' }) as HTMLImageElement).getAttribute('src')).toBe('/api/portal/attachments/12?inline=1')
   })
 
+  it('"Problem solved" asks for an optional reason, which goes along', async () => {
+    f = mockFetch({
+      'GET /api/portal/projects': [{ key: 'SUP', name: 'Support' }],
+      'GET /api/portal/tickets/SUP-1': ticket,
+      'POST /api/portal/tickets/SUP-1/close': { ...ticket, done: true, waiting: false, status: 'Done' },
+    })
+    vi.stubGlobal('fetch', f.fn)
+    renderWithProviders(<PortalApp />, { me: customer, route: '/portal/t/SUP-1' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Problem solved' }))
+    fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'Works in Chrome' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Problem solved' }).at(-1)!)
+    await waitFor(() => expect(f.calls.some((c) => c.url.endsWith('/close'))).toBe(true))
+    expect(JSON.parse(String(f.calls.find((c) => c.url.endsWith('/close'))!.init?.body))).toEqual({ reason: 'Works in Chrome' })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Problem solved' })).toBeNull())
+  })
+
   it('replies to the ticket', async () => {
     renderWithProviders(<PortalApp />, { me: customer, route: '/portal/t/SUP-1' })
     const box = await screen.findByRole('textbox', { name: 'Reply' })
