@@ -24,7 +24,9 @@ export function useRoadmapActions(projectKey: string) {
   const patchEpic = useCallback(async (key: string, body: EpicDatePatch) => {
     // Set before awaiting (the drag preview is gone already, so the bar must not jump back for a
     // frame); cancel a running refetch without reverting the optimistic data.
-    qc.setQueryData<Issue[]>(qk.issues(projectKey), (list) => list?.map((i) => (i.key === key ? { ...i, ...body } : i)))
+    // a start date of its own ends "from the previous release" (the server does the same)
+    const own = body.start_date ? { start_after_release: false } : {}
+    qc.setQueryData<Issue[]>(qk.issues(projectKey), (list) => list?.map((i) => (i.key === key ? { ...i, ...body, ...own } : i)))
     await qc.cancelQueries({ queryKey: qk.issues(projectKey), exact: true }, { revert: false })
     const res = await run(() => updateIssue(key, body))
     invalidate.issueChanged(projectKey, key)

@@ -179,6 +179,7 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	}
 	isEpic := w.epicType != 0 && effType == w.epicType
 	start, target := w.epicDates(is, isEpic)
+	after := isEpic && is.StartAfterRelease
 	if sid, ok := sprint.(int64); isEpic && ok && !w.sprintClosed(tx, sid) {
 		sprint = nil
 		w.rep.warn("%s: epics are not planned in sprints — imported without sprint", firstNonEmpty(is.Key, is.ExternalID))
@@ -187,8 +188,9 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 	if w.existing[is.ExternalID] {
 		id := w.issues[is.ExternalID]
 		if _, err := tx.Exec(`UPDATE issues SET title = ?, description = ?, lane_id = ?, assignee_id = ?, priority = ?, estimate = ?, sprint_id = ?, version_id = ?, type_id = COALESCE(?, type_id),
-			start_date = COALESCE(?, start_date), target_date = COALESCE(?, target_date), updated_at = ? WHERE id = ?`,
-			title, desc, lane, assignee, prio, estimate, sprint, version, typeID, start, target, updated, id); err != nil {
+			start_date = CASE WHEN ? THEN NULL ELSE COALESCE(?, start_date) END, target_date = COALESCE(?, target_date),
+			start_after_release = CASE WHEN ? THEN 1 WHEN ? IS NOT NULL THEN 0 ELSE start_after_release END, updated_at = ? WHERE id = ?`,
+			title, desc, lane, assignee, prio, estimate, sprint, version, typeID, after, start, target, after, start, updated, id); err != nil {
 			return err
 		}
 		w.rep.count("issues").Updated++
@@ -199,9 +201,9 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 		w.touchedIssues[id] = true
 		return w.writeLabels(tx, id, is)
 	}
-	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, start_date, target_date)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version, typeID, start, target)
+	res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, start_date, target_date, start_after_release)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		w.pid, w.numbers[is.ExternalID], title, desc, lane, sprint, prio, assignee, reporter, rank, created, updated, estimate, version, typeID, start, target, after)
 	if err != nil {
 		return err
 	}
@@ -235,7 +237,7 @@ func (w *importWriter) writeIssue(tx *sql.Tx, is *importer.Issue, rank float64) 
 func (w *importWriter) epicDates(is *importer.Issue, isEpic bool) (start, target any) {
 	ref := firstNonEmpty(is.Key, is.ExternalID)
 	if !isEpic {
-		if strings.TrimSpace(is.StartDate+is.TargetDate) != "" {
+		if strings.TrimSpace(is.StartDate+is.TargetDate) != "" || is.StartAfterRelease {
 			w.rep.warn("%s: start/target date ignored — only epics carry them", ref)
 		}
 		return nil, nil
@@ -250,7 +252,11 @@ func (w *importWriter) epicDates(is *importer.Issue, isEpic bool) (start, target
 		}
 		return d
 	}
-	start, target = day(is.StartDate, "start"), day(is.TargetDate, "target")
+	target = day(is.TargetDate, "target")
+	if is.StartAfterRelease { // the start is computed from the versions
+		return nil, target
+	}
+	start = day(is.StartDate, "start")
 	if s, ok := start.(string); ok {
 		if t, ok := target.(string); ok && s > t {
 			w.rep.warn("%s: start date %s is after the target date %s — start date ignored", ref, s, t)
@@ -596,8 +602,8 @@ func (w *importWriter) enforceEpicRules(tx *sql.Tx) error {
 		{`UPDATE issues SET epic_id = NULL WHERE project_id = ? AND epic_id IS NOT NULL
 			AND (parent_id IS NOT NULL OR epic_id NOT IN (SELECT id FROM issues WHERE project_id = ? AND type_id = ?))`,
 			[]any{w.pid, w.pid, w.epicType}, "%d issues left an epic that is no epic any more, or are subtasks (subtasks follow their parent's epic)"},
-		{`UPDATE issues SET start_date = NULL, target_date = NULL WHERE project_id = ? AND (type_id IS NULL OR type_id != ?)
-			AND (start_date IS NOT NULL OR target_date IS NOT NULL)`,
+		{`UPDATE issues SET start_date = NULL, target_date = NULL, start_after_release = 0 WHERE project_id = ? AND (type_id IS NULL OR type_id != ?)
+			AND (start_date IS NOT NULL OR target_date IS NOT NULL OR start_after_release = 1)`,
 			[]any{w.pid, w.epicType}, "%d issues that are no epics lost their start / target date (only epics carry them)"},
 	} {
 		res, err := tx.Exec(st.q, st.args...)

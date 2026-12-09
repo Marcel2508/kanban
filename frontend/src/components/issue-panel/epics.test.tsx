@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { qk, type IssueDetail, type IssuePatch, type IssueType } from '../../api'
 import { TypesTab } from '../../pages/project-settings/TypesTab'
-import { issue, issueDetail, lane, project, projectData, sprint } from '../../test/fixtures'
+import { issue, issueDetail, lane, project, projectData, sprint, version } from '../../test/fixtures'
 import { mockFetch, renderWithProviders, testQueryClient } from '../../test/render'
 import { activityText } from './activity'
 import { EpicChildren } from './EpicChildren'
@@ -86,6 +86,28 @@ describe('epic panel', () => {
     expect(update).toHaveBeenCalledWith({ target_date: '2027-04-30' })
     await userEvent.setup().click(props.getByRole('button', { name: 'Remove date: Start' }))
     expect(update).toHaveBeenCalledWith({ start_date: null })
+  })
+
+  it('starts "from previous release": the computed day, or why there is none', async () => {
+    const update = vi.fn()
+    const versions = [version({ id: 1, name: '1.0', release_date: '2027-01-15' }), version({ id: 2, name: '2.0', release_date: '2027-04-30' }), version({ id: 3, name: 'Later', release_date: null })]
+    const withVersions = projectData({ issue_types: [TASK, EPIC], lanes: LANES, versions })
+    const { container, rerender } = renderWithProviders(<PropertyList issue={epic} data={withVersions} canEdit update={update} />)
+    const props = within(container.querySelector('.props') as HTMLElement)
+    await userEvent.setup().click(props.getByRole('checkbox', { name: 'from previous release' }))
+    expect(update).toHaveBeenCalledWith({ start_after_release: true })
+    const after = { ...epic, start_date: null, start_after_release: true, version_id: 2 }
+    rerender(<PropertyList issue={after} data={withVersions} canEdit update={update} />)
+    expect(props.queryByRole('combobox', { name: 'Start' })).toBeNull()
+    expect(container.querySelector('.start-field')?.textContent).toContain('16/01/2027 (after 1.0)')
+    // turned off: the computed day becomes the epic's own start
+    await userEvent.setup().click(props.getByRole('checkbox', { name: 'from previous release' }))
+    expect(update).toHaveBeenLastCalledWith({ start_after_release: false, start_date: '2027-01-16' })
+    rerender(<PropertyList issue={{ ...after, version_id: 1 }} data={withVersions} canEdit update={update} />)
+    expect(container.querySelector('.start-field')?.textContent).toContain('No release before the target version')
+    rerender(<PropertyList issue={{ ...after, version_id: null }} data={withVersions} canEdit update={update} />)
+    expect(container.querySelector('.start-field')?.textContent).toContain('No target version')
+    expect(activityText(makeT('en'), { action: 'updated', field: 'start_after_release', old_value: '', new_value: 'on' })).toBe('set the start to “from previous release”')
   })
 
   it('shows the stored date again when saving fails', async () => {

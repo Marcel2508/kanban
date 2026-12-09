@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addDays, addMonths, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fraction, fromDay, fullDate, gridLines, isMajorLine, labelFits, lastMonthOf,
+  addDays, addMonths, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fraction, fromDay, fullDate, gridLines, isMajorLine, labelFit, labelFits, lastMonthOf,
   longMonth, midFraction, monthRange, monthsBetween, period, placement, rangeDays, shortDate, snapRange, startOfQuarter, ticks, timelineWidth, toDay, todayIso,
   type DragMode,
 } from './scale'
@@ -146,6 +146,20 @@ describe('labels', () => {
   it('fit inside wide bars only', () => {
     expect(labelFits('Checkout & payments 4/7', 400)).toBe(true)
     expect(labelFits('Mobile navigation 3/4', 120)).toBe(false)
+  })
+  it('are shortened with "…" when most of the title fits', () => {
+    const title = 'Checkout and payment providers' // 30 characters: 18 must fit
+    expect(labelFit('', title, '4/7', 400)).toBe('full')
+    // 22 + 7.1 (…) + 18 × 7.1 = 156.9
+    expect(labelFit('', title, '4/7', 157)).toBe('short')
+    expect(labelFit('', title, '4/7', 150)).toBe('outside')
+    // the check mark takes room too
+    expect(labelFit('✓ ', title, '4/7', 157)).toBe('outside')
+    // a title that fits without its progress: whole, the progress next to the bar
+    expect(labelFit('', 'Blog', '3/8', 22 + 4 * 7.1 + 1)).toBe('short')
+    // short titles: at least 12 characters
+    expect(labelFit('', 'Mobile navigation', '3/4', 22 + 7.1 + 12 * 7.1)).toBe('short')
+    expect(labelFit('', 'Mobile navigation', '3/4', 22 + 7.1 + 11 * 7.1)).toBe('outside')
   })
 })
 

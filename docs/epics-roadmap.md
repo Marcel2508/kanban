@@ -63,7 +63,8 @@ and Parent, an epic has:
 
 - **Target version**: the version (release) the epic is meant for.
 - **Start** and **Target date**: the period on the roadmap. The start cannot be after the target date. Type the date
-  or pick it in the calendar (see [Date fields](board-backlog.md#date-fields)).
+  or pick it in the calendar (see [Date fields](board-backlog.md#date-fields)). Instead of a date, the start can be
+  **from previous release** (see [Roadmap](#roadmap)).
 - **Estimate**: not set directly; it shows the sum of its issues' estimates.
 
 If an epic has no target date of its own but its target version has a release date, the roadmap uses that date.
@@ -105,7 +106,22 @@ releases, and on phones, the page explains how to start.
 - A red line marks **today**.
 
 An epic needs a **date** to be placed on the timeline: a target date (its own or the release date of its target
-version) or a start date. Epics without any wait in the tray **No dates** below the timeline.
+version) or a start date. Epics without any wait in the tray **Epics without a date** below the timeline. Versions that are not
+released and have no release date wait there too, as **Releases without a date** (◆ name): dragged onto the timeline
+they get their release date (or click one to pick the date: keyboard, touch screens).
+
+**Start from the previous release.** Instead of a start date of its own, an epic can tick **from previous release**
+under its start date: it then starts the day after the release before its target version's (e.g. version 1.0 on
+15 Jan, the epic aims at 2.0: it starts on 16 Jan), shown as “16/01/2027 (after 1.0)”. The start is not stored but
+computed, so it moves along when that release moves. Without a target version with a date, or without an earlier
+release (e.g. its version was deleted), the epic has no start: a milestone at its target date, or in the tray
+without one. The computed start may also lie after the target date (a release moved); the epic is then shown as a
+milestone too. Setting a start date of its own, also by dragging the bar or its left
+edge, turns the option off.
+
+**Titles in bars.** A title that fits goes into its bar with the progress (“3/8”). If it doesn't quite fit, but at least
+60 % of it (and 12 characters) does, it is cut with “…” inside the bar and the progress moves next to the bar; the
+tooltip has the whole title. Otherwise title and progress stand next to the bar. The PDF follows the same rule.
 
 Hovering a bar (or focusing it with the keyboard) shows period, target date (and whether it comes from the version),
 target version, progress, status and assignee; a click opens
@@ -119,7 +135,7 @@ the epic in the side panel.
 | **Version** | one version, or epics without version (once the project has versions) |
 | **With label** / **Without label** | epics with at least one of the chosen labels / with none of them (the epic's own labels; once the project has labels) |
 | **Period** | **Automatic** (around the epics, default), **From now, 3/6/12 months** (moves along with the current month) or a **fixed period** (stays as it is). With a chosen period the timeline shows exactly those months and only the epics that reach into them; the tray stays |
-| **Releases** | which release flags appear: all versions with a release date; with a version, label or hidden-epic filter only the versions of the epics shown, so a customer view doesn't show internal releases. Single releases can be switched on or off |
+| **Releases** | which release flags appear: all versions with a release date; with a version, label or hidden-epic filter only the versions of the epics shown, so a customer view doesn't show internal releases. Single releases can be switched on or off. The tray's releases without a date follow the same rule (one dragged out of the tray is switched on) |
 | **Progress** | **shown** (default) or **hidden**: without it the bars have no darker part, and “3 of 8”, “3/8” and the tooltip's progress are gone, on screen, on the phone and in the PDF. For views meant for customers |
 
 The eye at the right of an epic's row (on hover or keyboard focus, always on touch screens) **hides** that epic;
@@ -145,6 +161,7 @@ dates are changed in the epic's panel):
 | The left or right edge of a bar | the start or the target date |
 | A milestone ◆ | the target date |
 | An epic from the tray onto the timeline | gives it a target date (where you drop it) |
+| A release without a date from the tray onto the timeline | gives the version its release date |
 | A release flag | the version's release date |
 
 While dragging, the new dates are shown next to the bar; <kbd>Esc</kbd> cancels. A target date that came from the

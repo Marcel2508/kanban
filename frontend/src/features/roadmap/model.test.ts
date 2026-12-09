@@ -23,6 +23,11 @@ const rows = epicRows(all, types, lanes, versions)
 const byTitle = (t: string) => rows.find((r) => r.epic.title === t)!
 
 describe('epic rows', () => {
+  it('start "from the previous release" from the versions', () => {
+    const [r] = epicRows([epic({ id: 9, title: 'After', version_id: 1, start_after_release: true, start_date: null, target_date: '2027-01-20' })], types, lanes, versions)
+    // the release before 1.0 (15 Dec) is 0.9 (1 Oct)
+    expect(r).toMatchObject({ start: '2026-10-02', target: '2027-01-20' })
+  })
   it('only epics, with effective target, status and progress', () => {
     expect(rows.map((r) => r.epic.title)).toEqual(['Blog', 'Checkout', 'Hero', 'Mobile', 'Newsletter'])
     expect(byTitle('Mobile')).toMatchObject({ target: '2026-12-15', targetFromVersion: true, tone: 'todo', done: false })

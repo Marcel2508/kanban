@@ -159,6 +159,8 @@ type Issue struct {
 	// Roadmap dates (YYYY-MM-DD, start <= target), only kept for issues of the epic type.
 	StartDate  string `json:"start_date,omitempty"`
 	TargetDate string `json:"target_date,omitempty"`
+	// StartAfterRelease: the epic starts the day after the release before its version (no StartDate).
+	StartAfterRelease bool `json:"start_after_release,omitempty"`
 
 	Comments    []Comment    `json:"comments"`
 	Attachments []Attachment `json:"attachments"`

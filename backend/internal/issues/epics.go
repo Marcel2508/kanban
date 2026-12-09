@@ -126,6 +126,20 @@ func (p *issuePatch) applyEpicFields(raw map[string]json.RawMessage, newType *in
 					return err
 				}
 			}
+			if s.StartAfterRelease {
+				if err := p.change("start_after_release", false, "start_after_release", "on", ""); err != nil {
+					return err
+				}
+			}
+		}
+		if v, ok := raw["start_after_release"]; ok {
+			on, err := parseFlag(v)
+			if err != nil {
+				return err
+			}
+			if on {
+				return errEpicDates
+			}
 		}
 		for _, k := range []string{"start_date", "target_date"} {
 			if v, ok := raw[k]; ok {
@@ -204,13 +218,35 @@ func (p *issuePatch) applyEpicFields(raw map[string]json.RawMessage, newType *in
 			}
 		}
 	}
-	start, target := s.StartDate, s.TargetDate
+	start, target, after := s.StartDate, s.TargetDate, s.StartAfterRelease
 	if !wasEpic {
-		start, target = nil, nil
+		start, target, after = nil, nil, false
 	}
-	newStart, newTarget := start, target
+	newStart, newTarget, newAfter := start, target, after
 	if v, ok := raw["start_date"]; ok {
 		if newStart, err = parseDate(v); err != nil {
+			return err
+		}
+		// a start date of its own replaces "from the previous release"
+		if newStart != nil {
+			newAfter = false
+		}
+	}
+	if v, ok := raw["start_after_release"]; ok {
+		if newAfter, err = parseFlag(v); err != nil {
+			return err
+		}
+	}
+	// "from the previous release" has no stored date: it is computed from the versions
+	if newAfter {
+		newStart = nil
+	}
+	if newAfter != after {
+		o, n := "", "on"
+		if after {
+			o, n = "on", ""
+		}
+		if err := p.change("start_after_release", newAfter, "start_after_release", o, n); err != nil {
 			return err
 		}
 	}
@@ -237,4 +273,13 @@ func (p *issuePatch) applyEpicFields(raw map[string]json.RawMessage, newType *in
 
 func sprintClosed(q store.Querier, id int64) bool {
 	return store.ScalarString(q, `SELECT state FROM sprints WHERE id = ?`, &id) == "closed"
+}
+
+// parseFlag reads a JSON boolean (null: false).
+func parseFlag(v json.RawMessage) (bool, error) {
+	var b *bool
+	if err := json.Unmarshal(v, &b); err != nil {
+		return false, httpx.BadRequest("start_after_release must be true or false")
+	}
+	return b != nil && *b, nil
 }

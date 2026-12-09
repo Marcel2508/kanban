@@ -22,7 +22,7 @@ import { IconRoadmap } from './parts'
 import { PrintView } from './Pdf'
 import { Timeline } from './Timeline'
 import { placement, todayIso, ZOOMS } from './scale'
-import { defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, writeView, type RoadmapView } from './view'
+import { defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, undatedReleases, writeView, type RoadmapView } from './view'
 import './roadmap.css'
 
 /** Stands in for the epic type on a timeline without epics (only its colour is used). */
@@ -76,6 +76,7 @@ function Roadmap() {
   const tray = useMemo(() => unscheduled(shown), [shown])
   const flagChoices = useMemo(() => releaseChoices(data?.versions ?? [], shown, view, hidden.length), [data, shown, view, hidden.length])
   const flags = useMemo(() => flagChoices.filter((c) => c.shown).map((c) => c.version), [flagChoices])
+  const undated = useMemo(() => undatedReleases(data?.versions ?? [], shown, view, hidden.length), [data, shown, view, hidden.length])
 
   if (project.isError) return <div className="page"><Empty>{errorText(t, project.error)}</Empty></div>
   if (issues.isError) return <div className="page"><Empty>{errorText(t, issues.error)}</Empty></div>
@@ -96,6 +97,14 @@ function Roadmap() {
         setView({ ...view, showReleases: [...view.showReleases, v.id] })
       }
     })
+  // a release dragged out of the tray: in a narrowed view its new flag is shown by hand (else it would vanish)
+  const dateRelease = (id: number, date: string) => {
+    const v = data.versions.find((x) => x.id === id)
+    if (v && !releaseChoices([{ ...v, release_date: date }], shown, view, hidden.length)[0]?.shown) {
+      setView({ ...view, showReleases: [...view.showReleases, id], hideReleases: view.hideReleases.filter((x) => x !== id) })
+    }
+    void actions.moveRelease(id, date)
+  }
   const copyLink = async () => {
     const link = new URLSearchParams(params)
     link.delete('issue')
@@ -109,7 +118,7 @@ function Roadmap() {
   const toTypes = owner && <Link className="btn btn-sm" to={`/p/${projectKey}/settings?tab=types`}>{t('roadmap.toTypes')}</Link>
   const newEpic = canEdit && et && <button className="btn btn-primary" onClick={() => setCreating(true)}><IconPlus /> {t('roadmap.newEpic')}</button>
   let body
-  if (rows.length === 0 && (mobile || releases(data.versions).length === 0)) {
+  if (rows.length === 0 && (mobile || (releases(data.versions).length === 0 && undated.length === 0))) {
     body = !et ? (
       <EmptyState icon={<IconRoadmap />} title={t('roadmap.noEpicType')} hint={owner ? t('roadmap.noEpicTypeHint') : t('roadmap.noEpicTypeAsk')} action={toTypes} />
     ) : (
@@ -131,6 +140,8 @@ function Roadmap() {
           rows={[]}
           tray={[]}
           versions={flags}
+          undated={undated}
+          onDateRelease={dateRelease}
           members={data.members}
           epicType={et ?? NO_EPIC_TYPE}
           zoom={zoom}
@@ -182,6 +193,8 @@ function Roadmap() {
             rows={scheduled}
             tray={tray}
             versions={flags}
+            undated={undated}
+            onDateRelease={dateRelease}
             members={data.members}
             epicType={et}
             zoom={zoom}

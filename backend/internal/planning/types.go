@@ -183,7 +183,10 @@ func releaseEpics(q store.Querier, typeID, userID int64) error {
 			return err
 		}
 	}
-	if _, err := q.Exec(`UPDATE issues SET start_date = NULL, target_date = NULL WHERE type_id = ?`, typeID); err != nil {
+	if err := logBulk(q, userID, "start_after_release", "'on'", "''", `FROM issues i WHERE i.type_id = ? AND i.start_after_release = 1`, typeID); err != nil {
+		return err
+	}
+	if _, err := q.Exec(`UPDATE issues SET start_date = NULL, target_date = NULL, start_after_release = 0 WHERE type_id = ?`, typeID); err != nil {
 		return err
 	}
 	// Only epics are customer tickets.

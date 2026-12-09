@@ -127,6 +127,8 @@ export interface Issue {
   /** roadmap dates (YYYY-MM-DD), epics only */
   start_date: string | null
   target_date: string | null
+  /** epics: the start is the day after the release before its version's (start_date is then empty) */
+  start_after_release?: boolean
   /** an epic's issues: all of them / those in a done lane */
   child_count: number
   child_done: number
@@ -326,6 +328,8 @@ export type IssuePatch = Partial<{
   epic_id: number | null
   start_date: string | null
   target_date: string | null
+  /** epics: start the day after the release before the version's (true clears start_date) */
+  start_after_release: boolean
   /** support boards: the customer of an epic (customer ticket), null = internal */
   customer_id: number | null
   /** customer accounts that get the ticket's e-mails */

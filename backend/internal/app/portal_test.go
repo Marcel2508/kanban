@@ -998,6 +998,14 @@ func TestCustomerTicketStartDate(t *testing.T) {
 	if a, b := startOf(planned.Key), startOf(late.Key); a != "2026-01-05" || b != "" {
 		t.Fatalf("kept start %q, start after target %q", a, b)
 	}
+	// "from the previous release" has no stored start and keeps it that way
+	after := s.createIssue(s.member, map[string]any{"title": "After release", "type_id": et})
+	s.member.must("PATCH", "/api/issues/"+after.Key, map[string]any{"start_after_release": true, "customer_id": s.acme}, 200, nil)
+	var d domain.IssueDetail
+	s.member.must("GET", "/api/issues/"+after.Key, nil, 200, &d)
+	if d.StartDate != nil || !d.StartAfterRelease {
+		t.Fatalf("flagged epic made a ticket: start %v flag %v", d.StartDate, d.StartAfterRelease)
+	}
 }
 
 // "Problem solved" with a reason: the reason is the customer's reply, the ticket goes straight to

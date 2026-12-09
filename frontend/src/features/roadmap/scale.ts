@@ -263,6 +263,22 @@ export function labelFits(text: string, widthPx: number, padPx = 22): boolean {
   return textWidth(text) + padPx <= widthPx
 }
 
+/** Shortest part of a title worth showing shortened in its bar: this share of it, and at least TRUNC_MIN characters. */
+const TRUNC_SHARE = 0.6
+const TRUNC_MIN = 12
+
+/**
+ * Where a bar's label goes: 'full' (title and progress inside), 'short' (only the title, whole or cut
+ * with "…" when at least 60 % of it and 12 characters fit; the progress moves next to the bar) or 'outside'
+ * (everything next to the bar). `prefix` is drawn before the title ("✓ "), `extra` after it ("3/8").
+ */
+export function labelFit(prefix: string, title: string, extra: string, widthPx: number, padPx = 22): 'full' | 'short' | 'outside' {
+  if (labelFits(`${prefix}${title}${extra && ` ${extra}`}`, widthPx, padPx)) return 'full'
+  if (labelFits(`${prefix}${title}`, widthPx, padPx)) return 'short' // the whole title, the progress next to the bar
+  const room = Math.floor((widthPx - padPx - textWidth(prefix) - textWidth('…')) / textWidth('x') + 1e-9)
+  return room >= Math.max(TRUNC_MIN, Math.ceil(title.length * TRUNC_SHARE)) ? 'short' : 'outside'
+}
+
 /** "25.01." (de) / "25 Jan" (en). */
 export function shortDate(iso: string, lang: Lang): string {
   const d = Number(iso.slice(8, 10))

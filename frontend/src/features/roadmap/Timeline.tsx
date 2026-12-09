@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import type { IssueType, Member, Version } from '../../api'
 import { DatePicker } from '../../components/DatePicker'
 import { TypeIcon } from '../../components/issue/Types'
-import { IconEyeOff } from '../../components/ui'
+import { Field, IconEyeOff, Modal } from '../../components/ui'
 import { useWindowEvent } from '../../hooks'
 import { useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
@@ -16,7 +16,7 @@ import type { useRoadmapActions } from './hooks'
 import { datesOf, releases, type EpicRow, type ScheduledRow } from './model'
 import { EpicStatus, MiniProgress } from './parts'
 import {
-  addDays, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fullDate, gridLines, isMajorLine, labelFits, midFraction, period, placement,
+  addDays, applyDrag, dateAt, dayDelta, defaultRange, dragPatch, fullDate, gridLines, isMajorLine, labelFit, midFraction, period, placement,
   shortDate, snapRange, ticks, timelineWidth, type DragMode, type EpicDates, type Range, type Zoom,
 } from './scale'
 
@@ -29,7 +29,8 @@ const HEAD_H = MONTHS_H + REL_H
 type Drag =
   | { kind: 'epic'; key: string; mode: DragMode; x0: number; delta: number; moved: boolean }
   | { kind: 'release'; id: number; orig: string; x0: number; delta: number; moved: boolean }
-  | { kind: 'chip'; key: string; title: string; x0: number; y0: number; x: number; y: number; date: string | null; moved: boolean }
+  // a tray chip: an epic (key) or a release without date (version)
+  | { kind: 'chip'; key: string; version?: number; title: string; x0: number; y0: number; x: number; y: number; date: string | null; moved: boolean }
 
 interface Props {
   /** epics on the timeline (filtered, sorted) */
@@ -38,6 +39,10 @@ interface Props {
   tray: EpicRow[]
   /** versions whose release flags are shown */
   versions: Version[]
+  /** unreleased versions without a release date (tray; dragged onto the timeline they get one) */
+  undated: Version[]
+  /** gives a release from the tray its date */
+  onDateRelease: (id: number, date: string) => void
   members: Member[]
   epicType: IssueType
   zoom: Zoom
@@ -61,7 +66,7 @@ interface Props {
   onAddRelease: (name: string, date: string) => Promise<boolean>
 }
 
-export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedRange, today, todayTick, progress, canEdit, emptyText, emptySide, onOpen, onHide, actions, onAddRelease }: Props) {
+export function Timeline({ rows, tray, versions, undated, onDateRelease, members, epicType, zoom, fixedRange, today, todayTick, progress, canEdit, emptyText, emptySide, onOpen, onHide, actions, onAddRelease }: Props) {
   const t = useT()
   const lang = useLang()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -84,6 +89,8 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
   const [hover, setHover] = useState<string | null>(null)
   const canDrag = canEdit && !isCoarsePointer()
   const [pop, setPop] = useState<string | null>(null)
+  // a release from the tray whose date is set in a dialog (click instead of drag: keyboard, touch)
+  const [dating, setDating] = useState<Version | null>(null)
   // The visible part of the timeline (px), so tooltips and popovers open inside it.
   const [view, setView] = useState({ l: 0, r: 0 })
   const updateView = () => {
@@ -128,6 +135,8 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
       void actions.patchEpic(d.key, body)
     } else if (d.kind === 'release') {
       if (d.delta !== 0) void actions.moveRelease(d.id, addDays(d.orig, d.delta))
+    } else if (d.date && d.version !== undefined) {
+      onDateRelease(d.version, d.date)
     } else if (d.date) {
       const epic = tray.find((r) => r.epic.key === d.key)?.epic
       // A start after the new target would be rejected: the epic becomes a milestone then.
@@ -181,7 +190,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
       window.removeEventListener('keydown', esc, true)
     }
     // commit/dropDate read this render's data; the listeners are renewed when it changes.
-  }, [dragging, width, range, rows, tray, actions])
+  }, [dragging, width, range, rows, tray, actions, onDateRelease])
 
   const startDrag = (e: React.PointerEvent, d: Drag) => {
     // No dragging with touch: a finger swiping across the timeline must scroll it, not move epics.
@@ -366,8 +375,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                 }
                 const left = px(p.left)
                 const w = Math.max(6, px(p.right) - left)
-                const label = `${r.done ? '✓ ' : ''}${r.epic.title}${count && ` ${count}`}`
-                const inside = labelFits(label, w)
+                const fit = labelFit(r.done ? '✓ ' : '', r.epic.title, count, w)
                 return (
                   <div key={r.epic.id} className={`rm-row ${r.done ? 'done' : ''}`} style={{ height: ROW_H }}>
                     <button
@@ -382,7 +390,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                     >
                       {progress && <span className="fill" style={{ width: `${r.progress.ratio * 100}%` }} />}
                       <span className="lbl">
-                        {inside ? <>{r.done && '✓ '}{r.epic.title}{count && <span>{count}</span>}</> : r.done && w >= 24 ? '✓' : null}
+                        {fit === 'full' ? <>{r.done && '✓ '}{r.epic.title}{count && <span>{count}</span>}</> : fit === 'short' ? <>{r.done && '✓ '}{r.epic.title}</> : r.done && w >= 24 ? '✓' : null}
                       </span>
                       {canDrag && !p.clipStart && (
                         <span className="rm-handle start" title={t('roadmap.dragStart')} onPointerDown={(e) => startDrag(e, { kind: 'epic', key: r.epic.key, mode: 'start', x0: e.clientX, delta: 0, moved: false })} />
@@ -392,7 +400,7 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
                       )}
                     </button>
                     <span className="rm-end" style={{ left: left + w + 8 }}>
-                      {inside ? endText(d) : <><b>{r.epic.title}</b> {count} · {endText(d)}</>}
+                      {fit === 'full' ? endText(d) : fit === 'short' ? <>{count && `${count} · `}{endText(d)}</> : <><b>{r.epic.title}</b> {count} · {endText(d)}</>}
                     </span>
                   </div>
                 )
@@ -408,23 +416,47 @@ export function Timeline({ rows, tray, versions, members, epicType, zoom, fixedR
         </div>
       </div>
 
-      {tray.length > 0 && (
+      {(tray.length > 0 || undated.length > 0) && (
         <div className={`rm-tray lc-${epicType.color}`}>
-          <h4>{t('roadmap.noTarget')} · {tray.length}</h4>
-          {tray.map((r) => (
-            <button
-              key={r.epic.id}
-              type="button"
-              className={`rm-chip ${canEdit ? 'draggable' : ''} ${drag?.kind === 'chip' && drag.key === r.epic.key && drag.moved ? 'dragging' : ''}`}
-              onClick={() => click(r.epic.key)}
-              onPointerDown={(e) => startDrag(e, { kind: 'chip', key: r.epic.key, title: r.epic.title, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, date: null, moved: false })}
-            >
-              <TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span>{r.epic.title}
-            </button>
-          ))}
-          <span className="muted">{canEdit ? t('roadmap.trayHint') : t('roadmap.trayHintRead')}</span>
+          {tray.length > 0 && (
+            <div className="rm-tray-group">
+              <h4>{t('roadmap.trayEpics')} · {tray.length}</h4>
+              {tray.map((r) => (
+                <button
+                  key={r.epic.id}
+                  type="button"
+                  className={`rm-chip ${canEdit ? 'draggable' : ''} ${drag?.kind === 'chip' && drag.key === r.epic.key && drag.moved ? 'dragging' : ''}`}
+                  onClick={() => click(r.epic.key)}
+                  onPointerDown={(e) => startDrag(e, { kind: 'chip', key: r.epic.key, title: r.epic.title, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, date: null, moved: false })}
+                >
+                  <TypeIcon type={epicType} /><span className="issue-key">{r.epic.key}</span>{r.epic.title}
+                </button>
+              ))}
+              {canDrag && <span className="muted">{t('roadmap.trayHint')}</span>}
+            </div>
+          )}
+          {undated.length > 0 && (
+            <div className="rm-tray-group">
+              <h4>{t('roadmap.undatedReleases')} · {undated.length}</h4>
+              {undated.map((v) => canEdit ? (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={`rm-chip rm-rchip ${canDrag ? 'draggable' : ''} ${drag?.kind === 'chip' && drag.version === v.id && drag.moved ? 'dragging' : ''}`}
+                  onClick={() => { if (!suppressClick.current) setDating(v) }}
+                  onPointerDown={(e) => startDrag(e, { kind: 'chip', key: `v${v.id}`, version: v.id, title: `◆ ${v.name}`, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, date: null, moved: false })}
+                >
+                  <i aria-hidden>◆</i>{v.name}
+                </button>
+              ) : (
+                <span key={v.id} className="rm-chip rm-rchip"><i aria-hidden>◆</i>{v.name}</span>
+              ))}
+              {canDrag && <span className="muted">{t('roadmap.trayHint')}</span>}
+            </div>
+          )}
         </div>
       )}
+      {dating && <ReleaseDateModal version={dating} today={today} onClose={() => setDating(null)} onSave={(d) => { onDateRelease(dating.id, d); setDating(null) }} />}
       {drag?.kind === 'chip' && drag.moved && (
         <div className="rm-chip-ghost" style={{ left: drag.x + 12, top: drag.y + 12 }} aria-hidden>
           {drag.title}{drag.date && <span>{fullDate(drag.date, lang)}</span>}
@@ -520,6 +552,25 @@ function useOrigin(ref: React.RefObject<HTMLElement | null>, active: boolean): {
 }
 
 /** "New release" popover at a date of the release row. */
+/** Sets the release date of a version from the tray (the way without dragging). */
+function ReleaseDateModal({ version, today, onClose, onSave }: { version: Version; today: string; onClose: () => void; onSave: (date: string) => void }) {
+  const t = useT()
+  const [day, setDay] = useState(today)
+  return (
+    <Modal title={t('roadmap.undatedTitle', { name: version.name })} onClose={onClose} width={380}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (day) onSave(day) }}>
+        <Field label={t('roadmap.releaseDate')}>
+          <DatePicker className="full" value={day} ariaLabel={t('roadmap.releaseDate')} onChange={setDay} />
+        </Field>
+        <div className="row-end">
+          <button type="button" className="btn" onClick={onClose}>{t('app.cancel')}</button>
+          <button className="btn btn-primary" disabled={!day}>{t('app.save')}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 function ReleasePopover({ date, x, view, origin, onClose, onCreate }: {
   date: string
   /** viewport position of the timeline's top-left corner (the popover is portalled to the body) */

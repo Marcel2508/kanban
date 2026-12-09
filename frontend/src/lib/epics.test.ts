@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IssueType } from '../api'
 import { issue, lane, version } from '../test/fixtures'
-import { adoptableCount, effectiveTarget, epicIndex, epicCandidates, epicIdOf, epicProgress, epicsOf, epicType, isEpic, toneCounts } from './epics'
+import { adoptableCount, effectiveStart, effectiveTarget, epicIndex, epicCandidates, epicIdOf, epicProgress, epicsOf, epicType, isEpic, toneCounts } from './epics'
 
 const type = (p: Partial<IssueType>): IssueType => ({ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: false, is_epic: false, ...p })
 const TYPES = [type({ id: 1, is_default: true }), type({ id: 7, name: 'Epic', icon: 'epic', color: 'purple', is_epic: true })]
@@ -25,6 +25,24 @@ describe('epics', () => {
     expect(effectiveTarget({ target_date: null, version_id: 2 }, versions)).toBeNull()
     expect(effectiveTarget({ target_date: null, version_id: null }, versions)).toBeNull()
     expect(effectiveTarget({ target_date: null, version_id: 9 }, versions)).toBeNull()
+  })
+
+  it('starts the day after the previous release', () => {
+    const versions = [
+      version({ id: 1, name: '1.0', release_date: '2027-01-15' }),
+      version({ id: 2, name: '2.0', release_date: '2027-03-31' }),
+      version({ id: 3, name: '0.9', release_date: '2026-12-31' }),
+      version({ id: 4, name: 'x', release_date: null }),
+      version({ id: 5, name: '2.0b', release_date: '2027-03-31' }),
+    ]
+    const start = (version_id: number | null, start_after_release = true) => effectiveStart({ start_date: '2027-02-01', start_after_release, version_id }, versions)
+    expect(start(2)).toBe('2027-01-16')
+    expect(start(5)).toBe('2027-01-16') // a release on the same day is not "before"
+    expect(start(1)).toBe('2027-01-01') // over the year's end
+    expect(start(3)).toBeNull()
+    expect(start(4)).toBeNull()
+    expect(start(null)).toBeNull()
+    expect(start(2, false)).toBe('2027-02-01')
   })
 
   it('computes progress', () => {

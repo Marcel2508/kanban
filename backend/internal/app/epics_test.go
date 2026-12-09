@@ -352,6 +352,79 @@ func TestEpicDates(t *testing.T) {
 	f.member.must("PATCH", "/api/issues/"+plain.Key, map[string]any{"target_date": nil}, 200, nil)
 }
 
+func TestEpicStartAfterRelease(t *testing.T) {
+	f := newFixture(t)
+	et := f.epicType()
+	epic := f.createIssue(f.member, map[string]any{"title": "E", "type_id": et.ID, "start_date": "2027-01-10", "target_date": "2027-03-31"})
+	var d domain.IssueDetail
+	f.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"start_after_release": true}, 200, &d)
+	if !d.StartAfterRelease || d.StartDate != nil || *d.TargetDate != "2027-03-31" {
+		t.Fatalf("after switching on: %v %v %v", d.StartAfterRelease, d.StartDate, d.TargetDate)
+	}
+	if !hasActivity(d, "start_after_release", "", "on") || !hasActivity(d, "start_date", "2027-01-10", "") {
+		t.Fatalf("missing activity: %+v", d.Activities)
+	}
+	// a start date of its own turns it off
+	f.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"start_date": "2027-02-01"}, 200, &d)
+	if d.StartAfterRelease || d.StartDate == nil || *d.StartDate != "2027-02-01" || !hasActivity(d, "start_after_release", "on", "") {
+		t.Fatalf("after a start date: %v %v", d.StartAfterRelease, d.StartDate)
+	}
+	// switched on together with a start date: the flag wins (the start is computed)
+	f.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"start_date": "2027-02-02", "start_after_release": true}, 200, &d)
+	if !d.StartAfterRelease || d.StartDate != nil {
+		t.Fatalf("both: %v %v", d.StartAfterRelease, d.StartDate)
+	}
+	if code, data := f.member.do("PATCH", "/api/issues/"+epic.Key, map[string]any{"start_after_release": "yes"}); code != 400 {
+		t.Fatalf("string accepted: %d %s", code, data)
+	}
+	// the clone keeps it
+	var c domain.IssueSummary
+	f.member.must("POST", "/api/issues/"+epic.Key+"/clone", map[string]any{}, 201, &c)
+	if !c.StartAfterRelease {
+		t.Fatalf("clone lost the flag")
+	}
+
+	// plain issues never have it; an epic that stops being one loses it
+	plain := f.createIssue(f.member, map[string]any{"title": "plain"})
+	if code, data := f.member.do("PATCH", "/api/issues/"+plain.Key, map[string]any{"start_after_release": true}); code != 400 || errCode(data) != "epic_dates" {
+		t.Fatalf("flag on a task: %d %s", code, data)
+	}
+	f.member.must("PATCH", "/api/issues/"+plain.Key, map[string]any{"start_after_release": false}, 200, nil)
+	task := f.projectTypes("WEB")[0]
+	f.member.must("PATCH", "/api/issues/"+epic.Key, map[string]any{"type_id": task.ID}, 200, &d)
+	if d.StartAfterRelease || !hasActivity(d, "start_after_release", "on", "") {
+		t.Fatalf("type change kept the flag: %v", d.StartAfterRelease)
+	}
+	// so does every epic when the type stops being the epic type
+	if !f.issue(c.Key).StartAfterRelease {
+		t.Fatal("clone lost the flag")
+	}
+	f.owner.must("PATCH", "/api/issue-types/"+itoa(et.ID), map[string]any{"is_epic": false}, 200, nil)
+	if f.issue(c.Key).StartAfterRelease {
+		t.Fatal("epic type off kept the flag")
+	}
+}
+
+func TestReleaseStart(t *testing.T) {
+	day := func(s string) *string { return &s }
+	id := func(n int64) *int64 { return &n }
+	vs := []*domain.Version{
+		{ID: 1, ReleaseDate: day("2027-01-15")},
+		{ID: 2, ReleaseDate: day("2027-03-31")},
+		{ID: 3, ReleaseDate: day("2026-12-31")},
+		{ID: 4},
+		{ID: 5, ReleaseDate: day("2027-03-31")},
+	}
+	for _, c := range []struct {
+		version *int64
+		want    string
+	}{{id(2), "2027-01-16"}, {id(5), "2027-01-16"}, {id(1), "2027-01-01"}, {id(3), ""}, {id(4), ""}, {nil, ""}, {id(9), ""}} {
+		if got := domain.ReleaseStart(c.version, vs); got != c.want {
+			t.Fatalf("version %v: %q, want %q", c.version, got, c.want)
+		}
+	}
+}
+
 func TestCloneKeepsEpicAndDates(t *testing.T) {
 	f := newFixture(t)
 	et := f.epicType()

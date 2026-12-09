@@ -276,6 +276,7 @@ everything else is optional.
 | `issue_types[].is_epic` | marks the epic type (one per project, never the default); see [Epics](#epics) |
 | `epic_id` | `external_id` of the epic this top-level issue belongs to (optional) |
 | `start_date`, `target_date` | `YYYY-MM-DD`, start ≤ target; epics only (roadmap) |
+| `start_after_release` | `true`: the epic starts the day after the release before its version's (then without `start_date`); epics only |
 | `project.is_support`, `issues[].customer` | [support board](support.md) (sprints off) and the customer (company name) of a customer ticket, an epic: the import creates the customer if needed and gives it access. Customer accounts are not part of an export |
 | `comments[].external`, `attachments[].external` | `true`: a reply to / from the customer, a file visible to the customer (customer tickets) |
 | `comments[].from_customer` | `true`: written by a customer account (they are not exported) |

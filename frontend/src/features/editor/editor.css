@@ -1,7 +1,8 @@
 /* Markdown editor (features/editor). Boxed variant reuses .composer from styles.css. */
-.mde { position: relative; }
+.mde { position: relative; display: flex; flex-direction: column; }
+.mde > * { min-width: 0; }
 .mde-toolbar {
-  display: flex; align-items: center; gap: 1px; flex-wrap: wrap;
+  order: -1; display: flex; align-items: center; gap: 1px; flex-wrap: wrap;
   padding: 4px 6px; border-bottom: 1px solid var(--border);
 }
 .mde-plain .mde-toolbar { padding: 0 0 6px; margin-bottom: 6px; }

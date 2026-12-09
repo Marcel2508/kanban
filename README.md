@@ -28,7 +28,7 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Editor** with toolbar and preview: paste screenshots with Ctrl+V or drag & drop, **clickable checklists** (`- [ ]`), Markdown.
 - **Versions** (release targets) with release date and “released” state.
 - **Epics** (optional, one issue type per project): collect issues into a larger piece of work, with progress, target
-  version and start / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
+  version and start (also “from the previous release”) / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
 - **Roadmap**: the open epics on a timeline (months, quarters, year; done ones via the status filter) with release
   flags and a today line; plan by dragging bars, edges and releases, grab an empty spot to pan. On phones a list by
   month. Filters by status, version, labels and period, single epics hidden by hand; the view (and the PDF options) is a

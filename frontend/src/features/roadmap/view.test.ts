@@ -4,7 +4,7 @@ import type { Label } from '../../api'
 import { issue, lane, version } from '../../test/fixtures'
 import { epicRows } from './model'
 import {
-  defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, toggleRelease, writeView, type RoadmapView,
+  defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, toggleRelease, undatedReleases, writeView, type RoadmapView,
 } from './view'
 
 const types: IssueType[] = [{ id: 2, project_id: 1, name: 'Epic', icon: 'epic', color: 'purple', position: 1, is_default: false, is_epic: true }]
@@ -88,6 +88,11 @@ describe('roadmap view in the URL', () => {
     expect(names(view({ hidden: ['WEB-2'] }))).toEqual(['1.0'])
     // a hidden key that matches no epic shown (deleted, or done while "open only") narrows nothing
     expect(names(view({ hidden: ['WEB-99', 'WEB-3'] }))).toEqual(['1.0', 'intern-2', 'Go-live'])
+    // releases without a date (tray): the unreleased ones, narrowed like the flags
+    const undated = (v: RoadmapView, list = versions) => undatedReleases(list, shownOf(v), v, split(v).hidden.length).map((x) => x.name)
+    expect(undated(defaultView)).toEqual(['Someday'])
+    expect(undated(defaultView, [...versions, version({ id: 5, name: 'Old', release_date: null, released: true })])).toEqual(['Someday'])
+    expect(undated(view({ version: '2' }))).toEqual([])
     const customer = view({ withoutLabels: [11] })
     expect(names(customer)).toEqual(['1.0'])
     expect(isChanged(customer)).toBe(true)

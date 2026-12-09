@@ -461,6 +461,7 @@ func TestMCPEpics(t *testing.T) {
 		IsEpic     bool    `json:"is_epic"`
 		StartDate  *string `json:"start_date"`
 		TargetDate *string `json:"target_date"`
+		AfterRel   bool    `json:"start_after_release"`
 		Progress   string  `json:"progress"`
 	}
 	var cr struct{ Created issueOut }
@@ -511,6 +512,20 @@ func TestMCPEpics(t *testing.T) {
 	}
 	if u := update(map[string]any{"issue_key": "WEB-1", "start_date": "2027-02-01", "target_date": "2027-04-30"}); u.StartDate == nil || *u.StartDate != "2027-02-01" || u.TargetDate == nil || *u.TargetDate != "2027-04-30" {
 		t.Fatalf("dates = %+v", u)
+	}
+
+	// "From the previous release": the start shown is computed from the versions.
+	f.member.must("POST", "/api/projects/WEB/versions", map[string]any{"name": "1.0", "release_date": "2027-01-15"}, 201, nil)
+	f.member.must("POST", "/api/projects/WEB/versions", map[string]any{"name": "2.0", "release_date": "2027-04-30"}, 201, nil)
+	if u := update(map[string]any{"issue_key": "WEB-1", "version": "2.0", "start_after_release": true}); !u.AfterRel || u.StartDate == nil || *u.StartDate != "2027-01-16" {
+		t.Fatalf("after release = %+v", u)
+	}
+	if d := f.issue("WEB-1"); d.StartDate != nil || !d.StartAfterRelease {
+		t.Fatalf("stored = %v %v", d.StartDate, d.StartAfterRelease)
+	}
+	m.fails("update_issue", map[string]any{"issue_key": "WEB-1", "start_after_release": "yes"}, "true or false")
+	if u := update(map[string]any{"issue_key": "WEB-1", "start_after_release": false, "start_date": "2027-02-01"}); u.AfterRel || u.StartDate == nil || *u.StartDate != "2027-02-01" {
+		t.Fatalf("own start again = %+v", u)
 	}
 
 	// list_issues: filter by epic (subtasks count with their parent) or "none" (epics excluded).

@@ -490,6 +490,9 @@ END;
 ALTER TABLE issues ADD COLUMN customer_done INTEGER;
 UPDATE issues SET customer_done = (SELECT is_done FROM lanes WHERE id = issues.customer_lane_id) WHERE customer_lane_id IS NOT NULL;
 `,
+	// 21: an epic can start the day after the release before its version ("from previous release"):
+	// start_date stays empty then and the start is computed where it is shown.
+	`ALTER TABLE issues ADD COLUMN start_after_release INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case

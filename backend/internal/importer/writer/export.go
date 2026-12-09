@@ -215,7 +215,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 	issueIdx := map[int64]int{}
 	rows, err = svc.DB.Query(`SELECT id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, created_at, updated_at, estimate, version_id,
 		COALESCE((SELECT t.name FROM issue_types t WHERE t.id = issues.type_id), ''), epic_id, COALESCE(start_date, ''), COALESCE(target_date, ''),
-		COALESCE((SELECT c.name FROM customers c WHERE c.id = issues.customer_id), '')
+		COALESCE((SELECT c.name FROM customers c WHERE c.id = issues.customer_id), ''), start_after_release
 		FROM issues WHERE project_id = ? ORDER BY rank, id`, p.ID)
 	if err != nil {
 		return nil, err
@@ -226,7 +226,7 @@ func (svc *Writer) export(projectKey string, place func(at *importer.Attachment,
 		var sprint, parent, assignee, reporter, version, epic sql.NullInt64
 		var est sql.NullFloat64
 		if err := rows.Scan(&iid, &is.Number, &is.Title, &is.Description, &lane, &sprint, &parent, &is.Priority, &assignee, &reporter, &is.CreatedAt, &is.UpdatedAt, &est, &version, &is.Type,
-			&epic, &is.StartDate, &is.TargetDate, &is.Customer); err != nil {
+			&epic, &is.StartDate, &is.TargetDate, &is.Customer, &is.StartAfterRelease); err != nil {
 			rows.Close()
 			return nil, err
 		}

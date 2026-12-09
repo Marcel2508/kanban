@@ -3,7 +3,10 @@
 // public contract: do not rename them.
 package domain
 
-import "regexp"
+import (
+	"regexp"
+	"time"
+)
 
 // User is an account. PasswordHash and similar secrets never leave the server.
 type User struct {
@@ -91,6 +94,39 @@ type Version struct {
 	CreatedAt   string  `json:"created_at"`
 }
 
+// ReleaseStart is the start of an epic "from the previous release": the day after the latest
+// release date before the one of its version (versionID). "" without a version, without its
+// release date, or when no release lies before it. The frontend computes the same (lib/epics.ts
+// releaseStart).
+func ReleaseStart(versionID *int64, versions []*Version) string {
+	if versionID == nil {
+		return ""
+	}
+	own := ""
+	for _, v := range versions {
+		if v.ID == *versionID && v.ReleaseDate != nil {
+			own = *v.ReleaseDate
+		}
+	}
+	if own == "" {
+		return ""
+	}
+	prev := ""
+	for _, v := range versions {
+		if v.ReleaseDate != nil && *v.ReleaseDate < own && *v.ReleaseDate > prev {
+			prev = *v.ReleaseDate
+		}
+	}
+	if prev == "" {
+		return ""
+	}
+	d, err := time.Parse(time.DateOnly, prev)
+	if err != nil {
+		return ""
+	}
+	return d.AddDate(0, 0, 1).Format(time.DateOnly)
+}
+
 // Label is a coloured tag of a project; issues can carry any number of them.
 // LabelColors is the fixed palette of labels and issue types; the frontend maps each name to a
 // light and a dark shade. New labels without a colour take the next one in this order.
@@ -151,6 +187,9 @@ type IssueSummary struct {
 	// StartDate and TargetDate (YYYY-MM-DD) are set on epics only.
 	StartDate  *string `json:"start_date"`
 	TargetDate *string `json:"target_date"`
+	// StartAfterRelease (epics only, then without StartDate): the epic starts the day after the
+	// release before the one of its version; clients compute that date from the project's versions.
+	StartAfterRelease bool `json:"start_after_release"`
 	// ChildCount / ChildDone count an epic's issues (all of them, closed sprints included).
 	ChildCount int `json:"child_count"`
 	ChildDone  int `json:"child_done"`

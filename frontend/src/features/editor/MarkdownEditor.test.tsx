@@ -16,6 +16,24 @@ const textarea = () => screen.getByRole('textbox', { name: 'Text' }) as HTMLText
 const select = (el: HTMLTextAreaElement, start: number, end = start) => { el.focus(); el.setSelectionRange(start, end) }
 
 describe('MarkdownEditor toolbar', () => {
+  it('Tab reaches the text field before the toolbar', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<><input aria-label="Title" /><Harness /></>)
+    screen.getByRole('textbox', { name: 'Title' }).focus()
+    await user.tab()
+    expect(document.activeElement).toBe(textarea())
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Bold' }))
+    // the toolbar is one Tab stop; the arrow keys move inside it
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Italic' }))
+    await user.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Preview' }))
+    await user.tab()
+    expect(document.activeElement?.closest('[role="toolbar"]')).toBeNull()
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Preview' }))
+  })
   it('bold wraps the selection, or inserts a placeholder', async () => {
     const user = userEvent.setup()
     renderWithProviders(<Harness initial="make this loud" />)

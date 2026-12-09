@@ -128,11 +128,17 @@
 .rm-pop h5 { margin: 0; font-size: 13.5px; }
 
 /* ---------- tray ---------- */
-.rm-tray { margin-top: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); padding: 12px 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--bg-elev); }
+.rm-tray { margin-top: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; background: var(--bg-elev); }
+.rm-tray-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rm-tray-group + .rm-tray-group { padding-top: 12px; border-top: 1px dashed var(--border); }
 .rm-tray h4 { margin: 0 8px 0 0; font-size: 12.5px; color: var(--text-2); }
 .rm-tray .muted { margin-left: auto; font-size: 12px; }
+
 .rm-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elev); box-shadow: var(--shadow-xs); font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
 .rm-chip:hover { border-color: var(--border-strong); }
+.rm-chip.rm-rchip { color: var(--text-2); font-weight: 600; }
+.rm-rchip i { font-style: normal; color: var(--accent-text); }
+span.rm-chip.rm-rchip { cursor: default; }
 .rm-chip.draggable { cursor: grab; touch-action: none; }
 .rm-chip.dragging { opacity: .45; }
 .rm-chip-ghost { position: fixed; z-index: 80; pointer-events: none; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 8px; background: var(--bg-elev); box-shadow: var(--shadow-lg); font-size: 12.5px; font-weight: 600; }

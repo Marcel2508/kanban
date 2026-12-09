@@ -2,6 +2,7 @@
 // issues (epic_id), never run in a sprint and appear on the roadmap with a target date.
 
 import type { Issue, IssueType, Lane, Version } from '../api'
+import { addDays } from './calendar'
 import { laneTone } from './lanes'
 
 /** The project's epic type, if it has one. */
@@ -35,6 +36,26 @@ export function effectiveTarget(epic: Pick<Issue, 'target_date' | 'version_id'>,
   if (epic.target_date) return epic.target_date
   if (epic.version_id == null) return null
   return versions.find((v) => v.id === epic.version_id)?.release_date ?? null
+}
+
+/**
+ * The start of an epic "from the previous release": the day after the latest release date before
+ * the one of its version, with that release. Null without a version, its date or an earlier release.
+ * The server computes the same (domain.ReleaseStart).
+ */
+export function releaseStart(versionId: number | null, versions: Version[]): { date: string; after: Version } | null {
+  const own = versions.find((v) => v.id === versionId)?.release_date
+  if (!own) return null
+  let after: Version | undefined
+  for (const v of versions) {
+    if (v.release_date && v.release_date < own && (!after || v.release_date > after.release_date!)) after = v
+  }
+  return after ? { date: addDays(after.release_date!, 1), after } : null
+}
+
+/** The start of an epic: its own start date, or the one computed "from the previous release". */
+export function effectiveStart(epic: Pick<Issue, 'start_date' | 'start_after_release' | 'version_id'>, versions: Version[]): string | null {
+  return epic.start_after_release ? releaseStart(epic.version_id, versions)?.date ?? null : epic.start_date
 }
 
 export interface EpicProgress {

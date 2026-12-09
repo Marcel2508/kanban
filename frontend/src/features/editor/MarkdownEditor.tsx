@@ -55,6 +55,25 @@ export default function MarkdownEditor({
   const me = useMeData()
   const qc = useQueryClient()
   const ref = useRef<HTMLTextAreaElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  // The toolbar is one Tab stop (after the text); the arrow keys move inside it (roving tabindex).
+  useLayoutEffect(() => {
+    const items = toolbarItems(toolbarRef.current)
+    const current = items.find((b) => b.tabIndex === 0) ?? items[0]
+    for (const b of items) b.tabIndex = b === current ? 0 : -1
+  })
+  const onToolbarKey = (e: React.KeyboardEvent) => {
+    const items = toolbarItems(toolbarRef.current)
+    const at = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (at < 0) return
+    const next = e.key === 'ArrowRight' ? (at + 1) % items.length : e.key === 'ArrowLeft' ? (at - 1 + items.length) % items.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1
+    if (next < 0) return
+    e.preventDefault()
+    for (const b of items) b.tabIndex = -1
+    items[next].tabIndex = 0
+    items[next].focus()
+  }
   const fileInput = useRef<HTMLInputElement>(null)
   const latest = useRef(value)
   latest.current = value
@@ -283,30 +302,6 @@ export default function MarkdownEditor({
         uploadFiles(Array.from(e.dataTransfer.files))
       }}
     >
-      <div className="mde-toolbar" role="toolbar" aria-label={t('editor.toolbar')}>
-        {tb(t('editor.bold'), `${modKey}B`, cmd.bold, <b>B</b>)}
-        {!simple && tb(t('editor.italic'), `${modKey}I`, cmd.italic, <i>I</i>)}
-        {!simple && tb(t('editor.code'), `${modKey}E`, cmd.code, <Ico d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" />)}
-        {tb(t('editor.link'), `${modKey}K`, cmd.link, <Ico d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" />)}
-        <span className="mde-sep" />
-        {tb(t('editor.bullet'), null, () => cmd.prefix('bullet'), <Ico d="M6 4h7.5M6 8h7.5M6 12h7.5" dots />)}
-        {!simple && tb(t('editor.numbered'), null, () => cmd.prefix('numbered'), <span className="mde-num">1.</span>)}
-        {!simple && tb(t('editor.checklist'), null, () => cmd.prefix('task'), <Ico d="M2.5 3.5h4v4h-4zM3.5 5.5l1 1 1.5-2M8.5 5.5h5M2.5 9.5h4v4h-4zM8.5 11.5h5" />)}
-        {!simple && tb(t('editor.quote'), null, () => cmd.prefix('quote'), <Ico d="M3 4v8M6.5 5.5h7M6.5 8h7M6.5 10.5h5" />)}
-        {upload && attachButton && (
-          <>
-            <span className="mde-sep" />
-            {tb(t('editor.attach'), null, () => fileInput.current?.click(), <Ico d="M10.5 5L6 9.5a1.4 1.4 0 002 2L13 6.5a2.8 2.8 0 00-4-4L4 7.5a4.2 4.2 0 006 6l4-4" />)}
-            <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) uploadFiles(Array.from(e.target.files)); e.target.value = '' }} />
-          </>
-        )}
-        <span className="mde-spacer" />
-        {!simple && <div className="mde-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => { setMode('write'); requestAnimationFrame(() => ref.current?.focus()) }}>{t('editor.write')}</button>
-          <button type="button" role="tab" aria-selected={mode === 'preview'} className={mode === 'preview' ? 'on' : ''} onClick={() => setMode('preview')}>{t('editor.preview')}</button>
-        </div>}
-      </div>
-
       {mode === 'write' ? (
         <div className="mention-wrap">
           <textarea
@@ -350,6 +345,31 @@ export default function MarkdownEditor({
         </div>
       )}
 
+      {/* After the text field in the DOM (Tab goes from the title straight into the text), shown above it via CSS order. */}
+      <div className="mde-toolbar" role="toolbar" aria-label={t('editor.toolbar')} ref={toolbarRef} onKeyDown={onToolbarKey}>
+        {tb(t('editor.bold'), `${modKey}B`, cmd.bold, <b>B</b>)}
+        {!simple && tb(t('editor.italic'), `${modKey}I`, cmd.italic, <i>I</i>)}
+        {!simple && tb(t('editor.code'), `${modKey}E`, cmd.code, <Ico d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" />)}
+        {tb(t('editor.link'), `${modKey}K`, cmd.link, <Ico d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" />)}
+        <span className="mde-sep" />
+        {tb(t('editor.bullet'), null, () => cmd.prefix('bullet'), <Ico d="M6 4h7.5M6 8h7.5M6 12h7.5" dots />)}
+        {!simple && tb(t('editor.numbered'), null, () => cmd.prefix('numbered'), <span className="mde-num">1.</span>)}
+        {!simple && tb(t('editor.checklist'), null, () => cmd.prefix('task'), <Ico d="M2.5 3.5h4v4h-4zM3.5 5.5l1 1 1.5-2M8.5 5.5h5M2.5 9.5h4v4h-4zM8.5 11.5h5" />)}
+        {!simple && tb(t('editor.quote'), null, () => cmd.prefix('quote'), <Ico d="M3 4v8M6.5 5.5h7M6.5 8h7M6.5 10.5h5" />)}
+        {upload && attachButton && (
+          <>
+            <span className="mde-sep" />
+            {tb(t('editor.attach'), null, () => fileInput.current?.click(), <Ico d="M10.5 5L6 9.5a1.4 1.4 0 002 2L13 6.5a2.8 2.8 0 00-4-4L4 7.5a4.2 4.2 0 006 6l4-4" />)}
+            <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) uploadFiles(Array.from(e.target.files)); e.target.value = '' }} />
+          </>
+        )}
+        <span className="mde-spacer" />
+        {!simple && <div className="mde-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => { setMode('write'); requestAnimationFrame(() => ref.current?.focus()) }}>{t('editor.write')}</button>
+          <button type="button" role="tab" aria-selected={mode === 'preview'} className={mode === 'preview' ? 'on' : ''} onClick={() => setMode('preview')}>{t('editor.preview')}</button>
+        </div>}
+      </div>
+
       <div className="composer-foot">
         <span className="muted small mde-hint">
           {uploading > 0 ? <span className="mde-busy">{t('editor.uploading', { n: uploading })}</span> : simple ? null : uploadHint}
@@ -367,4 +387,9 @@ function Ico({ d, dots }: { d: string; dots?: boolean }) {
       {dots && <><circle cx="3" cy="4" r=".7" fill="currentColor" /><circle cx="3" cy="8" r=".7" fill="currentColor" /><circle cx="3" cy="12" r=".7" fill="currentColor" /></>}
     </svg>
   )
+}
+
+/** The enabled buttons of the toolbar, in order. */
+function toolbarItems(el: HTMLElement | null): HTMLButtonElement[] {
+  return el ? Array.from(el.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')) : []
 }

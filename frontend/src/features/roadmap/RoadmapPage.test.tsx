@@ -59,7 +59,7 @@ describe('roadmap page', () => {
     expect(screen.queryByText('A plain task')).toBeNull()
     // tray: epics without target
     const tray = container.querySelector('.rm-tray')!
-    expect(tray.textContent).toContain('No dates · 1')
+    expect(tray.textContent).toContain('Epics without a date · 1')
     expect(tray.textContent).toContain('Newsletter & CRM')
     // release flags: only versions with a date; released ones green
     const flags = [...container.querySelectorAll('.rm-flag')]
@@ -285,6 +285,42 @@ describe('roadmap page', () => {
     const patch = calls.find((c) => c.method === 'PATCH')!
     expect(patch.url).toBe('/api/issues/WEB-25')
     expect(JSON.parse(String(patch.init?.body))).toEqual({ target_date: '2026-10-01' })
+  })
+})
+
+describe('releases without a date', () => {
+  it('sit in the tray; dropped on the timeline they get their release date', async () => {
+    const { container, calls } = setup({ routes: { 'PATCH /api/versions/3': { id: 3 } } })
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    const group = [...container.querySelectorAll('.rm-tray-group')].find((g) => g.textContent?.includes('Releases without a date · 1'))!
+    expect(group.textContent).toContain('◆Someday')
+    const chip = [...group.querySelectorAll('.rm-rchip')].find((c) => c.textContent?.includes('Someday'))!
+    fireEvent.pointerDown(chip, { clientX: 50, clientY: 50, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 0, clientY: 0 })
+    fireEvent.pointerUp(window)
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const patch = calls.find((c) => c.method === 'PATCH')!
+    expect(patch.url).toBe('/api/versions/3')
+    expect(JSON.parse(String(patch.init?.body))).toEqual({ release_date: '2026-10-01' })
+  })
+  it('a click opens a date dialog (keyboard, touch)', async () => {
+    const { calls } = setup({ routes: { 'PATCH /api/versions/3': { id: 3 } } })
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    fireEvent.click(screen.getByRole('button', { name: /Someday/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Release date of Someday' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const patch = calls.find((c) => c.method === 'PATCH')!
+    expect(patch.url).toBe('/api/versions/3')
+    expect(JSON.parse(String(patch.init?.body))).toEqual({ release_date: '2026-11-30' })
+  })
+  it('readers see them, but cannot drag them', async () => {
+    const { container } = setup({ data: roadmapProject('viewer') })
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    const chip = container.querySelector('.rm-rchip')!
+    expect(chip.tagName).toBe('SPAN')
+    expect(chip.classList.contains('draggable')).toBe(false)
+    expect(container.querySelector('.rm-tray .muted')).toBeNull()
   })
 })
 

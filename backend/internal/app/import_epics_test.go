@@ -127,6 +127,41 @@ func TestImportEpics(t *testing.T) {
 	}
 }
 
+// "From the previous release" survives export and import; a start date of the source turns it off on
+// a re-run, a source without either keeps it; non-epics never carry it.
+func TestImportStartAfterRelease(t *testing.T) {
+	f := newFixture(t)
+	b := epicBundle()
+	b.Issues[0].StartAfterRelease = true // with a start date: the flag wins
+	b.Issues[2].StartAfterRelease = true // a story
+	rep := mustImport(t, f.app, b, writer.Options{})
+	if e := f.issueKey("EP-1"); !e.StartAfterRelease || e.StartDate != nil {
+		t.Fatalf("flagged epic: %v %v", e.StartAfterRelease, e.StartDate)
+	}
+	if f.issueKey("EP-3").StartAfterRelease || !hasWarning(rep, "EP-3: start/target date ignored") {
+		t.Fatalf("story carries the flag (warnings %v)", rep.Warnings)
+	}
+	out, err := f.app.imports.Export("EP", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Issues[0].StartAfterRelease || out.Issues[0].StartDate != "" {
+		t.Fatalf("export: %+v", out.Issues[0])
+	}
+
+	// re-run without flag or start: kept; with a start date: replaced
+	b = epicBundle()
+	b.Issues[0].StartDate = ""
+	mustImport(t, f.app, b, writer.Options{})
+	if !f.issueKey("EP-1").StartAfterRelease {
+		t.Fatal("flag lost on a re-run without a start")
+	}
+	mustImport(t, f.app, epicBundle(), writer.Options{})
+	if e := f.issueKey("EP-1"); e.StartAfterRelease || e.StartDate == nil || *e.StartDate != "2027-01-01" {
+		t.Fatalf("re-run with a start: %v %v", e.StartAfterRelease, e.StartDate)
+	}
+}
+
 // A project has one epic type: the bundle's epic type maps to it by name, is imported as a
 // normal type when the names differ, and becomes the epic type when the project has none.
 func TestImportEpicTypeIntoExistingProject(t *testing.T) {

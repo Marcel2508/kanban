@@ -17,7 +17,7 @@ import { useLang, useT, type TKey } from '../../i18n'
 import { datesOf, percent, releases, sortScheduled, type EpicRow, type ScheduledRow } from './model'
 import { EpicStatus, MiniProgress } from './parts'
 import {
-  fullDate, gridLines, labelFits, lastMonthOf, longMonth, midFraction, monthsBetween, placement, shortDate, ticks, type Placement, type Range,
+  fullDate, gridLines, labelFit, lastMonthOf, longMonth, midFraction, monthsBetween, placement, shortDate, ticks, type Placement, type Range,
 } from './scale'
 import { MAX_TITLE, type PrintOptions } from './view'
 
@@ -122,17 +122,16 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
         </>
       )
     } else {
-      const label = `${r.done ? '✓ ' : ''}${r.epic.title} ${prog}`
-      const inside = labelFits(label, (p.right - p.left) * timeW)
-      const flip = !inside && p.right > 0.75
+      const fit = labelFit(r.done ? '✓ ' : '', r.epic.title, prog, (p.right - p.left) * timeW)
+      const flip = fit !== 'full' && p.right > 0.75
       const open = datesOf(r).open
       const endText = open ? t('roadmap.openEnd') : shortDate(r.target, lang)
-      const end = inside ? endText : <><b>{r.epic.title}</b>{prog && ` ${prog}`} · {endText}</>
+      const end = fit === 'full' ? endText : fit === 'short' ? <>{prog && `${prog} · `}{endText}</> : <><b>{r.epic.title}</b>{prog && ` ${prog}`} · {endText}</>
       mark = (
         <>
           <span className={`rmp-bar ${r.done ? 'done' : ''} ${open ? 'open-end' : ''} ${p.clipStart ? 'clip-l' : ''} ${p.clipEnd ? 'clip-r' : ''}`} style={{ left: pct(p.left), width: pct(p.right - p.left) }}>
             {opts.progress && <span className="fill" style={{ width: pct(r.progress.ratio) }} />}
-            <span className="lbl">{inside ? <>{r.done && '✓ '}{r.epic.title}{prog && <span>{prog}</span>}</> : null}</span>
+            <span className="lbl">{fit === 'full' ? <>{r.done && '✓ '}{r.epic.title}{prog && <span>{prog}</span>}</> : fit === 'short' ? <>{r.done && '✓ '}{r.epic.title}</> : null}</span>
           </span>
           <span className={`rmp-end ${flip ? 'flip' : ''}`} style={flip ? { right: `calc(${pct(1 - p.left)} + 8px)` } : { left: `calc(${pct(p.right)} + 8px)` }}>{end}</span>
         </>

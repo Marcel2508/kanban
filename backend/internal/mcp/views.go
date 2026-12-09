@@ -11,30 +11,32 @@ import (
 )
 
 type agentIssue struct {
-	Key         string   `json:"key"`
-	Title       string   `json:"title"`
-	Type        string   `json:"type,omitempty"`
-	Status      string   `json:"status"`
-	Done        bool     `json:"done"`
-	Priority    string   `json:"priority"`
-	Estimate    *float64 `json:"estimate,omitempty"`
-	Assignee    *string  `json:"assignee"`
-	Reporter    *string  `json:"reporter,omitempty"`
-	Sprint      *string  `json:"sprint,omitempty"`
-	Version     *string  `json:"version,omitempty"`
-	Labels      []string `json:"labels,omitempty"`
-	Parent      *string  `json:"parent,omitempty"`
-	Epic        *string  `json:"epic,omitempty"` // key of the issue's epic
-	IsEpic      bool     `json:"is_epic,omitempty"`
-	StartDate   *string  `json:"start_date,omitempty"` // epics only
-	TargetDate  *string  `json:"target_date,omitempty"`
-	Progress    string   `json:"progress,omitempty"` // an epic's issues done
-	Subtasks    string   `json:"subtasks,omitempty"`
-	Comments    int      `json:"comments,omitempty"`
-	Attachments int      `json:"attachments,omitempty"`
-	UpdatedAt   string   `json:"updated_at"`
-	BlockedBy   []string `json:"blocked_by,omitempty"`
-	URL         string   `json:"url"`
+	Key       string   `json:"key"`
+	Title     string   `json:"title"`
+	Type      string   `json:"type,omitempty"`
+	Status    string   `json:"status"`
+	Done      bool     `json:"done"`
+	Priority  string   `json:"priority"`
+	Estimate  *float64 `json:"estimate,omitempty"`
+	Assignee  *string  `json:"assignee"`
+	Reporter  *string  `json:"reporter,omitempty"`
+	Sprint    *string  `json:"sprint,omitempty"`
+	Version   *string  `json:"version,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
+	Parent    *string  `json:"parent,omitempty"`
+	Epic      *string  `json:"epic,omitempty"` // key of the issue's epic
+	IsEpic    bool     `json:"is_epic,omitempty"`
+	StartDate *string  `json:"start_date,omitempty"` // epics only
+	// the start is "from the previous release" (StartDate is then the computed day, if any)
+	StartAfterRelease bool     `json:"start_after_release,omitempty"`
+	TargetDate        *string  `json:"target_date,omitempty"`
+	Progress          string   `json:"progress,omitempty"` // an epic's issues done
+	Subtasks          string   `json:"subtasks,omitempty"`
+	Comments          int      `json:"comments,omitempty"`
+	Attachments       int      `json:"attachments,omitempty"`
+	UpdatedAt         string   `json:"updated_at"`
+	BlockedBy         []string `json:"blocked_by,omitempty"`
+	URL               string   `json:"url"`
 }
 
 func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
@@ -46,6 +48,9 @@ func (c *session) view(b *projectBundle, i domain.IssueSummary) agentIssue {
 		Labels: b.labelNames(i.LabelIDs), Type: b.typeName(i.TypeID),
 		Comments: i.CommentCount, Attachments: i.AttachmentCount,
 		UpdatedAt: i.UpdatedAt, URL: c.base + "/i/" + i.Key,
+	}
+	if i.StartAfterRelease {
+		v.StartAfterRelease, v.StartDate = true, releaseStart(b, i)
 	}
 	if l := b.laneByID(i.LaneID); l != nil {
 		v.Status, v.Done = l.Name, l.IsDone
@@ -97,9 +102,21 @@ func epicView(b *projectBundle, i domain.IssueSummary) map[string]any {
 	if l := b.laneByID(i.LaneID); l != nil {
 		status, done = l.Name, l.IsDone
 	}
-	return map[string]any{"key": i.Key, "title": i.Title, "status": status, "done": done,
+	m := map[string]any{"key": i.Key, "title": i.Title, "status": status, "done": done,
 		"start_date": i.StartDate, "target_date": i.TargetDate, "version": b.versionName(i.VersionID),
 		"progress": epicProgress(i)}
+	if i.StartAfterRelease {
+		m["start_date"], m["start_after_release"] = releaseStart(b, i), true
+	}
+	return m
+}
+
+// releaseStart is the computed start of an epic "from the previous release" (nil when there is none).
+func releaseStart(b *projectBundle, i domain.IssueSummary) *string {
+	if d := domain.ReleaseStart(i.VersionID, b.Versions); d != "" {
+		return &d
+	}
+	return nil
 }
 
 // linkContext loads the project's links plus a lookup of all its issues (incl. closed sprints); the

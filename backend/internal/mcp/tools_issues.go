@@ -362,21 +362,22 @@ var toolUpdateIssue = tool{
 		"Changing the type to the epic type takes the issue out of its open sprint, parent and epic (refused if it has subtasks); " +
 		"changing an epic to another type takes its issues out of it and clears its dates.",
 	Schema: obj([]string{"issue_key"}, map[string]any{
-		"issue_key":   p("string", "Issue key, e.g. WEB-42"),
-		"title":       p("string", "New title"),
-		"type":        pNullable("Issue type name (see get_project), or null for none"),
-		"description": p("string", "New Markdown description (replaces the old one)"),
-		"status":      p("string", "Lane name to move the issue to"),
-		"priority":    prioritySchema,
-		"assignee":    pNullable(`Username, "me", or null to unassign`),
-		"sprint":      pNullable(`Sprint name/id, "active", or null for backlog`),
-		"parent_key":  pNullable("Make it a subtask of this issue (it leaves its epic), or null to detach it (it keeps its former parent's epic unless you pass epic)"),
-		"epic":        pNullable(`Move it into this epic (issue key of an epic in the same project), or null/"none" to take it out of its epic`),
-		"start_date":  pNullable(`Start date YYYY-MM-DD (epics only), or null/"none" to clear`),
-		"target_date": pNullable(`Target date YYYY-MM-DD (epics only, not before the start date), or null/"none" to clear`),
-		"version":     pNullable("Target version name, or null to clear"),
-		"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The issue's complete new set of label names (replaces the old set; [] removes all). Unknown names are created."},
-		"estimate":    map[string]any{"type": []string{"number", "null"}, "description": "Estimate in the project's estimation unit (story points or hours, see get_project), e.g. 1, 2, 3, 5, 8, 13. null clears it."},
+		"issue_key":           p("string", "Issue key, e.g. WEB-42"),
+		"title":               p("string", "New title"),
+		"type":                pNullable("Issue type name (see get_project), or null for none"),
+		"description":         p("string", "New Markdown description (replaces the old one)"),
+		"status":              p("string", "Lane name to move the issue to"),
+		"priority":            prioritySchema,
+		"assignee":            pNullable(`Username, "me", or null to unassign`),
+		"sprint":              pNullable(`Sprint name/id, "active", or null for backlog`),
+		"parent_key":          pNullable("Make it a subtask of this issue (it leaves its epic), or null to detach it (it keeps its former parent's epic unless you pass epic)"),
+		"epic":                pNullable(`Move it into this epic (issue key of an epic in the same project), or null/"none" to take it out of its epic`),
+		"start_date":          pNullable(`Start date YYYY-MM-DD (epics only), or null/"none" to clear`),
+		"start_after_release": map[string]any{"type": "boolean", "description": "Epics only: true starts the epic the day after the release before its version's (replaces start_date, follows when releases move); false turns it off. A start_date turns it off too."},
+		"target_date":         pNullable(`Target date YYYY-MM-DD (epics only, not before the start date), or null/"none" to clear`),
+		"version":             pNullable("Target version name, or null to clear"),
+		"labels":              map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The issue's complete new set of label names (replaces the old set; [] removes all). Unknown names are created."},
+		"estimate":            map[string]any{"type": []string{"number", "null"}, "description": "Estimate in the project's estimation unit (story points or hours, see get_project), e.g. 1, 2, 3, 5, 8, 13. null clears it."},
 	}),
 	Run: func(c *session, a args) (any, error) {
 		key, err := a.req("issue_key")
@@ -475,6 +476,13 @@ var toolUpdateIssue = tool{
 					body[f], _ = a.str(f)
 				}
 			}
+		}
+		if a.present("start_after_release") {
+			on, ok := a["start_after_release"].(bool)
+			if !ok {
+				return nil, errors.New("start_after_release must be true or false")
+			}
+			body["start_after_release"] = on
 		}
 		if a.present("version") {
 			if a.isNull("version") {

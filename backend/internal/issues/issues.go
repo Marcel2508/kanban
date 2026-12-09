@@ -41,7 +41,7 @@ const issueSelect = `SELECT i.id, i.project_id, i.number, p.key || '-' || i.numb
 	i.epic_id, (SELECT p.key || '-' || x.number FROM issues x WHERE x.id = i.epic_id), i.start_date, i.target_date,
 	(SELECT COUNT(*) FROM issues c WHERE c.epic_id = i.id),
 	(SELECT COUNT(*) FROM issues c JOIN lanes l ON l.id = c.lane_id WHERE c.epic_id = i.id AND l.is_done = 1),
-	i.customer_id
+	i.customer_id, i.start_after_release
 FROM issues i JOIN projects p ON p.id = i.project_id `
 
 func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.IssueSummary, error) {
@@ -57,7 +57,7 @@ func scanIssue(row interface{ Scan(...any) error }, extra ...any) (*domain.Issue
 	dest := append([]any{&s.ID, &s.ProjectID, &s.Number, &s.Key, &s.Title, &s.LaneID, &sprint, &parent, &parentKey,
 		&s.Priority, &assignee, &reporter, &s.Rank, &s.CreatedAt, &s.UpdatedAt,
 		&s.SubtaskCount, &s.SubtaskDone, &s.CommentCount, &s.AttachmentCount, &estimate, &version, &labels, &typ,
-		&epic, &epicKey, &start, &target, &s.ChildCount, &s.ChildDone, &customer}, extra...)
+		&epic, &epicKey, &start, &target, &s.ChildCount, &s.ChildDone, &customer, &s.StartAfterRelease}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}

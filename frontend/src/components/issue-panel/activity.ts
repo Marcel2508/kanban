@@ -25,6 +25,7 @@ export function activityText(t: T, a: ActivityLike, lang: Lang = 'en'): string {
     case 'subtask_deleted':
       return t(`act.${a.action}`, { v })
     case 'updated': {
+      if (a.field === 'start_after_release') return t(a.new_value ? 'act.startAfterReleaseOn' : 'act.startAfterReleaseOff')
       const f = t(`field.${a.field}` as TKey)
       const isDate = a.field === 'start_date' || a.field === 'target_date'
       const tr = (x: string) => (a.field === 'priority' && x ? t(`prio.${x}` as TKey) : isDate && x ? formatDate(x, lang) : x)

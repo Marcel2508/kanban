@@ -180,12 +180,28 @@ export interface ReleaseChoice {
  */
 export function releaseChoices(versions: Version[], shown: EpicRow[], v: RoadmapView, hiddenCount: number): ReleaseChoice[] {
   const used = new Set(shown.map((r) => r.epic.version_id))
-  const narrowed = v.version !== 'all' || v.withLabels.length > 0 || v.withoutLabels.length > 0 || hiddenCount > 0
+  const narrowed = isNarrowed(v, hiddenCount)
   return releases(versions).map((version) => {
     const byDefault = !narrowed || used.has(version.id)
     const shownNow = v.hideReleases.includes(version.id) ? false : v.showReleases.includes(version.id) ? true : byDefault
     return { version, byDefault, shown: shownNow }
   })
+}
+
+/** Whether the epics are narrowed down beyond the status (then only their releases are shown). */
+const isNarrowed = (v: RoadmapView, hiddenCount: number) =>
+  v.version !== 'all' || v.withLabels.length > 0 || v.withoutLabels.length > 0 || hiddenCount > 0
+
+/**
+ * Unreleased versions without a release date (the tray, to be dragged onto the timeline): all of
+ * them, or in a narrowed view only those of the epics shown (like the release flags).
+ */
+export function undatedReleases(versions: Version[], shown: EpicRow[], v: RoadmapView, hiddenCount: number): Version[] {
+  const used = new Set(shown.map((r) => r.epic.version_id))
+  const narrowed = isNarrowed(v, hiddenCount)
+  return versions
+    .filter((x) => !x.release_date && !x.released && (!narrowed || used.has(x.id)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
 }
 
 /** The view after a release flag was switched on or off by hand (no override when it matches the default). */

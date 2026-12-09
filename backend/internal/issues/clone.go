@@ -68,8 +68,8 @@ func (svc *Service) Clone(w http.ResponseWriter, r *http.Request, u *domain.User
 		}
 		rank += RankStep
 		now := store.Now()
-		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, epic_id, start_date, target_date)
-			SELECT project_id, ?, title, description, ?, ?, ?, priority, NULL, ?, ?, ?, ?, estimate, version_id, type_id, epic_id, start_date, target_date FROM issues WHERE id = ?`,
+		res, err := tx.Exec(`INSERT INTO issues (project_id, number, title, description, lane_id, sprint_id, parent_id, priority, assignee_id, reporter_id, rank, created_at, updated_at, estimate, version_id, type_id, epic_id, start_date, target_date, start_after_release)
+			SELECT project_id, ?, title, description, ?, ?, ?, priority, NULL, ?, ?, ?, ?, estimate, version_id, type_id, epic_id, start_date, target_date, start_after_release FROM issues WHERE id = ?`,
 			num, lane, sprint, parent, u.ID, rank, now, now, srcID)
 		if err != nil {
 			return 0, "", err

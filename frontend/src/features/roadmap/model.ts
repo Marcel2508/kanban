@@ -2,7 +2,7 @@
 // the "no target date" tray and the month groups of the mobile list. Pure functions.
 
 import type { Issue, IssueType, Lane, Version } from '../../api'
-import { effectiveTarget, epicProgress, epicsOf, type EpicProgress } from '../../lib/epics'
+import { effectiveStart, effectiveTarget, epicProgress, epicsOf, type EpicProgress } from '../../lib/epics'
 import { laneTone, type LaneTone } from '../../lib/lanes'
 import { todayIso, type EpicDates } from './scale'
 
@@ -41,18 +41,19 @@ export const datesOf = (r: ScheduledRow): EpicDates => ({
 export function epicRows(issues: Issue[], types: IssueType[], lanes: Lane[], versions: Version[], today = todayIso()): EpicRow[] {
   return epicsOf(issues, types).map((epic) => {
     const planned = effectiveTarget(epic, versions)
+    const start = effectiveStart(epic, versions)
     const lane = lanes.find((l) => l.id === epic.lane_id)
     const tone = lane ? laneTone(lane, lanes) : 'todo'
     // started without a target (e.g. a customer ticket): until today, or until it was last changed when done
     let target = planned
-    if (!planned && epic.start_date) {
+    if (!planned && start) {
       const end = tone === 'done' ? todayIso(new Date(epic.updated_at)) : today
-      target = end > epic.start_date ? end : epic.start_date
+      target = end > start ? end : start
     }
     return {
       epic,
       target,
-      start: epic.start_date,
+      start,
       noTarget: !planned && !!target,
       targetFromVersion: !epic.target_date && !!planned,
       version: versions.find((v) => v.id === epic.version_id),

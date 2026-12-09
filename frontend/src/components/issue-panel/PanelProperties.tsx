@@ -3,7 +3,7 @@ import type { IssueDetail, IssuePatch, Priority, ProjectData } from '../../api'
 import { useIssues, useIssuesWithClosed, useMeData } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT } from '../../i18n'
 import { memberName } from '../../lib/format'
-import { epicIndex, isEpic } from '../../lib/epics'
+import { epicIndex, isEpic, releaseStart } from '../../lib/epics'
 import { formatEstimate, sumEstimates } from '../../lib/estimates'
 import { laneTone } from '../../lib/lanes'
 import { EstimatePicker, VersionPicker } from '../issue/IssueFields'
@@ -121,7 +121,7 @@ export function PropertyList({ issue, data, canEdit, update }: Props) {
       {epicMode && (
         <>
           <Prop label={t('issue.start')}>
-            <DateField value={issue.start_date} max={issue.target_date} disabled={!canEdit} ariaLabel={t('issue.start')} onSave={async (v) => { await update({ start_date: v }) }} />
+            <StartField issue={issue} data={data} canEdit={canEdit} update={update} />
           </Prop>
           <Prop label={t('issue.target')}>
             <DateField value={issue.target_date} min={issue.start_date} disabled={!canEdit} ariaLabel={t('issue.target')} onSave={async (v) => { await update({ target_date: v }) }} />
@@ -218,6 +218,37 @@ function Prop({ label, children, wide }: { label: string; children: ReactNode; w
       <div className="prop-label">{label}</div>
       <div className="prop-value">{children}</div>
     </div>
+  )
+}
+
+/** An epic's start: a date of its own, or "from the previous release" (computed from the versions). */
+function StartField({ issue, data, canEdit, update }: Props) {
+  const t = useT()
+  const lang = useLang()
+  const after = !!issue.start_after_release
+  const computed = after ? releaseStart(issue.version_id, data.versions) : null
+  return (
+    <span className="start-field">
+      {after ? (
+        <span className="static">
+          {computed ? (
+            <span className="static-text">{formatDate(computed.date, lang)} <span className="muted small">{t('issue.startAfterReleaseOf', { v: computed.after.name })}</span></span>
+          ) : (
+            <span className="static-text muted">
+              {issue.version_id === null ? t('issue.startAfterReleaseNoVersion')
+                : !data.versions.find((v) => v.id === issue.version_id)?.release_date ? t('issue.startAfterReleaseNoDate')
+                : t('issue.startAfterReleaseNone')}
+            </span>
+          )}
+        </span>
+      ) : (
+        <DateField value={issue.start_date} max={issue.target_date} disabled={!canEdit} ariaLabel={t('issue.start')} onSave={async (v) => { await update({ start_date: v }) }} />
+      )}
+      <label className="check small">
+        <input type="checkbox" checked={after} disabled={!canEdit} onChange={(e) => void update(e.target.checked ? { start_after_release: true } : { start_after_release: false, ...(computed && { start_date: computed.date }) })} />
+        {t('issue.startAfterRelease')}
+      </label>
+    </span>
   )
 }
 
