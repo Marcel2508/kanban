@@ -1,14 +1,15 @@
 // PDF export: a print view of what the roadmap shows (filters, period, hidden epics and release
 // flags come from the view, see view.ts), a layer on document.body that the print stylesheet shows
-// alone (A4 landscape), printed with the browser's print dialog ("Save as PDF"). Its options
-// (title, progress — the roadmap's own switch —, today line, details) sit in the preview's toolbar
-// and are part of the URL too.
+// alone (A4 landscape), printed with the browser's print dialog ("Save as PDF"). Its options (title,
+// layout, progress — the roadmap's own switch, timeline only —, today line, details) sit in the
+// preview's toolbar and are part of the URL too.
 // The default is the customer version: timeline over the full width, titles and progress in %,
 // no issue keys, assignees or status. "Details" adds the epic list with keys and status.
+// Layout "Releases" (ReleasePrint.tsx) shows a time axis with the releases and their epics instead.
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { IssueType, Version } from '../../api'
+import type { IssueType, Label, Version } from '../../api'
 import { TypeIcon } from '../../components/issue/Types'
 import { Brand } from '../theme/Brand'
 import { useTheme } from '../theme/api'
@@ -17,9 +18,11 @@ import { useLang, useT, type TKey } from '../../i18n'
 import { datesOf, percent, releases, sortScheduled, type EpicRow, type ScheduledRow } from './model'
 import { EpicStatus, MiniProgress } from './parts'
 import {
-  fullDate, gridLines, labelFit, lastMonthOf, longMonth, midFraction, monthsBetween, placement, shortDate, ticks, type Placement, type Range,
+  fullDate, gridLines, labelFit, lastMonthOf, longMonth, midFraction, placement, printZoom, shortDate, ticks, type Placement, type Range,
 } from './scale'
-import { MAX_TITLE, type PrintOptions } from './view'
+import { ReleaseLayout } from './ReleasePrint'
+import { releasePlan } from './releases'
+import { MAX_TITLE, type PrintLayout, type PrintOptions } from './view'
 
 /** The print options plus the roadmap's progress switch, which the preview offers too. */
 type PdfOptions = PrintOptions & { progress: boolean }
@@ -28,6 +31,10 @@ const CHECKS: { key: 'progress' | 'today' | 'details'; label: TKey }[] = [
   { key: 'progress', label: 'roadmap.pdf.progress' },
   { key: 'today', label: 'roadmap.pdf.today' },
   { key: 'details', label: 'roadmap.pdf.details' },
+]
+const LAYOUTS: { key: PrintLayout; label: TKey }[] = [
+  { key: 'timeline', label: 'roadmap.pdf.layoutTimeline' },
+  { key: 'releases', label: 'roadmap.pdf.layoutReleases' },
 ]
 
 /** Nominal content width of an A4 landscape page (px at 96 dpi), used to decide label placement. */
@@ -42,13 +49,14 @@ interface PrintRow {
 /**
  * The print layer: a preview on screen with the PDF's own options, the only thing on paper.
  * rows are the epics the roadmap shows, versions those whose release flags it shows, range the
- * period (whole months).
+ * period (whole months; for the releases layout, see releaseRange).
  */
-export function PrintView({ opts, defaultTitle, rows, versions, range, epicType, today, onChange, onClose }: {
+export function PrintView({ opts, defaultTitle, rows, versions, labels, range, epicType, today, onChange, onClose }: {
   opts: PdfOptions
   defaultTitle: string
   rows: EpicRow[]
   versions: Version[]
+  labels: Label[]
   range: Range
   epicType: IssueType
   today: string
@@ -61,8 +69,9 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
   const theme = useTheme()
   const appName = theme.data?.app_name ?? me.app_name
   const title = opts.title ?? defaultTitle
+  const releasesLayout = opts.layout === 'releases'
   const lastMonth = lastMonthOf(range)
-  const zoom = monthsBetween(range.from.slice(0, 7), lastMonth) > 15 ? 'quarters' : 'months'
+  const zoom = printZoom(range)
   const list: PrintRow[] = sortScheduled(rows)
     .map((r) => ({ r, p: placement(datesOf(r).start, r.target, range) }))
     .filter((x): x is PrintRow => x.p !== null)
@@ -177,10 +186,19 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
             }}
           />
         </label>
-        {CHECKS.map((c) => (
+        <div className="rm-seg" role="group" aria-label={t('roadmap.pdf.layout')}>
+          {LAYOUTS.map((l) => (
+            <button key={l.key} type="button" className={opts.layout === l.key ? 'on' : ''} aria-pressed={opts.layout === l.key} onClick={() => onChange({ ...opts, layout: l.key })}>
+              {t(l.label)}
+            </button>
+          ))}
+        </div>
+        {/* the releases layout has no progress */}
+        {CHECKS.filter((c) => !(releasesLayout && c.key === 'progress')).map((c) => (
           <label key={c.key} className="rmp-tb-check">
             <input type="checkbox" checked={opts[c.key]} onChange={(e) => onChange({ ...opts, [c.key]: e.target.checked })} />
-            {t(c.label)}
+            {/* the releases layout adds only the keys */}
+            {t(releasesLayout && c.key === 'details' ? 'roadmap.pdf.detailsKeys' : c.label)}
           </label>
         ))}
         <span className="rmp-tb-actions">
@@ -188,8 +206,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
           <button type="button" className="btn btn-sm" onClick={onClose}>{t('app.close')}</button>
         </span>
       </div>
-      <p className="rmp-hint">{t('roadmap.pdf.hint')}</p>
-      <div className={`rmp-sheet lc-${epicType.color} ${opts.details ? 'details' : 'client'}`}>
+      <div className={`rmp-sheet lc-${epicType.color} ${opts.details ? 'details' : 'client'} ${releasesLayout ? 'releases' : ''}`}>
         <header className="rmp-head">
           <div>
             <h1>{title}</h1>
@@ -199,7 +216,9 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
           </div>
           <Brand size={22} name={appName} className="brand-lockup rmp-brand" />
         </header>
-        {list.length === 0 ? (
+        {releasesLayout ? (
+          <ReleaseLayout plan={releasePlan(rows, versions, range)} range={range} labels={labels} today={today} showToday={opts.today} details={opts.details} />
+        ) : list.length === 0 ? (
           <p className="rmp-empty">{t('roadmap.pdf.empty')}</p>
         ) : (
           <table className="rmp-table">
@@ -247,7 +266,7 @@ export function PrintView({ opts, defaultTitle, rows, versions, range, epicType,
             </tbody>
           </table>
         )}
-        <footer className="rmp-foot">{legend.join('  ·  ')}</footer>
+        {!releasesLayout && <footer className="rmp-foot">{legend.join('  ·  ')}</footer>}
       </div>
     </div>,
     document.body,

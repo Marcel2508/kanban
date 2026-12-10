@@ -186,25 +186,38 @@ PDF.
 
 **Export PDF** at the top of the roadmap (once the project has an epic) shows a **print preview** of what the roadmap
 shows: its filters, period, hidden epics and release flags (see above; with the automatic period the months around the
-epics shown). The preview's toolbar has the PDF's own options:
+epics shown, in the Releases layout around their releases and today). The preview's toolbar has the PDF's own options:
 
 | Option | Meaning |
 |---|---|
 | **Title** | Heading of the document (default: “*Project* – Roadmap”) |
-| **Progress** | Progress in the bars, labelled as a percentage (customer version) or “3/8” (with Details, where the list also shows “3 of 8”). The same switch as **Progress** in the roadmap's filter bar |
+| **Layout** | **Timeline** (default): the epics as bars, as on the roadmap. **Releases**: a time axis with the releases, each with its epics (see below) |
+| **Progress** | Only in the Timeline layout: progress in the bars, labelled as a percentage (customer version) or “3/8” (with Details, where the list also shows “3 of 8”). The same switch as **Progress** in the roadmap's filter bar |
 | **Today line** | Marks today in red |
-| **Details (list, issue keys, status)** | The internal version (off by default) |
+| **Details (list, issue keys, status)** | The internal version (off by default). In the Releases layout it is called **Issue keys** and adds only the keys before the epic titles |
 
 They are part of the page's address too, so a copied link brings them along.
 
-Without **Details** you get the **customer version**: only the timeline over the full width, with epic titles and
-progress (unless it is hidden), but no issue keys, assignees or status. **Details** adds a list of the epics with their keys and status next
-to the timeline. The PDF shows every epic with a target date whose bar or milestone falls into the period (bars that
-reach beyond it are cut off at its edges, e.g. a February–June epic in a January–March PDF); epics without target date
-are left out. Long periods (more than 15 months) are shown in quarters.
+In the **Timeline** layout, without **Details** you get the **customer version**: only the timeline over the full
+width, with epic titles and progress (unless it is hidden), but no issue keys, assignees or status. **Details** adds a
+list of the epics with their keys and status next to the timeline. The PDF shows every epic with a target date whose bar
+or milestone falls into the period (bars that reach beyond it are cut off at its edges, e.g. a February–June epic in a
+January–March PDF); epics without target date are left out.
+
+The **Releases** layout is meant for customers who think in releases: a time axis with every release (version with a
+release date) whose flag is shown and that has epics shown, as a point at its date, and a card per release listing the
+epics of that version, whatever their own dates, alternately above and below the axis. Each card is marked
+**Released** (green, with the release date; versions marked as released), **Next release** (the first one not released
+yet, framed) or **Planned** (with the month). In releases not out yet, done epics are grey with a ✓; a card lists up to
+8 epics and counts the rest, and a layout taller than the page is scaled down to fit it. Epics without a release date (no version, or a version without date), including those without any date, are
+listed in a card **Without release** past the end of the axis. Epics of a release whose flag is hidden, or that lies
+outside the period, are left out. Each epic's dot has the colour of its first label (else the epic type's colour), and
+the labels used form the legend.
+
+Long periods are shown in quarters (more than 15 months) or years (more than 36 months).
 
 **Print / save as PDF** opens the browser's **print dialog**: choose **Save as PDF** as the printer (and landscape, if
-your browser doesn't pick it). The page is A4 landscape, with app logo, “as of” date and a legend. **Close** or
+your browser doesn't pick it). The page is A4 landscape, with app logo, “as of” date and a legend (in the Releases layout the labels, if any). **Close** or
 <kbd>Esc</kbd> goes back to the roadmap.
 
 ## API and MCP

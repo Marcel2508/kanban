@@ -141,6 +141,55 @@ describe('PDF export', () => {
     expect(screen.queryByRole('dialog', { name: 'Website Relaunch – Roadmap' })).toBeNull()
   })
 
+  it('layout "Releases": a card per release with its epics, the rest without release; in the URL', async () => {
+    const view = await openPreview()
+    fireEvent.click(within(view).getByRole('button', { name: 'Releases' }))
+    expect(search().get('layout')).toBe('releases')
+    expect(within(view).getByRole('button', { name: 'Releases' }).getAttribute('aria-pressed')).toBe('true')
+    // no progress in this layout
+    expect(within(view).queryByLabelText('Progress')).toBeNull()
+    const cards = [...view.querySelectorAll('.rmr-card')].map((c) => [c.querySelector('.rmr-head')?.textContent, [...c.querySelectorAll('li')].map((l) => l.textContent)])
+    // 0.9 has no open epic; the epics without a release date come last
+    expect(cards).toEqual([
+      ['1.1January 2027', ['Checkout & payments']],
+      ['Without release', ['Blog migration', 'Newsletter & CRM']],
+    ])
+    expect(view.querySelector('.rmr-card.next .rmr-badge')?.textContent).toBe('Next release')
+    // alternating: the first above the axis, the second below
+    expect(view.querySelector('.rmr-row.up')?.textContent).toContain('1.1')
+    expect(view.querySelector('.rmr-row.down')?.textContent).toContain('Without release')
+    expect(view.querySelector('.rmr-today')?.textContent).toBe('Today · 30 Nov')
+    expect(view.querySelector('.rmp-sheet')?.textContent).not.toMatch(/WEB-\d+/)
+    // here "Details" adds only the keys
+    fireEvent.click(within(view).getByLabelText('Issue keys'))
+    expect([...view.querySelectorAll('.rmr-card .issue-key')].map((k) => k.textContent)).toEqual(['WEB-18', 'WEB-22', 'WEB-25'])
+    fireEvent.click(within(view).getByRole('button', { name: 'Timeline' }))
+    expect(search().get('layout')).toBeNull()
+    expect(view.querySelector('.rmr')).toBeNull()
+  })
+
+  it('layout "Releases" with a period: an epic counts for its release in it, whatever its own dates; labels colour the dots', async () => {
+    const labels = [{ id: 7, project_id: 1, name: 'Shop', color: 'orange' as const }]
+    const f = mockFetch({
+      'GET /api/projects/WEB': { ...roadmapProject('viewer'), labels },
+      // Checkout ends in December, its release 1.1 is on 31 Jan
+      'GET /api/projects/WEB/issues': EPICS.map((e) => (e.id === 18 ? { ...e, target_date: '2026-12-10', label_ids: [7] } : e)),
+      'GET /api/theme': { app_name: 'Acme Plan', accent: '#5b5bd6', logo_url: null },
+    })
+    vi.stubGlobal('fetch', f.fn)
+    const view = await openPreview('?layout=releases&from=2027-01&to=2027-03')
+    expect([...view.querySelectorAll('.rmr-card .rmr-head b')].map((b) => b.textContent)).toEqual(['1.1', 'Without release'])
+    expect(view.querySelector('.rmr-card li i')?.className).toBe('lc-orange')
+    expect(view.querySelector('.rmr-legend')?.textContent).toBe('Shop')
+    // today lies before the period
+    expect(view.querySelector('.rmr-today')).toBeNull()
+  })
+
+  it('layout "Releases" without any epic to show says so', async () => {
+    const view = await openPreview('?layout=releases&hide=WEB-18,WEB-22,WEB-25')
+    expect(view.textContent).toContain('There are no releases with epics in the chosen period.')
+  })
+
   it('shows only what the view shows: hidden epics, narrowed releases, nothing left', async () => {
     let view = await openPreview('?hide=WEB-22')
     expect([...view.querySelectorAll('.rmp-row')].map((r) => r.textContent)).toEqual([expect.stringContaining('Checkout & payments')])

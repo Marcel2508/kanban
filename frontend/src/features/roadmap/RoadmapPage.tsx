@@ -22,7 +22,7 @@ import { IconRoadmap } from './parts'
 import { PrintView } from './Pdf'
 import { Timeline } from './Timeline'
 import { placement, todayIso, ZOOMS } from './scale'
-import { defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, splitHidden, undatedReleases, writeView, type RoadmapView } from './view'
+import { defaultView, effectiveView, filterRows, isChanged, parseView, periodRange, printRange, releaseChoices, releaseRange, splitHidden, undatedReleases, writeView, type RoadmapView } from './view'
 import './roadmap.css'
 
 /** Stands in for the epic type on a timeline without epics (only its colour is used). */
@@ -88,6 +88,11 @@ function Roadmap() {
     setParams(next, { state: nextPanelState(location.state) })
   }
   const hide = (issueKey: string) => setView({ ...view, hidden: [...urlView.hidden, issueKey] })
+  // the PDF's releases layout groups the epics by release: with a period an epic counts for its release
+  // in it, whatever its own dates (only epics hidden by hand or by the filters stay out)
+  const releasesPdf = view.print.layout === 'releases'
+  const printRows = releasesPdf ? filtered : shown
+  const printFlags = releasesPdf ? releaseChoices(data.versions, filtered, view, hidden.length).filter((c) => c.shown).map((c) => c.version) : flags
   // "no epic has a date yet" only when that is true, not when the period leaves the dated ones out
   const noDates = filtered.length > 0 && !filtered.some(isScheduled)
   // a release created in a narrowed view would get no flag: show it by hand
@@ -241,9 +246,10 @@ function Roadmap() {
         <PrintView
           opts={{ ...view.print, progress: view.progress }}
           defaultTitle={t('roadmap.pdf.defaultTitle', { p: data.project.name })}
-          rows={shown}
-          versions={flags}
-          range={printRange(view.period, shown, today)}
+          rows={printRows}
+          versions={printFlags}
+          labels={data.labels}
+          range={releasesPdf ? releaseRange(view.period, printRows, printFlags, today) : printRange(view.period, printRows, today)}
           epicType={et}
           today={today}
           onChange={({ progress, ...print }) => setView({ ...view, progress, print })}

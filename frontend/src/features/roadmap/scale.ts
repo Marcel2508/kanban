@@ -298,3 +298,9 @@ export function period(d: EpicDates, lang: Lang): string {
 
 /** Distance in months between two YYYY-MM months (inclusive count). */
 export const monthsBetween = (a: string, b: string) => Math.abs(monthIndex(`${b}-01`) - monthIndex(`${a}-01`)) + 1
+
+/** Header units of the PDF: months, quarters beyond 15 months, years beyond 36 (labels would collide). */
+export function printZoom(r: Range): Zoom {
+  const n = monthsBetween(r.from.slice(0, 7), lastMonthOf(r))
+  return n > 36 ? 'year' : n > 15 ? 'quarters' : 'months'
+}

@@ -1,6 +1,6 @@
 // What the roadmap shows, kept in the URL so a link reopens the same view (and the same PDF) with
 // today's data: filters (status, version, labels), the period, hidden epics and release flags,
-// whether progress is shown, and the options of the print view. Only values that differ from the default are written, other
+// whether progress is shown, and the options of the print view (title, today line, details, layout). Only values that differ from the default are written, other
 // parameters of the URL (e.g. the issue panel's `issue`) are kept. Pure functions.
 
 import type { Label, Version } from '../../api'
@@ -17,7 +17,11 @@ export interface PrintOptions {
   today: boolean
   /** internal version: epic list with keys and status */
   details: boolean
+  /** 'timeline': the epics as bars; 'releases': a time axis with the releases and their epics */
+  layout: PrintLayout
 }
+
+export type PrintLayout = 'timeline' | 'releases'
 
 export interface RoadmapView {
   /** 'open' (default) or 'all' */
@@ -49,7 +53,7 @@ export const defaultView: RoadmapView = {
   showReleases: [],
   hideReleases: [],
   progress: true,
-  print: { title: null, today: true, details: false },
+  print: { title: null, today: true, details: false, layout: 'timeline' },
 }
 
 /** Choices for "from now on" (months). */
@@ -89,11 +93,16 @@ export function parseView(p: URLSearchParams): RoadmapView {
     showReleases: ids(p.get('showrel')),
     hideReleases: ids(p.get('hiderel')),
     progress: p.get('progress') !== '0',
-    print: { title: title || null, today: p.get('today') !== '0', details: p.get('details') === '1' },
+    print: {
+      title: title || null,
+      today: p.get('today') !== '0',
+      details: p.get('details') === '1',
+      layout: p.get('layout') === 'releases' ? 'releases' : 'timeline',
+    },
   }
 }
 
-const VIEW_PARAMS = ['status', 'version', 'with', 'without', 'next', 'from', 'to', 'hide', 'showrel', 'hiderel', 'title', 'progress', 'today', 'details']
+const VIEW_PARAMS = ['status', 'version', 'with', 'without', 'next', 'from', 'to', 'hide', 'showrel', 'hiderel', 'title', 'progress', 'today', 'details', 'layout']
 
 /** p with the view's parameters replaced (defaults left out); other parameters stay. */
 export function writeView(p: URLSearchParams, v: RoadmapView): URLSearchParams {
@@ -116,6 +125,7 @@ export function writeView(p: URLSearchParams, v: RoadmapView): URLSearchParams {
   set('progress', !v.progress && '0')
   set('today', !v.print.today && '0')
   set('details', v.print.details && '1')
+  set('layout', v.print.layout === 'releases' && 'releases')
   return out
 }
 
@@ -162,6 +172,16 @@ export function periodRange(p: Period, today: string): Range | null {
 /** The range of the PDF: the period, or (automatic) the months around the epics shown. */
 export function printRange(p: Period, rows: EpicRow[], today: string): Range {
   return periodRange(p, today) ?? defaultRange(rows.filter(isScheduled).map(datesOf), today)
+}
+
+/**
+ * The range of the PDF's releases layout: the period, or (automatic) the months around today and
+ * the release dates of the epics' versions. versions: the release flags shown.
+ */
+export function releaseRange(p: Period, rows: EpicRow[], versions: Version[], today: string): Range {
+  const used = new Set(rows.map((r) => r.epic.version_id))
+  const dates = releases(versions).filter((v) => used.has(v.id)).map((v) => ({ start: null, target: v.release_date }))
+  return periodRange(p, today) ?? defaultRange(dates, today)
 }
 
 /** A version with a release date: whether the default rule shows its flag, and whether it is shown. */

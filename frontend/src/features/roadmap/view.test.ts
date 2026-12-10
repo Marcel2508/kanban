@@ -31,7 +31,7 @@ describe('roadmap view in the URL', () => {
     const v: RoadmapView = {
       status: 'all', version: 'none', withLabels: [10, 12], withoutLabels: [11], period: { kind: 'fixed', from: '2027-01', to: '2027-03' },
       hidden: ['WEB-4'], showReleases: [3], hideReleases: [1], progress: false,
-      print: { title: 'Für Kunden', today: false, details: true },
+      print: { title: 'Für Kunden', today: false, details: true, layout: 'releases' },
     }
     const p = writeView(new URLSearchParams('issue=WEB-9'), v)
     expect(p.get('issue')).toBe('WEB-9')
@@ -40,7 +40,7 @@ describe('roadmap view in the URL', () => {
   })
 
   it('ignores broken values', () => {
-    const v = parseView(new URLSearchParams('status=x&version=abc&with=1,x,-2,1&hide=web-4,<b>,WEB-&next=99&from=2027-13&to=2027-01&progress=no&title=%20'))
+    const v = parseView(new URLSearchParams('status=x&layout=gantt&version=abc&with=1,x,-2,1&hide=web-4,<b>,WEB-&next=99&from=2027-13&to=2027-01&progress=no&title=%20'))
     expect(v).toEqual(view({ withLabels: [1], hidden: ['WEB-4'] }))
     // a fixed period given backwards is turned around; "next" wins over from/to
     expect(parseView(new URLSearchParams('from=2027-05&to=2027-02')).period).toEqual({ kind: 'fixed', from: '2027-02', to: '2027-05' })
