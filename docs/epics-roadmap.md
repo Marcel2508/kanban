@@ -152,8 +152,12 @@ hiding: a new internal epic then stays out by itself. Labels or versions deleted
 today. To scroll sideways, grab an empty spot of the timeline with the mouse and drag (or use the scrollbar / a
 swipe on touch screens).
 
-**Planning by drag & drop** (members and owners, with a mouse; on touch screens a swipe scrolls the timeline, and
-dates are changed in the epic's panel):
+**Edit.** So that nothing moves by accident, the roadmap opens locked: dragging and the clicks that create or date
+releases work only after switching on **Edit** at the top (or <kbd>E</kbd>; members and owners, not in the phone
+list, which has nothing to drag). It is off again the next time the roadmap is opened. Clicking an epic opens it in either state.
+
+**Planning by drag & drop** (with **Edit** on and a mouse; on touch screens a swipe scrolls the timeline, and dates are
+changed in the epic's panel):
 
 | Drag | Changes |
 |---|---|
@@ -167,7 +171,7 @@ dates are changed in the epic's panel):
 While dragging, the new dates are shown next to the bar; <kbd>Esc</kbd> cancels. A target date that came from the
 version becomes the epic's own once you drag it.
 
-**Releases from the roadmap.** Click an empty spot in the release row to create a **new release** there: enter a name
+**Releases from the roadmap.** With **Edit** on, click an empty spot in the release row to create a **new release** there: enter a name
 (the release date is filled in from the click and can be changed); it is a normal version with a release date. **New epic** (or <kbd>C</kbd>) opens the “New issue” dialog with
 the epic type preselected.
 
@@ -179,7 +183,7 @@ Today and the legend are not.
 
 <img src="screenshots/mobile-roadmap.png" alt="Roadmap on a phone" width="260">
 
-**Viewers** see the roadmap read only (marked “Read-only access”): no dragging, no new releases or epics. They can export the
+**Viewers** see the roadmap read only (marked “Read-only access”, no **Edit**): no dragging, no new releases or epics. They can export the
 PDF.
 
 ## Roadmap as PDF
@@ -213,6 +217,8 @@ yet, framed) or **Planned** (with the month). In releases not out yet, done epic
 listed in a card **Without release** past the end of the axis. Epics of a release whose flag is hidden, or that lies
 outside the period, are left out. Each epic's dot has the colour of its first label (else the epic type's colour), and
 the labels used form the legend.
+
+![The PDF in the Releases layout](screenshots/roadmap-pdf.png)
 
 Long periods are shown in quarters (more than 15 months) or years (more than 36 months).
 

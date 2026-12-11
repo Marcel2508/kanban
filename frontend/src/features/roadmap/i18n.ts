@@ -3,8 +3,10 @@ export const roadmapI18n = {
   de: {
     'roadmap.nav': 'Roadmap',
     'roadmap.scGo': 'Zur Roadmap',
+    'roadmap.scEdit': 'Roadmap: Bearbeiten an/aus',
     'roadmap.title': 'Roadmap',
     'roadmap.exportPdf': 'PDF exportieren',
+    'roadmap.edit': 'Bearbeiten',
     'roadmap.newEpic': 'Neues Epic',
     'roadmap.zoom': 'Zoom',
     'roadmap.zoom.months': 'Monate',
@@ -116,8 +118,10 @@ export const roadmapI18n = {
   en: {
     'roadmap.nav': 'Roadmap',
     'roadmap.scGo': 'Go to roadmap',
+    'roadmap.scEdit': 'Roadmap: edit on/off',
     'roadmap.title': 'Roadmap',
     'roadmap.exportPdf': 'Export PDF',
+    'roadmap.edit': 'Edit',
     'roadmap.newEpic': 'New epic',
     'roadmap.zoom': 'Zoom',
     'roadmap.zoom.months': 'Months',

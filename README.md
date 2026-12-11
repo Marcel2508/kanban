@@ -30,7 +30,8 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Epics** (optional, one issue type per project): collect issues into a larger piece of work, with progress, target
   version and start (also “from the previous release”) / target date. Hidden on board and backlog unless shown; an epic filter finds their issues.
 - **Roadmap**: the open epics on a timeline (months, quarters, year; done ones via the status filter) with release
-  flags and a today line; plan by dragging bars, edges and releases, grab an empty spot to pan. On phones a list by
+  flags and a today line; plan by dragging bars, edges and releases (after switching on **Edit**, so nothing moves by
+  accident), grab an empty spot to pan. On phones a list by
   month. Filters by status, version, labels and period, single epics hidden by hand; the view (and the PDF options) is a
   shareable link. **PDF export** of what the roadmap shows, as a timeline or by release, as a customer version or with
   details.
@@ -75,13 +76,15 @@ License: [AGPL-3.0-or-later](LICENSE)
 | ![Issue panel](docs/screenshots/issue-panel.png) **Issue panel**: type, labels, epic, fields, subtasks, links | ![Comments, attachments and GitLab](docs/screenshots/issue-comments.png) **Attachments, GitLab commits, comments with an image** |
 | ![Backlog with sprint](docs/screenshots/backlog.png) **Backlog** with sprint planning via drag & drop, subtasks indented | ![Notifications](docs/screenshots/notifications.png) **Notifications**, live |
 | ![Roadmap](docs/screenshots/roadmap.png) **Roadmap**: epics, releases and today on a timeline | ![Epic](docs/screenshots/epic-panel.png) **Epic** with progress, dates and its issues |
+| ![Roadmap PDF by release](docs/screenshots/roadmap-pdf.png) **Roadmap PDF** by release, for customers | ![Support board](docs/screenshots/support-board.png) **Support board**: customer tickets and the work behind them |
+| ![Customer ticket](docs/screenshots/customer-ticket.png) **Customer ticket**: customer, contacts, internal and external replies | ![Customer portal](docs/screenshots/portal-ticket.png) **Customer portal**: the customer's view of a ticket |
 | ![Search](docs/screenshots/search.png) **Search** (`⌘/Ctrl+K`) with the matching text | ![Date picker](docs/screenshots/date-picker.png) **Date fields**: type or pick |
 | ![Dark mode](docs/screenshots/board-dark.png) **Dark mode** | ![Custom theme](docs/screenshots/themed.png) **Theming**: own name, color and logo |
 | ![Appearance](docs/screenshots/admin-appearance.png) **Administration → Appearance** | ![Sign-in and SSO](docs/screenshots/admin-sso.png) **Administration → Sign-in & SSO** |
 | ![Attachment viewer](docs/screenshots/viewer.png) **Attachment viewer**: images, videos, audio, text | ![Sign-in](docs/screenshots/login.png) **Sign-in** |
 | ![Issue types](docs/screenshots/settings-types.png) **Project settings → Issue types** | ![Labels](docs/screenshots/settings-labels.png) **Project settings → Labels** |
 | <img src="docs/screenshots/mobile.png" alt="Board on a phone" width="260"> **Board on a phone** | <img src="docs/screenshots/mobile-issue.png" alt="Issue on a phone" width="260"> **Issue on a phone** |
-| <img src="docs/screenshots/mobile-roadmap.png" alt="Roadmap on a phone" width="260"> **Roadmap on a phone**: epics by month | |
+| <img src="docs/screenshots/mobile-roadmap.png" alt="Roadmap on a phone" width="260"> **Roadmap on a phone**: epics by month | <img src="docs/screenshots/mobile-portal.png" alt="Customer portal on a phone" width="260"> **Customer portal on a phone** |
 
 ![Ultra-wide monitor](docs/screenshots/wide.png)
 **Ultra-wide monitor (3440 × 1440)**: lanes fill the width, the board makes room for the issue panel, fields in a side rail.

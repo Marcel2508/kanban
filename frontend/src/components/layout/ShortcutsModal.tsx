@@ -14,6 +14,7 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
     [t('sc.goBoard'), <><kbd>G</kbd>{then}<kbd>B</kbd></>],
     [t('sc.goBacklog'), <><kbd>G</kbd>{then}<kbd>L</kbd></>],
     [t('roadmap.scGo'), <><kbd>G</kbd>{then}<kbd>R</kbd></>],
+    [t('roadmap.scEdit'), <kbd>E</kbd>],
     [t('sc.goSettings'), <><kbd>G</kbd>{then}<kbd>S</kbd></>],
     [t('sc.send'), <><kbd>{modKeyLabel}</kbd><kbd>↵</kbd></>],
     [t('sc.close'), <kbd>Esc</kbd>],

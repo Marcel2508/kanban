@@ -38,6 +38,12 @@ const pick = async (pill: string | RegExp, option: string | RegExp) => {
   fireEvent.keyDown(document.activeElement ?? window, { key: 'Escape' })
 }
 
+/** The roadmap loaded, with "Edit" switched on (dates can be changed only then). */
+async function editMode() {
+  await screen.findByRole('heading', { name: 'Roadmap' })
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+}
+
 beforeEach(() => {
   copied.text = ''
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -130,7 +136,7 @@ describe('roadmap filters', () => {
 
   it('a release created in a narrowed view is shown', async () => {
     const { container } = setup('?without=10', 'member', { 'POST /api/projects/WEB/versions': { id: 9, name: '1.2', release_date: '2026-12-10' } })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     expect(flags(container)).toEqual(['1.1'])
     fireEvent.click(container.querySelector('.rm-rel')!, { clientX: 0 })
     fireEvent.change(screen.getByPlaceholderText('1.2'), { target: { value: '1.2' } })

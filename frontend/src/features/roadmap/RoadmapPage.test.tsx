@@ -32,6 +32,12 @@ function setup({ data = roadmapProject(), issues = EPICS, routes = {} }: { data?
   return { ...r, calls: f.calls }
 }
 
+/** The roadmap loaded, with "Edit" switched on (dates can be changed only then). */
+async function editMode() {
+  await screen.findByRole('heading', { name: 'Roadmap' })
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 30, 12))
@@ -48,7 +54,7 @@ const bar = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) =
 describe('roadmap page', () => {
   it('draws bars, milestones, release flags and the tray', async () => {
     const { container } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const checkout = bar(/^Checkout & payments, 9 Nov 2026 – 25 Jan 2027/)
     expect(checkout.className).toContain('rm-bar')
     expect(bar(/^Blog migration, 15 Mar 2027/).className).toContain('rm-dia')
@@ -97,7 +103,7 @@ describe('roadmap page', () => {
 
   it('dragging the right edge changes the target date (snapped to days)', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const end = container.querySelector('.rm-bar[data-epic="WEB-18"] .rm-handle.end')!
     // months zoom: 4.8 px per day (jsdom has no layout, so the scale width is used)
     fireEvent.pointerDown(end, { clientX: 500, button: 0 })
@@ -115,7 +121,7 @@ describe('roadmap page', () => {
 
   it('grabbing an empty spot pans the timeline sideways; a bar still moves the epic', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const scroll = container.querySelector<HTMLElement>('.rm-scroll')!
     scroll.scrollLeft = 200
     const row = container.querySelector('.rm-row')!
@@ -146,7 +152,7 @@ describe('roadmap page', () => {
 
   it('dragging a bar moves start and target together', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const b = container.querySelector('.rm-bar[data-epic="WEB-18"]')!
     fireEvent.pointerDown(b, { clientX: 300, button: 0 })
     fireEvent.pointerMove(window, { clientX: 300 - 4.8 * 9 })
@@ -157,7 +163,7 @@ describe('roadmap page', () => {
 
   it('the start edge stops at the target; a milestone moves its target', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const start = container.querySelector('.rm-bar[data-epic="WEB-18"] .rm-handle.start')!
     fireEvent.pointerDown(start, { clientX: 100, button: 0 })
     fireEvent.pointerMove(window, { clientX: 100 + 4.8 * 400 })
@@ -175,7 +181,7 @@ describe('roadmap page', () => {
     // e.g. the target came from a release that was moved before the start
     const issues = EPICS.map((e) => (e.key === 'WEB-22' ? { ...e, start_date: '2027-04-01' } : e))
     const { container, calls } = setup({ issues })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const dia = container.querySelector('.rm-dia[data-epic="WEB-22"]')!
     fireEvent.pointerDown(dia, { clientX: 100, button: 0 })
     fireEvent.pointerMove(window, { clientX: 100 - 4.8 * 14 })
@@ -185,8 +191,37 @@ describe('roadmap page', () => {
     expect([patch.url, JSON.parse(String(patch.init?.body))]).toEqual(['/api/issues/WEB-22', { target_date: '2027-03-01', start_date: null }])
   })
 
+  it('editing is off by default: nothing moves until "Edit" (or E) is on', async () => {
+    const { container, calls } = setup()
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    const edit = screen.getByRole('button', { name: 'Edit' })
+    expect(edit.getAttribute('aria-pressed')).toBe('false')
+    // locked: no handles, a drag and a click into the release row do nothing
+    expect(container.querySelector('.rm-handle')).toBeNull()
+    const b = container.querySelector('.rm-bar[data-epic="WEB-18"]')!
+    fireEvent.pointerDown(b, { clientX: 300, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 300 - 4.8 * 9 })
+    fireEvent.pointerUp(window)
+    fireEvent.click(container.querySelector('.rm-rel')!, { clientX: 0 })
+    expect(screen.queryByRole('form', { name: 'New release' })).toBeNull()
+    // E switches it on and off (not while typing)
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(edit.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('.rm-handle')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(edit.getAttribute('aria-pressed')).toBe('false')
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    fireEvent.keyDown(input, { key: 'e' })
+    expect(edit.getAttribute('aria-pressed')).toBe('false')
+    input.remove()
+    expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0)
+  })
+
   it('viewers read only: no handles, no dragging, no release creation', async () => {
     const { container, calls } = setup({ data: roadmapProject('viewer') })
+    await screen.findByRole('heading', { name: 'Roadmap' })
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     await screen.findByRole('heading', { name: 'Roadmap' })
     expect(screen.getByText('Read-only access')).toBeTruthy()
     expect(container.querySelectorAll('.rm-handle')).toHaveLength(0)
@@ -217,7 +252,7 @@ describe('roadmap page', () => {
   it('an epic with only a start (a customer ticket) runs up to today with an open end', async () => {
     const ticket = { ...EPICS[3]!, id: 26, key: 'WEB-26', title: 'Login fails', start_date: '2026-11-23' }
     const { container } = setup({ issues: [...EPICS, ticket] })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const b = bar(/^Login fails, since 23 Nov 2026/)
     expect(b.className).toContain('open-end')
     // moved by its edges only; the end gives it a target
@@ -244,7 +279,7 @@ describe('roadmap page', () => {
 
   it('a click into the release row creates a version', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     fireEvent.click(container.querySelector('.rm-rel')!, { clientX: 0 })
     const form = screen.getByRole('form', { name: 'New release' })
     // jsdom has no layout: the click lands on the first day of the range
@@ -262,7 +297,7 @@ describe('roadmap page', () => {
 
   it('dragging a release flag changes its release date', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const flag = [...container.querySelectorAll('.rm-flag')].find((f) => f.textContent?.includes('1.1'))!
     fireEvent.pointerDown(flag, { clientX: 200, button: 0 })
     fireEvent.pointerMove(window, { clientX: 200 + 4.8 * 3 })
@@ -275,7 +310,7 @@ describe('roadmap page', () => {
 
   it('dropping a tray chip on the timeline sets the target date', async () => {
     const { calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const chip = screen.getByRole('button', { name: /Newsletter & CRM/ })
     fireEvent.pointerDown(chip, { clientX: 50, clientY: 50, button: 0 })
     // without layout every rect is 0×0 at the origin: (0, 0) is "over the timeline", at its first day
@@ -291,7 +326,7 @@ describe('roadmap page', () => {
 describe('releases without a date', () => {
   it('sit in the tray; dropped on the timeline they get their release date', async () => {
     const { container, calls } = setup({ routes: { 'PATCH /api/versions/3': { id: 3 } } })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const group = [...container.querySelectorAll('.rm-tray-group')].find((g) => g.textContent?.includes('Releases without a date · 1'))!
     expect(group.textContent).toContain('◆Someday')
     const chip = [...group.querySelectorAll('.rm-rchip')].find((c) => c.textContent?.includes('Someday'))!
@@ -305,7 +340,7 @@ describe('releases without a date', () => {
   })
   it('a click opens a date dialog (keyboard, touch)', async () => {
     const { calls } = setup({ routes: { 'PATCH /api/versions/3': { id: 3 } } })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     fireEvent.click(screen.getByRole('button', { name: /Someday/ }))
     const dialog = screen.getByRole('dialog', { name: 'Release date of Someday' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -327,7 +362,7 @@ describe('releases without a date', () => {
 describe('roadmap interactions', () => {
   it('Escape cancels a drag; the click on releasing the button opens nothing', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const b = bar(/^Checkout & payments/)
     fireEvent.pointerDown(b, { clientX: 300, button: 0 })
     fireEvent.pointerMove(window, { clientX: 300 + 4.8 * 10 })
@@ -392,7 +427,7 @@ describe('roadmap interactions', () => {
 
   it('shows a dragged date at once and puts it back when the server refuses it', async () => {
     const { container, calls } = setup({ routes: { 'PATCH /api/issues/WEB-22': new Response(JSON.stringify({ error: 'forbidden', message: 'no' }), { status: 403 }) } })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     // hold the PATCH until the optimistic state has been checked
     let answer = () => {}
     const gate = new Promise<void>((r) => { answer = r })
@@ -420,7 +455,7 @@ describe('roadmap interactions', () => {
       issues: [...EPICS, inherited],
       routes: { 'PATCH /api/issues/WEB-26': (init: RequestInit | undefined) => ({ ...inherited, ...JSON.parse(String(init?.body)) }) },
     })
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     const dia = container.querySelector('.rm-dia[data-epic="WEB-26"]')!
     expect(dia.getAttribute('aria-label')).toBe('Mobile app, 31 Jan 2027')
     fireEvent.pointerEnter(dia, { pointerType: 'mouse' })
@@ -446,7 +481,7 @@ describe('roadmap interactions', () => {
 
   it('Escape closes the "New release" popover without creating anything', async () => {
     const { container, calls } = setup()
-    await screen.findByRole('heading', { name: 'Roadmap' })
+    await editMode()
     fireEvent.click(container.querySelector('.rm-rel')!, { clientX: 0 })
     const form = screen.getByRole('form', { name: 'New release' })
     fireEvent.keyDown(screen.getByPlaceholderText('1.2'), { key: 'Escape' })

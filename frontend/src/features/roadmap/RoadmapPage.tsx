@@ -7,10 +7,11 @@ import type { IssueType } from '../../api'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useCreateIssueDialog } from '../../components/issue/useCreateIssueShortcut'
 import { nextPanelState, pageChangedState } from '../../components/layout/panelHistory'
-import { Empty, EmptyState, IconDownload, IconLink, IconPlus, ListSkeleton, toast } from '../../components/ui'
-import { useIssues, useProject, useProjectEvents } from '../../hooks'
+import { Empty, EmptyState, IconDownload, IconLink, IconPencil, IconPlus, ListSkeleton, toast } from '../../components/ui'
+import { useIssues, useProject, useProjectEvents, useWindowEvent } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
+import { isTypingEvent, overlayOpen } from '../../lib/keyboard'
 import { epicType as findEpicType } from '../../lib/epics'
 import { canEditRole, canManageRole } from '../../lib/roles'
 import { useMobileLayout, useRoadmapActions, useZoom } from './hooks'
@@ -58,6 +59,15 @@ function Roadmap() {
   const data = project.data
   const et = data ? findEpicType(data.issue_types) : undefined
   const canEdit = !!data && canEditRole(data.project.role)
+  // the timeline changes dates with a drag or a click: only after "Edit" (E) was switched on, never
+  // remembered, so a visit can't move anything by accident
+  const [editing, setEditing] = useState(false)
+  const editable = canEdit && editing
+  useWindowEvent('keydown', (e) => {
+    if (!canEdit || mobile || e.key !== 'e' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || isTypingEvent(e) || overlayOpen()) return
+    e.preventDefault()
+    setEditing((x) => !x)
+  })
   const [creating, setCreating] = useCreateIssueDialog(canEdit && !!et)
   const today = todayIso()
 
@@ -154,7 +164,7 @@ function Roadmap() {
           today={today}
           todayTick={todayTick}
           progress={view.progress}
-          canEdit={canEdit}
+          canEdit={editable}
           emptyText={null}
           emptySide={<><b>{t(et ? 'roadmap.noEpics' : 'roadmap.noEpicType')}</b>{et ? canEdit && <span><button className="btn btn-sm btn-primary" onClick={() => setCreating(true)}><IconPlus /> {t('roadmap.newEpic')}</button></span> : toTypes && <span>{toTypes}</span>}</>}
           onOpen={open}
@@ -207,7 +217,7 @@ function Roadmap() {
             today={today}
             todayTick={todayTick}
             progress={view.progress}
-            canEdit={canEdit}
+            canEdit={editable}
             emptyText={noDates ? <><b>{t('roadmap.noDates')}</b>{canEdit && <span> {t('roadmap.noDatesHint')}</span>}</> : t('roadmap.noMatch')}
             onOpen={open}
             onHide={hide}
@@ -233,6 +243,12 @@ function Roadmap() {
               <button className="btn rm-copy" onClick={() => void copyLink()} title={t('roadmap.copyLinkHint')} aria-label={t('roadmap.copyLink')}><IconLink /> <span className="btn-label">{t('roadmap.copyLink')}</span></button>
               <button ref={exportBtn} className="btn" onClick={() => setPrinting(true)} title={t('roadmap.exportPdf')}><IconDownload /> <span className="btn-label">{t('roadmap.exportPdf')}</span></button>
             </>
+          )}
+          {/* the phone list has nothing to drag */}
+          {canEdit && !mobile && (
+            <button className={`btn rm-edit ${editing ? 'on' : ''}`} aria-pressed={editing} aria-label={t('roadmap.edit')} title={`${t('roadmap.edit')} (E)`} onClick={() => setEditing((x) => !x)}>
+              <IconPencil /> <span className="btn-label">{t('roadmap.edit')}</span> <kbd>E</kbd>
+            </button>
           )}
           {et && canEdit && (
             <button className="btn btn-primary" onClick={() => setCreating(true)} title={`${t('roadmap.newEpic')} (C)`}><IconPlus /> <span className="btn-label">{t('roadmap.newEpic')}</span> <kbd>C</kbd></button>

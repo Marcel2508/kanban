@@ -4,6 +4,7 @@
 .rm, .rm-tray, .rm-list, .rmp-sheet, .rm-legend i { --c: var(--lc, #9152d6); }
 
 /* ---------- toolbar ---------- */
+.rm-edit.on { background: var(--accent-soft); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .rm-toolbar { gap: 8px; }
 .rm-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--bg-sunken); border: 1px solid var(--border); }
 .rm-seg button { border: 0; background: transparent; height: 26px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--text-2); cursor: pointer; }

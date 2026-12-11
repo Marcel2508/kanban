@@ -5,6 +5,8 @@ A **support board** is a project whose customers open tickets themselves, follow
 and the work behind them runs in normal issues of the epic (with subtasks and estimates), which the customer
 never sees.
 
+![A support board: customer tickets with their customer, the work behind them in the same lanes](screenshots/support-board.png)
+
 ## Turning it on
 
 **Support board** when creating a project (Administration → Projects → New project), or later under Project
@@ -52,6 +54,8 @@ Customer accounts sign in on the normal sign-in page with their password, also w
 
 An **epic of a support board with a customer** is a customer ticket.
 
+![A customer ticket in the panel: customer, contacts, start date and the issues behind it](screenshots/customer-ticket.png)
+
 - Customers open tickets in the portal (subject, description, urgency = priority, files). The ticket lands in the
   board's first lane that is neither done nor "waiting", with its author as contact. The board's whole team
   watches it and gets the notification "opened the customer ticket".
@@ -87,6 +91,12 @@ in the issue panel, or when the team links it in a reply or in the description (
 is only in an internal note, or that only the customer links, never is.
 
 ## The portal
+
+![The customer portal: the customer's tickets](screenshots/portal.png)
+
+![The customer portal: a ticket with the conversation](screenshots/portal-ticket.png)
+
+<img src="screenshots/mobile-portal.png" alt="The portal on a phone" width="260">
 
 Customer accounts only see the portal (`/portal`): their tickets (open / done / all, by project when they have
 several), a ticket with description, files, the conversation and a reply box, a form for a new ticket, and the

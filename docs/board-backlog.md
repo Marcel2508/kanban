@@ -101,6 +101,7 @@ typing in a field or while a dialog or menu is open.
 | <kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> | Search |
 | <kbd>/</kbd> | Focus the filter |
 | <kbd>G</kbd> then <kbd>B</kbd> / <kbd>L</kbd> / <kbd>R</kbd> / <kbd>S</kbd> | Board / backlog / roadmap / project settings |
+| <kbd>E</kbd> | Roadmap: switch editing on or off |
 | <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> | Send comment / save description |
 | <kbd>Esc</kbd> | Close panel or dialog |
 
