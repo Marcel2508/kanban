@@ -263,6 +263,7 @@ func (a *App) routes() http.Handler {
 	// issue links
 	m.HandleFunc("GET /api/projects/{key}/links", a.authed(a.issues.ListLinks))
 	m.HandleFunc("POST /api/issues/{key}/links", a.authed(a.issues.CreateLink))
+	m.HandleFunc("PATCH /api/links/{id}", a.authed(a.issues.UpdateLink))
 	m.HandleFunc("DELETE /api/links/{id}", a.authed(a.issues.DeleteLink))
 
 	// in-app notifications

@@ -12,11 +12,13 @@ import { memberName } from '../../lib/format'
 import { laneTone } from '../../lib/lanes'
 import { Picker } from '../Picker'
 import { SubtaskProgress } from '../issue/SubtaskProgress'
+import { SortableRows, usePanelReorder } from './SortableRows'
 import { Avatar, IconPlus, IconX, PriorityIcon, StatusDot, toast } from '../ui'
 
 /**
- * An epic's issues: progress, list, add an existing issue (from the list, or by dragging its card here from
- * the board or backlog), create a new one in the epic.
+ * An epic's issues: progress, list (reorder by dragging, pull an issue out to take it out of the epic), add
+ * an existing issue (from the list, or by dragging its card here from the board or backlog), create a new
+ * one in the epic.
  */
 export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; data: ProjectData; canEdit: boolean }) {
   const t = useT()
@@ -46,6 +48,12 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
     if (await setEpic(d.key, issue.id, d.epic_key)) toast(t('drop.epic', { key: d.key, epic: issue.key }))
   }
   const drop = useDropZone(ref, canEdit, (d) => takesEpicIssue(issue, d, data.issue_types), dropIn)
+  const reorder = usePanelReorder(issue, 'children')
+  // pulled out of the list: leaves the epic, like ✕; the message can put it back
+  const dragOut = async (c: Issue) => {
+    if (!(await setEpic(c.key, null))) return
+    toast(t('drop.epicOut', { key: c.key, epic: issue.key }), 'ok', { label: t('app.undo'), run: () => void setEpic(c.key, issue.id) })
+  }
 
   return (
     <div ref={ref} className={`drop-zone ${drop ? `drop-${drop}` : ''}`}>
@@ -65,11 +73,17 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
       )}
       {children.length === 0 && !canEdit && <p className="muted small">{t('epic.empty')}</p>}
       {(children.length > 0 || canEdit) && (
-        <div className="subtasks epic-children">
-          {children.map((c) => {
+        <SortableRows
+          id="epic-children"
+          className="subtasks epic-children"
+          items={children}
+          canDrag={canEdit}
+          onReorder={reorder}
+          onDragOut={dragOut}
+          row={(c) => {
             const lane = data.lanes.find((l) => l.id === c.lane_id)
             return (
-              <div key={c.id} className="epic-child">
+              <div className="epic-child">
                 <Link to={withIssue(location.search, c.key)} state={nextPanelState(location.state)} className="subtask">
                   {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                   <span className="issue-key">{c.key}</span>
@@ -86,9 +100,10 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
                 )}
               </div>
             )
-          })}
+          }}
+        >
           {canEdit && <EpicAdd projectKey={issue.project_key} epicId={issue.id} onAdded={() => refresh()} />}
-        </div>
+        </SortableRows>
       )}
       {canEdit && (
         <div className="epic-actions">

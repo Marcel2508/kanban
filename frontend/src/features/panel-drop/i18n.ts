@@ -8,6 +8,7 @@ export const panelDropI18n = {
     'drop.link.duplicated_by': '{other} ist jetzt Duplikat von {key}',
     'drop.link.relates': '{key} und {other} sind jetzt verknüpft',
     'drop.epic': '{key} ist jetzt in {epic}',
+    'drop.epicOut': '{key} ist nicht mehr in {epic}',
   },
   en: {
     'drop.subtask': '{key} is now a subtask of {parent}',
@@ -17,5 +18,6 @@ export const panelDropI18n = {
     'drop.link.duplicated_by': '{other} is now a duplicate of {key}',
     'drop.link.relates': '{key} and {other} are now linked',
     'drop.epic': '{key} is now in {epic}',
+    'drop.epicOut': '{key} is no longer in {epic}',
   },
 }

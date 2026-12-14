@@ -44,3 +44,11 @@
 @media (max-width: 820px), (pointer: coarse) and (max-height: 500px) {
   .link-row .link-project { display: none; }
 }
+
+/* A link dragged to another group (changes its type); the copy under the pointer lives on <body>. */
+.link-row.dragging { border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-lg); }
+.links-rows.drag-over { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line); }
+.links-group:has(.links-rows.drag-over) .links-group-label { color: var(--accent-text); }
+/* the empty slot the dragged link left; no link preview or text selection on a long press (touch) */
+.links-rows [data-rfd-placeholder-context-id] { background: var(--bg-sunken); }
+@media (pointer: coarse) { .link-row, .link-row a { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }

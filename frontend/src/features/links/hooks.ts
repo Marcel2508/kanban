@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import type { DropResult } from '@hello-pangea/dnd'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listIssuesWithClosed, qk, type Issue, type Lane, type Project } from '../../api'
-import { listLinks, type IssueLink, type LinkedIssue, type LinkKind } from './api'
+import { useRun } from '../../hooks/useRun'
+import { listLinks, updateLink, type IssueLink, type LinkedIssue, type LinkKind, type LinkType } from './api'
 
 /**
  * All links of a project. The query key (qk.links) is nested under the project's issue list,
@@ -54,6 +56,46 @@ export interface LinkEntry {
 
 /** The link's foreign end when it is the issue with this key. */
 const foreignEnd = (l: IssueLink, key: string) => (l.foreign?.key === key ? l.foreign : undefined)
+
+/**
+ * The link as stored once it is changed to `kind` seen from issue `issueId`, one of its ends (what the
+ * server makes of it: "blocked by" and "has duplicate" point to the issue, the others away from it; a
+ * link that already relates stays as it is).
+ */
+export function retyped(l: IssueLink, issueId: number, kind: LinkKind): IssueLink {
+  const type: LinkType = kind === 'blocked_by' ? 'blocks' : kind === 'duplicated_by' ? 'duplicates' : kind
+  if (kind === 'relates' && l.type === 'relates') return l
+  const mine = l.source_id === issueId ? { id: l.source_id, key: l.source_key } : { id: l.target_id, key: l.target_key }
+  const other = l.source_id === issueId ? { id: l.target_id, key: l.target_key } : { id: l.source_id, key: l.source_key }
+  const [src, dst] = kind === 'blocked_by' || kind === 'duplicated_by' ? [other, mine] : [mine, other]
+  return { ...l, type, source_id: src.id, source_key: src.key, target_id: dst.id, target_key: dst.key }
+}
+
+/** A link row let go on another group (droppable id = link kind): the link and its new type, else null. */
+export function linkDrop(entries: LinkEntry[], r: Pick<DropResult, 'reason' | 'draggableId' | 'destination'>): { entry: LinkEntry; to: LinkKind } | null {
+  const to = r.destination?.droppableId as LinkKind | undefined
+  const entry = entries.find((e) => String(e.id) === r.draggableId)
+  if (r.reason !== 'DROP' || !to || !entry || to === entry.kind) return null
+  return { entry, to }
+}
+
+/**
+ * Changing a link's type from one issue's side: the project's links show it at once (retyped), and go
+ * back if the server refuses. Resolves to whether it was saved.
+ */
+export function useRetypeLink(projectKey: string, issue: { id: number; key: string }) {
+  const qc = useQueryClient()
+  const run = useRun()
+  return async (linkId: number, to: LinkKind): Promise<boolean> => {
+    const key = qk.links(projectKey)
+    await qc.cancelQueries({ queryKey: key }) // a refetch landing later would undo the move on screen
+    const before = qc.getQueryData<IssueLink[]>(key)
+    qc.setQueryData<IssueLink[]>(key, (ls) => ls?.map((l) => (l.id === linkId ? retyped(l, issue.id, to) : l)))
+    if ((await run(() => updateLink(linkId, issue.key, to))).ok) return true
+    qc.setQueryData(key, before)
+    return false
+  }
+}
 
 /** Links touching one issue, from that issue's point of view. */
 export function linksOf(links: IssueLink[], issueId: number): LinkEntry[] {

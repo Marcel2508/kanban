@@ -16,6 +16,7 @@ export const en: Record<keyof typeof de, string> = {
   'app.readonly': 'Read-only access',
   'app.search': 'Search …',
   'app.noResults': 'No results',
+  'app.undo': 'Undo',
   'app.copyLink': 'Copy link',
   'app.copyManual': 'Couldn’t copy – the text is selected, copy it with Ctrl/⌘+C.',
   'app.copyFailed': 'Couldn’t copy',

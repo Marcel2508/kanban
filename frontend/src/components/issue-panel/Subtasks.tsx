@@ -11,10 +11,13 @@ import { memberName } from '../../lib/format'
 import { laneTone } from '../../lib/lanes'
 import { SubtaskProgress } from '../issue/SubtaskProgress'
 import { Avatar, PriorityIcon, StatusDot, toast } from '../ui'
+import { useDetachSubtask } from '../issue/detachSubtask'
+import { SortableRows, usePanelReorder } from './SortableRows'
 
 /**
- * Subtask list with progress and an inline "add subtask" input (top-level issues only). A card dragged
- * here from the board or backlog becomes a subtask (moving from another parent, if it has one).
+ * Subtask list with progress and an inline "add subtask" input (top-level issues only). Subtasks can be
+ * reordered by dragging and detached by pulling them out of the list; a card dragged here from the board
+ * or backlog becomes a subtask (moving from another parent, if it has one).
  */
 export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetail; data: ProjectData; canEdit: boolean; onChange: () => void }) {
   const t = useT()
@@ -29,6 +32,12 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
     onChange()
   }
   const drop = useDropZone(ref, canEdit && issue.parent_id === null, (d) => takesSubtask(issue, d, data.issue_types), adopt)
+  const reorder = usePanelReorder(issue, 'subtasks')
+  const detachSubtask = useDetachSubtask()
+  // pulled out of the list: like the parent's other subtasks it belonged to the parent's epic, it keeps it
+  const detach = async (s: Issue) => {
+    if (await detachSubtask({ key: s.key, project_key: issue.project_key }, issue.key, issue.epic_id)) onChange()
+  }
   if (issue.parent_id !== null) return null
   return (
     <div ref={ref} className={`drop-zone ${drop ? `drop-${drop}` : ''}`}>
@@ -37,11 +46,17 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
         {issue.subtask_count > 0 && <SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} />}
       </h3>
       {(issue.subtasks.length > 0 || canEdit) && (
-        <div className="subtasks">
-          {issue.subtasks.map((s) => {
+        <SortableRows
+          id="subtasks"
+          className="subtasks"
+          items={issue.subtasks}
+          canDrag={canEdit}
+          onReorder={reorder}
+          onDragOut={detach}
+          row={(s) => {
             const lane = data.lanes.find((l) => l.id === s.lane_id)
             return (
-              <Link key={s.id} to={withIssue(location.search, s.key)} state={nextPanelState(location.state)} className="subtask">
+              <Link to={withIssue(location.search, s.key)} state={nextPanelState(location.state)} className="subtask">
                 {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                 <span className="issue-key">{s.key}</span>
                 <span className={`subtask-title ${lane?.is_done ? 'done' : ''}`}>{s.title}</span>
@@ -49,9 +64,10 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
                 <Avatar id={s.assignee_id} name={memberName(data.members, s.assignee_id)} size={20} />
               </Link>
             )
-          })}
+          }}
+        >
           {canEdit && <SubtaskAdd projectKey={issue.project_key} parentId={issue.id} onAdded={onChange} />}
-        </div>
+        </SortableRows>
       )}
     </div>
   )

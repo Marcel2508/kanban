@@ -272,27 +272,16 @@ func (svc *Service) CreateLink(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	defer tx.Rollback()
-	var exists int
-	q := `SELECT COUNT(*) FROM issue_links WHERE type = ? AND ((source_id = ? AND target_id = ?)`
-	if typ == "relates" {
-		q += ` OR (source_id = ? AND target_id = ?)`
-	}
-	q += `)`
-	args := []any{typ, src.ID, dst.ID}
-	if typ == "relates" {
-		args = append(args, dst.ID, src.ID)
-	}
-	if err := tx.QueryRow(q, args...).Scan(&exists); err != nil {
+	if exists, err := linkExists(tx, typ, src.ID, dst.ID, 0); err != nil {
 		return err
-	}
-	if exists > 0 {
-		return httpx.NewError(409, "link_exists", "these issues are already linked this way")
+	} else if exists {
+		return errLinkExists
 	}
 	now := store.Now()
 	res, err := tx.Exec(`INSERT INTO issue_links (source_id, target_id, type, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
 		src.ID, dst.ID, typ, u.ID, now)
 	if store.IsUniqueErr(err) {
-		return httpx.NewError(409, "link_exists", "these issues are already linked this way")
+		return errLinkExists
 	}
 	if err != nil {
 		return err
@@ -324,45 +313,173 @@ func (svc *Service) CreateLink(w http.ResponseWriter, r *http.Request, u *domain
 	return nil
 }
 
-// DeleteLink removes a link.
-func (svc *Service) DeleteLink(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+var errLinkExists = httpx.NewError(409, "link_exists", "these issues are already linked this way")
+
+// linkExists tells whether src and dst are already linked with typ (relates either way round),
+// apart from link exceptID.
+func linkExists(q store.Querier, typ string, srcID, dstID, exceptID int64) (bool, error) {
+	var n int
+	err := q.QueryRow(`SELECT COUNT(*) FROM issue_links WHERE id != ? AND type = ?
+		AND ((source_id = ? AND target_id = ?) OR (type = 'relates' AND source_id = ? AND target_id = ?))`,
+		exceptID, typ, srcID, dstID, dstID, srcID).Scan(&n)
+	return n > 0, err
+}
+
+// linkEnds loads a link (its stored type and its two issues, source first) and u's role in their
+// projects: 404 when u sees neither project, 403 when u may edit neither (removing or changing a link
+// needs edit rights in one of them).
+func (svc *Service) linkEnds(u *domain.User, id int64) (string, [2]*domain.IssueSummary, [2]string, error) {
+	var typ string
+	var ids [2]int64
+	var ends [2]*domain.IssueSummary
+	var roles [2]string
+	err := svc.DB.QueryRow(`SELECT type, source_id, target_id FROM issue_links WHERE id = ?`, id).Scan(&typ, &ids[0], &ids[1])
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ends, roles, httpx.ErrNotFound
+	}
+	if err != nil {
+		return "", ends, roles, err
+	}
+	for n, issueID := range ids {
+		if ends[n], err = IssueByID(svc.DB, issueID); err != nil {
+			return "", ends, roles, err
+		}
+		if roles[n], err = svc.Auth.Role(u, ends[n].ProjectID); err != nil {
+			return "", ends, roles, err
+		}
+	}
+	if roles[0] == "" && roles[1] == "" {
+		return "", ends, roles, httpx.ErrNotFound
+	}
+	if !canUnlink(roles[0], roles[1]) {
+		return "", ends, roles, httpx.ErrForbidden
+	}
+	return typ, ends, roles, nil
+}
+
+// UpdateLink serves PATCH /api/links/{id}: changes a link's type, seen from one of its issues
+// ({"issue_key": "WEB-1", "type": "blocked_by"} turns it into "WEB-1 is blocked by the other end").
+// The same rights as creating it from that issue: edit that issue, read the other one. The history of
+// both issues gets one entry each (link_changed: field = the new type, old_value = the old one, both
+// from that issue's side; new_value = the other issue).
+func (svc *Service) UpdateLink(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := httpx.PathInt(r, "id")
 	if err != nil {
 		return err
 	}
-	var typ string
-	var srcID, dstID int64
-	err = svc.DB.QueryRow(`SELECT type, source_id, target_id FROM issue_links WHERE id = ?`, id).Scan(&typ, &srcID, &dstID)
+	_, ends, roles, err := svc.linkEnds(u, id)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		IssueKey string `json:"issue_key"`
+		Type     string `json:"type"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	// From the side of issue_key: edit it, read the other end (a link to an issue the user cannot see
+	// stays as it is).
+	n := -1
+	for i, e := range ends {
+		if strings.EqualFold(e.Key, strings.TrimSpace(in.IssueKey)) {
+			n = i
+		}
+	}
+	if n < 0 {
+		return httpx.BadRequest("issue_key must be one of the link's issues")
+	}
+	s, o := ends[n], ends[1-n]
+	if !access.CanEdit(roles[n]) || roles[1-n] == "" {
+		return httpx.ErrForbidden
+	}
+	typ, swap, err := normalizeLinkType(in.Type, "")
+	if err != nil {
+		return err
+	}
+	src, dst := s, o
+	if swap {
+		src, dst = o, s
+	}
+	// The types as each issue sees them (blocks / blocked_by …), before and after.
+	seen := func(stored string, sourceID, issueID int64) string {
+		if issueID == sourceID {
+			return stored
+		}
+		return inverseLinkField(stored)
+	}
+
+	tx, err := svc.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Read it again inside the transaction: it may have been changed or removed meanwhile (its two
+	// issues stay the same, only the type and direction can differ).
+	var oldType, createdAt string
+	var oldSrcID int64
+	err = tx.QueryRow(`SELECT type, source_id, created_at FROM issue_links WHERE id = ?`, id).Scan(&oldType, &oldSrcID, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	src, err := IssueByID(svc.DB, srcID)
-	if err != nil {
+	link := domain.IssueLink{ID: id, Type: typ, SourceID: src.ID, TargetID: dst.ID, SourceKey: src.Key, TargetKey: dst.Key, CreatedAt: createdAt}
+	if o.ProjectID != s.ProjectID {
+		info, err := linkedIssues(tx, []int64{o.ID})
+		if err != nil {
+			return err
+		}
+		link.Foreign = info[o.ID]
+	}
+	if typ == oldType && (src.ID == oldSrcID || typ == "relates") {
+		if typ == "relates" && src.ID != oldSrcID { // stays as stored: relates has no direction
+			link.SourceID, link.TargetID, link.SourceKey, link.TargetKey = dst.ID, src.ID, dst.Key, src.Key
+		}
+		httpx.WriteJSON(w, 200, link)
+		return nil
+	}
+	if exists, err := linkExists(tx, typ, src.ID, dst.ID, id); err != nil {
+		return err
+	} else if exists {
+		return errLinkExists
+	}
+	if _, err = tx.Exec(`UPDATE issue_links SET type = ?, source_id = ?, target_id = ? WHERE id = ?`, typ, src.ID, dst.ID, id); err != nil {
 		return err
 	}
-	dst, err := IssueByID(svc.DB, dstID)
-	if err != nil {
-		return err
-	}
-	srcRole, err := svc.Auth.Role(u, src.ProjectID)
-	if err != nil {
-		return err
-	}
-	dstRole := srcRole
-	if dst.ProjectID != src.ProjectID {
-		if dstRole, err = svc.Auth.Role(u, dst.ProjectID); err != nil {
+	for _, side := range []struct {
+		issue, other *domain.IssueSummary
+	}{{s, o}, {o, s}} {
+		issueID := side.issue.ID
+		if err := AddActivity(tx, issueID, u.ID, "link_changed", seen(typ, src.ID, issueID), seen(oldType, oldSrcID, issueID), side.other.Key); err != nil {
 			return err
 		}
 	}
-	if srcRole == "" && dstRole == "" {
-		return httpx.ErrNotFound
+	now := store.Now()
+	if _, err := tx.Exec(`UPDATE issues SET updated_at = ? WHERE id IN (?, ?)`, now, s.ID, o.ID); err != nil {
+		return err
 	}
-	if !canUnlink(srcRole, dstRole) {
-		return httpx.ErrForbidden
+	if err := tx.Commit(); err != nil {
+		return err
 	}
+	svc.Events.Publish(s.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: s.Key, ActorID: u.ID})
+	svc.Events.Publish(o.ProjectID, realtime.Event{Type: realtime.TypeIssue, IssueKey: o.Key, ActorID: u.ID})
+	httpx.WriteJSON(w, 200, link)
+	return nil
+}
+
+// DeleteLink removes a link.
+func (svc *Service) DeleteLink(w http.ResponseWriter, r *http.Request, u *domain.User) error {
+	id, err := httpx.PathInt(r, "id")
+	if err != nil {
+		return err
+	}
+	typ, ends, _, err := svc.linkEnds(u, id)
+	if err != nil {
+		return err
+	}
+	src, dst := ends[0], ends[1]
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err

@@ -1,4 +1,4 @@
-import { del, get, post, seg } from '../../api'
+import { del, get, patch, post, seg } from '../../api'
 import type { LaneTone } from '../../lib/lanes'
 
 /** Stored link types (directed source → target; relates is symmetric). */
@@ -41,3 +41,5 @@ export type LinkedIssue =
 export const listLinks = (projectKey: string) => get<IssueLink[]>(`/projects/${seg(projectKey)}/links`)
 export const createLink = (issueKey: string, targetKey: string, type: LinkKind) => post<IssueLink>(`/issues/${seg(issueKey)}/links`, { target_key: targetKey, type })
 export const deleteLink = (id: number) => del(`/links/${seg(id)}`)
+/** Changes a link's type as seen from `issueKey` (one of its issues). */
+export const updateLink = (id: number, issueKey: string, type: LinkKind) => patch<IssueLink>(`/links/${seg(id)}`, { issue_key: issueKey, type })

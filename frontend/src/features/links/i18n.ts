@@ -22,6 +22,7 @@ export const linksI18n = {
     'err.link_exists': 'Diese Verknüpfung gibt es bereits.',
     'act.link_added': 'hat eine Verknüpfung hinzugefügt: {f} {v}',
     'act.link_removed': 'hat eine Verknüpfung entfernt: {f} {v}',
+    'act.link_changed': 'hat die Verknüpfung mit {v} geändert: {from} → {to}',
   },
   en: {
     'links.title': 'Links',
@@ -45,5 +46,6 @@ export const linksI18n = {
     'err.link_exists': 'This link already exists.',
     'act.link_added': 'added a link: {f} {v}',
     'act.link_removed': 'removed a link: {f} {v}',
+    'act.link_changed': 'changed the link with {v}: {from} → {to}',
   },
 }

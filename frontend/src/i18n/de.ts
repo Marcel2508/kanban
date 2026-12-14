@@ -15,6 +15,7 @@ export const de = {
   'app.readonly': 'Nur Lesezugriff',
   'app.search': 'Suchen …',
   'app.noResults': 'Keine Treffer',
+  'app.undo': 'Rückgängig',
   'app.copyLink': 'Link kopieren',
   'app.copyManual': 'Kopieren nicht möglich – der Text ist markiert, kopiere ihn mit Strg/⌘+C.',
   'app.copyFailed': 'Kopieren nicht möglich',

@@ -605,6 +605,16 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .subtask:hover { background: var(--bg-hover); text-decoration: none; }
 .subtask-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .subtask-title.done { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+/* Sortable panel lists (SortableRows): rows are wrapped for dragging; the dragged copy lives on <body>. */
+.sortable-row + .sortable-row { box-shadow: inset 0 1px 0 var(--border); }
+.sortable-row.dragging { border-radius: var(--r); box-shadow: var(--shadow-lg); overflow: hidden; }
+.sortable-row.dragging .subtask, .sortable-row.dragging .epic-child { background: var(--bg-elev); }
+/* outside the list: letting go takes it out (detaches it / leaves the epic) */
+.sortable-row.drag-out { max-width: 420px; outline: 2px dashed var(--accent-line); outline-offset: -2px; }
+/* the empty slot the dragged row left: it comes back there */
+.subtasks [data-rfd-placeholder-context-id] { background: var(--bg-sunken); }
+/* a long press lifts the row: no link preview or text selection on touch screens */
+@media (pointer: coarse) { .sortable-row, .sortable-row a { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
 .subtask-add { border: 0 !important; border-radius: 0 !important; box-shadow: inset 0 1px 0 var(--border) !important; height: 40px !important; padding-left: 14px !important; background: var(--bg-sunken) !important; }
 .subtask-add:focus { background: var(--bg-elev) !important; box-shadow: inset 0 1px 0 var(--border), inset 0 0 0 2px var(--accent-line) !important; }
 .attachments { display: flex; flex-direction: column; gap: 8px; }
@@ -823,6 +833,8 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .toast { background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 10px; box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 550; animation: toastin .22s var(--ease); max-width: min(520px, 92vw); }
 @keyframes toastin { from { opacity: 0; transform: translateY(8px); } }
 .toast-err { background: var(--danger-fill); color: #fff; }
+.toast:has(.toast-action) { display: flex; align-items: center; gap: 14px; }
+.toast-action { pointer-events: auto; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 4px 2px; cursor: pointer; }
 
 /* =========================================================================
    Responsive

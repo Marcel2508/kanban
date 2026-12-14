@@ -10,7 +10,7 @@ Issues can be linked, also across projects:
 | **Has duplicate** | The other issue is a duplicate of this one |
 | **Relates to** | Loose relation, in both directions |
 
-**Usage:** in the issue panel under *Links* → “+ Link”, choose the type, then search the issue by key or title. The list holds the issues of all projects you can see, this project's first; type the key prefix (`OPS-`) to narrow it to one project. The × on an entry removes the link (members and owners; viewers only see links).
+**Usage:** in the issue panel under *Links* → “+ Link”, choose the type, then search the issue by key or title. The list holds the issues of all projects you can see, this project's first; type the key prefix (`OPS-`) to narrow it to one project. The × on an entry removes the link (members and owners; viewers only see links). To change a link's type, drag it onto another group of the list (“Blocked by”, “Relates to” …); a link to an issue you cannot see stays as it is.
 
 **Across projects:**
 

@@ -58,6 +58,12 @@ panel** over the current page.
   - **Issues in this epic** (the open issue is an epic): it joins the epic.
 
   Let go anywhere else on the panel and nothing changes.
+- **Drag inside the open issue** (mouse, or a long press on touch screens):
+  - **Subtasks** and an epic's **issues** can be put in another order. It is their order everywhere (the board and
+    the backlog use the same one).
+  - Pull a subtask **out of the list** to make it an issue of its own (after asking, as in the “⋯” menu); pull an
+    issue out of an epic's list to take it out of the epic.
+  - Drag a **link** onto another of its groups (“Blocked by”, “Relates to” …) to change its type.
 
 ## Filters
 

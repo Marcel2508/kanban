@@ -81,6 +81,7 @@ var protectedRoutes = []string{
 	"DELETE /api/admin/theme/logo",
 	"GET /api/projects/{key}/links",
 	"POST /api/issues/{key}/links",
+	"PATCH /api/links/{id}",
 	"DELETE /api/links/{id}",
 	"GET /api/notifications",
 	"POST /api/notifications/read",

@@ -251,11 +251,16 @@ func (c *session) issueView(key string) (any, error) {
 			break
 		}
 		line := ac.CreatedAt + " " + ac.UserName + " " + ac.Action
-		if ac.Field != "" {
-			line += " " + ac.Field
-		}
-		if ac.OldValue != "" || ac.NewValue != "" {
-			line += fmt.Sprintf(": %q → %q", ac.OldValue, ac.NewValue)
+		if ac.Action == "link_changed" {
+			// field: the new type, old_value: the old one, new_value: the other issue
+			line += fmt.Sprintf(" %s: %s → %s", ac.NewValue, ac.OldValue, ac.Field)
+		} else {
+			if ac.Field != "" {
+				line += " " + ac.Field
+			}
+			if ac.OldValue != "" || ac.NewValue != "" {
+				line += fmt.Sprintf(": %q → %q", ac.OldValue, ac.NewValue)
+			}
 		}
 		history = append(history, line)
 	}

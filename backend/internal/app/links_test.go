@@ -414,3 +414,151 @@ func TestLinksAcrossProjectsSides(t *testing.T) {
 		t.Fatalf("WEB links after delete = %+v", ls)
 	}
 }
+
+func TestLinksChangeType(t *testing.T) {
+	f := newFixture(t)
+	a := f.createIssue(f.member, map[string]any{"title": "A"})
+	b := f.createIssue(f.member, map[string]any{"title": "B"})
+	c := f.createIssue(f.member, map[string]any{"title": "C"})
+	var l domain.IssueLink
+	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "relates"}, 201, &l)
+
+	// from B's side: "B is blocked by A" → stored A blocks B, the same link
+	var got domain.IssueLink
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": b.Key, "type": "blocked_by"}, 200, &got)
+	if got.ID != l.ID || got.SourceKey != a.Key || got.TargetKey != b.Key || got.Type != "blocks" {
+		t.Fatalf("changed link = %+v", got)
+	}
+	if links := f.links(); len(links) != 1 || links[0].Type != "blocks" || links[0].SourceID != a.ID {
+		t.Fatalf("links = %+v", links)
+	}
+	// one history entry per side, each from its own point of view
+	changed := func(key string) []domain.Activity {
+		var out []domain.Activity
+		for _, ac := range f.issue(key).Activities {
+			if ac.Action == "link_changed" {
+				out = append(out, ac)
+			}
+		}
+		return out
+	}
+	if ac := changed(b.Key); len(ac) != 1 || ac[0].Field != "blocked_by" || ac[0].OldValue != "relates" || ac[0].NewValue != a.Key {
+		t.Fatalf("B history = %+v", ac)
+	}
+	if ac := changed(a.Key); len(ac) != 1 || ac[0].Field != "blocks" || ac[0].OldValue != "relates" || ac[0].NewValue != b.Key {
+		t.Fatalf("A history = %+v", ac)
+	}
+
+	// turned around from A's side: A is blocked by B
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": a.Key, "type": "blocked_by"}, 200, &got)
+	if got.SourceKey != b.Key || got.TargetKey != a.Key || got.Type != "blocks" {
+		t.Fatalf("reversed = %+v", got)
+	}
+	if ac := changed(a.Key); len(ac) != 2 || ac[0].Field != "blocked_by" || ac[0].OldValue != "blocks" {
+		t.Fatalf("A history after reversing = %+v", ac) // newest first
+	}
+	// the same type again changes nothing (no history entry)
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": a.Key, "type": "blocked_by"}, 200, nil)
+	if n := len(changed(a.Key)); n != 2 {
+		t.Fatalf("no-op wrote history: %d entries", n)
+	}
+
+	// a link that would exist twice is refused
+	var l2 domain.IssueLink
+	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "relates"}, 201, &l2)
+	code, data := f.member.do("PATCH", "/api/links/"+itoa(l2.ID), map[string]any{"issue_key": a.Key, "type": "blocked_by"})
+	if code != 409 || errCode(data) != "link_exists" {
+		t.Fatalf("duplicate: %d %s", code, data)
+	}
+
+	// validation and rights
+	for _, tc := range []struct {
+		name string
+		c    *client
+		body map[string]any
+		want int
+	}{
+		{"not one of its issues", f.member, map[string]any{"issue_key": c.Key, "type": "relates"}, 400},
+		{"bad type", f.member, map[string]any{"issue_key": a.Key, "type": "parent"}, 400},
+		{"viewer", f.viewer, map[string]any{"issue_key": a.Key, "type": "duplicates"}, 403},
+		{"outsider", f.outsider, map[string]any{"issue_key": a.Key, "type": "duplicates"}, 404},
+	} {
+		if code, data := tc.c.do("PATCH", "/api/links/"+itoa(l.ID), tc.body); code != tc.want {
+			t.Errorf("%s: %d %s", tc.name, code, data)
+		}
+	}
+	f.member.must("PATCH", "/api/links/999999", map[string]any{"issue_key": a.Key, "type": "relates"}, 404, nil)
+}
+
+func TestLinksChangeTypeAcrossProjects(t *testing.T) {
+	f := newFixture(t)
+	f.admin.must("POST", "/api/projects", map[string]any{"key": "OPS", "name": "Ops"}, 201, nil)
+	web := f.createIssue(f.member, map[string]any{"title": "Website bug"})
+	var ops domain.IssueSummary
+	f.admin.must("POST", "/api/projects/OPS/issues", map[string]any{"title": "Server upgrade"}, 201, &ops)
+	var l domain.IssueLink
+	f.admin.must("POST", "/api/issues/"+web.Key+"/links", map[string]any{"target_key": ops.Key, "type": "relates"}, 201, &l)
+
+	// mia edits WEB but cannot see OPS: the link to the hidden issue stays as it is
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": web.Key, "type": "blocked_by"}, 403, nil)
+	// as an OPS viewer she reads the other end: she may change it from WEB, not from OPS
+	f.admin.must("PUT", "/api/projects/OPS/members/"+itoa(f.uid["mia"]), map[string]any{"role": "viewer"}, 200, nil)
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": ops.Key, "type": "blocks"}, 403, nil)
+	var got domain.IssueLink
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": web.Key, "type": "blocked_by"}, 200, &got)
+	if got.SourceKey != ops.Key || got.TargetKey != web.Key || got.Type != "blocks" {
+		t.Fatalf("changed = %+v", got)
+	}
+}
+
+func TestLinksChangeTypeInMCPHistory(t *testing.T) {
+	f := newFixture(t)
+	a := f.createIssue(f.member, map[string]any{"title": "A"})
+	b := f.createIssue(f.member, map[string]any{"title": "B"})
+	var l domain.IssueLink
+	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "relates"}, 201, &l)
+	var got domain.IssueLink
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": a.Key, "type": "blocks"}, 200, &got)
+	if got.CreatedAt != l.CreatedAt || got.Type != "blocks" {
+		t.Fatalf("answer = %+v", got)
+	}
+	var gi struct {
+		History []string `json:"recent_history"`
+	}
+	f.mcpFor(f.member).ok("get_issue", map[string]any{"issue_key": a.Key}, &gi)
+	want := " link_changed " + b.Key + ": relates → blocks"
+	if len(gi.History) == 0 || !strings.HasSuffix(gi.History[0], want) {
+		t.Fatalf("history = %q, want a line ending in %q", gi.History, want)
+	}
+}
+
+func TestLinksChangeTypeRelates(t *testing.T) {
+	f := newFixture(t)
+	a := f.createIssue(f.member, map[string]any{"title": "A"})
+	b := f.createIssue(f.member, map[string]any{"title": "B"})
+	var rel, blk domain.IssueLink
+	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "relates"}, 201, &rel)
+	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "blocks"}, 201, &blk)
+	historyLen := func() int { return len(f.issue(a.Key).Activities) }
+	before := historyLen()
+
+	// "relates" from the other side is what it is already: no change, no history
+	var got domain.IssueLink
+	f.member.must("PATCH", "/api/links/"+itoa(rel.ID), map[string]any{"issue_key": b.Key, "type": "relates"}, 200, &got)
+	if got.SourceKey != a.Key || got.TargetKey != b.Key || got.Type != "relates" {
+		t.Fatalf("no-op answer = %+v", got)
+	}
+	// B → A relates would be the same pair the other way round: refused, the link stays "blocks"
+	code, data := f.member.do("PATCH", "/api/links/"+itoa(blk.ID), map[string]any{"issue_key": b.Key, "type": "relates"})
+	if code != 409 || errCode(data) != "link_exists" {
+		t.Fatalf("reversed relates: %d %s", code, data)
+	}
+	for _, l := range f.links() {
+		if l.ID == blk.ID && (l.Type != "blocks" || l.SourceID != a.ID) {
+			t.Fatalf("refused change was stored: %+v", l)
+		}
+	}
+	if n := historyLen(); n != before {
+		t.Fatalf("history grew from %d to %d", before, n)
+	}
+}

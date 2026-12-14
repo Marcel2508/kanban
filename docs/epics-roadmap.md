@@ -58,8 +58,9 @@ Every change is recorded in the issue's history.
 ### Progress, dates and target version
 
 The epic's panel shows its issues with status, priority and assignee, and a **progress bar**: “3 of 8 done · 2 in
-progress” (done means in a done lane, in progress in any lane between the first and the done lanes). Instead of Sprint
-and Parent, an epic has:
+progress” (done means in a done lane, in progress in any lane between the first and the done lanes). Drag the issues to
+change their order (the same order as on the board and in the backlog), or pull one out of the list to take it out of
+the epic. Instead of Sprint and Parent, an epic has:
 
 - **Target version**: the version (release) the epic is meant for.
 - **Start** and **Target date**: the period on the roadmap. The start cannot be after the target date. Type the date

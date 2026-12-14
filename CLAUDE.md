@@ -119,7 +119,7 @@ i18n/        de.ts (source of keys), en.ts (typed against de), index.tsx (merges
 components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx (link to a mentioned issue), Picker.tsx (Picker + Select), DatePicker.tsx (every date
              field), Dialog.tsx (confirmDialog + DialogHost), Settings.tsx (PageTabs, SettingsSection, SettingsRow,
              SaveBar, SecretInput, useSettingsForm), issue/, issue-panel/ (fullPanel.ts: full screen, device setting
-             + ?full=1), layout/ (Sidebar, SearchModal,
+             + ?full=1; SortableRows.tsx: subtasks / epic issues reordered and pulled out by dragging), layout/ (Sidebar, SearchModal,
              panelHistory, shortcuts), markdown/, sprint/
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,

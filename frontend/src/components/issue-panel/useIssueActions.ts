@@ -4,7 +4,7 @@ import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
 import { confirmDialog } from '../Dialog'
-import { confirmDetach, detachSubtask } from '../issue/detachSubtask'
+import { useDetachSubtask } from '../issue/detachSubtask'
 import { toast } from '../ui'
 
 /** Mutations of the issue panel; each one refreshes the issue, its project lists and its parent. */
@@ -13,6 +13,7 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
   const qc = useQueryClient()
   const run = useRun()
   const invalidate = useInvalidate()
+  const detachSubtask = useDetachSubtask()
 
   /** Refetch everything the issue appears in (or store a fresh detail directly). */
   const refresh = (fresh?: IssueDetail) => {
@@ -61,18 +62,12 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
 
   /** Turns a subtask into a top-level issue linked to its former parent (it keeps its sprint). */
   const detach = async () => {
-    const parentKey = issue.parent_key
-    if (!parentKey || !(await confirmDetach(t, issue.key, parentKey))) return
+    if (!issue.parent_key) return
     // the parent's epic, from whichever list has the parent (closed sprints are only in the second)
     const parent = [qk.issues(issue.project_key), qk.issuesWithClosed(issue.project_key)]
       .map((k) => qc.getQueryData<Issue[]>(k)?.find((i) => i.id === issue.parent_id))
       .find(Boolean)
-    const res = await run(() => detachSubtask(issue.key, parentKey, undefined, parent?.epic_id))
-    if (!res.ok) return
-    toast(t('issue.detached', { key: issue.key }))
-    qc.setQueryData(qk.issue(issue.key), res.value)
-    invalidate.issueChanged(issue.project_key, issue.key, parentKey)
-    if (res.value.epic_key) invalidate.issue(res.value.epic_key)
+    await detachSubtask(issue, issue.parent_key, parent?.epic_id)
   }
 
   const copyLink = async () => {
