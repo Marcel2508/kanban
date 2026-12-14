@@ -1,4 +1,5 @@
 import { Draggable, Droppable } from '@hello-pangea/dnd'
+import { usePanelDragOver } from '../../features/panel-drop/panelDrop'
 import type { Estimation, Issue, IssueType, Label, Lane, Member, Version } from '../../api'
 import { IssueCard } from '../../components/issue/IssueCard'
 import { QuickAdd } from '../../components/issue/QuickAdd'
@@ -38,6 +39,8 @@ interface Props {
 /** One lane of the board: header with counters/WIP/sum, quick add, droppable card list. */
 export function BoardColumn({ lane, lanes, col, projectKey, members, versions, labels, types, estimation, canEdit, sprintId, blocked, epics, customers, filtered, quickAdd, setQuickAdd, expanded, setExpanded, onOpen }: Props) {
   const t = useT()
+  // no drop into the list while the pointer is over the issue panel on top of it
+  const overPanel = usePanelDragOver()
   const over = lane.wip_limit > 0 && col.total > lane.wip_limit
   const laneEst = estimation !== 'none' ? sumEstimates(col.shown) : 0
   return (
@@ -59,7 +62,7 @@ export function BoardColumn({ lane, lanes, col, projectKey, members, versions, l
           <QuickAdd autoFocus projectKey={projectKey} defaults={{ lane_id: lane.id, sprint_id: sprintId, position: 'top' }} onDone={() => setQuickAdd(false)} />
         </div>
       )}
-      <Droppable droppableId={`lane-${lane.id}`} isDropDisabled={!canEdit}>
+      <Droppable droppableId={`lane-${lane.id}`} isDropDisabled={!canEdit || overPanel}>
         {(dp, snap) => (
           <div ref={dp.innerRef} {...dp.droppableProps} className={`column-body ${snap.isDraggingOver ? 'drop-over' : ''}`}>
             {col.shown.map((issue, idx) => (

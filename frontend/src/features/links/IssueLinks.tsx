@@ -1,23 +1,35 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../../components/layout/panelHistory'
-import type { IssueDetail, ProjectData } from '../../api'
+import type { Issue, IssueDetail, ProjectData } from '../../api'
+import { useDropZone } from '../panel-drop/panelDrop'
+import { takesLink } from '../panel-drop/rules'
 import { useInvalidate, useIssuesWithClosed, useProjects, useRun } from '../../hooks'
 import { IssueRef } from '../../components/issue/IssueRef'
 import { projectOfKey } from '../../lib/issueKeys'
 import { useT, type TKey } from '../../i18n'
 import { laneTone } from '../../lib/lanes'
 import { Picker } from '../../components/Picker'
-import { IconChevronDown, IconEyeOff, IconPlus, IconX, StatusDot } from '../../components/ui'
+import { IconChevronDown, IconEyeOff, IconPlus, IconX, StatusDot, toast } from '../../components/ui'
 import { createLink, deleteLink, LINK_KINDS, type LinkKind } from './api'
 import { IconLock } from './BlockedBadge'
 import { computeBlocked, linksOf, useLinkCandidates, useProjectLinks } from './hooks'
 import './links.css'
 
+/** The message after a card was dropped on a link group (or beside them: relates). */
+const DROP_TOAST: Record<LinkKind, TKey> = {
+  blocks: 'drop.link.blocks',
+  blocked_by: 'drop.link.blocked_by',
+  duplicates: 'drop.link.duplicates',
+  duplicated_by: 'drop.link.duplicated_by',
+  relates: 'drop.link.relates',
+}
+
 /**
  * Links section in the issue panel (blocks / blocked by / duplicates / relates), also to issues of other
- * projects the user can see: the link brings their title and status along (`foreign`).
+ * projects the user can see: the link brings their title and status along (`foreign`). A card dragged here
+ * from the board or backlog gets the link type of the group it is let go on, else "relates".
  */
 export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetail; data: ProjectData; canEdit: boolean }) {
   const t = useT()
@@ -39,9 +51,6 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
     () => computeBlocked(links.data ?? [], issues.data ?? [], data.lanes).get(issue.id) ?? [],
     [links.data, issues.data, data.lanes, issue.id],
   )
-
-  if (!links.data || (entries.length === 0 && !canEdit)) return null
-
   // Both ends show the link (and the activity entry), so refresh both issues (and the other project's
   // links); an issue the user cannot see has nothing cached to refresh.
   const refresh = (otherKey: string, hidden?: boolean) => {
@@ -51,6 +60,17 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
     const otherProject = projectOfKey(otherKey)
     if (otherProject !== projectKey) invalidate.issues(otherProject)
   }
+
+  const ref = useRef<HTMLDivElement>(null)
+  const linkDropped = async (d: Issue, k: LinkKind = 'relates') => {
+    if (!(await run(() => createLink(issue.key, d.key, k))).ok) return
+    toast(t(DROP_TOAST[k], { key: issue.key, other: d.key }))
+    refresh(d.key)
+  }
+  const takes = (d: Issue) => takesLink(issue, d, entries.map((e) => e.otherId))
+  const drop = useDropZone(ref, canEdit && !!links.data, takes, linkDropped)
+
+  if (!links.data || (entries.length === 0 && !canEdit)) return null
 
   const create = async (otherKey: string) => {
     if (!(await run(() => createLink(issue.key, otherKey, kind))).ok) return
@@ -84,6 +104,7 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
           <span>{t('links.blockedBanner', { keys: blockedBy.join(', ') })}</span>
         </div>
       )}
+      <div ref={ref} className={`drop-zone ${drop ? `drop-${drop}` : ''}`}>
       <h3 className="panel-h">
         {t('links.title')} {entries.length > 0 && <span className="count">{entries.length}</span>}
       </h3>
@@ -93,7 +114,8 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
             const rows = entries.filter((e) => e.kind === k)
             if (rows.length === 0) return null
             return (
-              <div key={k} className="links-group">
+              // let go on the section but beside the groups: the card lands in "relates", so that group lights up
+              <LinkGroup key={k} enabled={canEdit} takes={takes} onDrop={(d) => linkDropped(d, k)} lit={k === 'relates' && drop === 'over'}>
                 <div className="links-group-label">{kindLabel(k)}</div>
                 <div className="links-rows">
                   {rows.map((e) => {
@@ -139,7 +161,7 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
                     )
                   })}
                 </div>
-              </div>
+              </LinkGroup>
             )
           })}
         </div>
@@ -179,6 +201,14 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
           <button className="btn btn-sm btn-ghost" onClick={() => setAdding(false)}>{t('app.cancel')}</button>
         </div>
       )}
+      </div>
     </>
   )
+}
+
+/** A group of links (one type): a card dropped on it gets a link of that type. */
+function LinkGroup({ enabled, takes, onDrop, lit, children }: { enabled: boolean; takes: (d: Issue) => boolean; onDrop: (d: Issue) => void; lit: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const drop = useDropZone(ref, enabled, takes, onDrop)
+  return <div ref={ref} className={`links-group drop-sub ${drop === 'over' || lit ? 'drop-over' : ''}`}>{children}</div>
 }

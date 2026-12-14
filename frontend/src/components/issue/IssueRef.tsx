@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useOpenIssue } from '../../hooks/useOpenIssue'
+import { newTabUrl } from '../../lib/issueLink'
 
 /** Whether rendered children are just this text (react-markdown passes a string or a one-element array). */
 export function childrenAre(children: ReactNode, text: string | undefined): boolean {
@@ -7,9 +8,10 @@ export function childrenAre(children: ReactNode, text: string | undefined): bool
 }
 
 /**
- * A link to an issue mentioned in text (WEB-42): a plain click opens it like a search hit (side panel over
- * the current page of its project, else /i/KEY); ⌘/Ctrl/Shift/middle click keeps the browser's own
- * behaviour. `newTab` (an editor's preview, where navigating would drop the draft) always opens a tab.
+ * A link to an issue mentioned in text (WEB-42). A plain click opens it like a search hit (side panel over
+ * the current page of its project, else /i/KEY). ⌘/Ctrl/Shift/middle click keeps the browser's own
+ * behaviour: the href opens the issue full screen in a new tab. `newTab` (an editor's preview, where
+ * navigating would drop the draft) always opens a tab.
  */
 export function IssueRef({ issueKey, children, newTab, className }: { issueKey: string; children?: ReactNode; newTab?: boolean; className?: string }) {
   const open = useOpenIssue()
@@ -17,11 +19,11 @@ export function IssueRef({ issueKey, children, newTab, className }: { issueKey: 
   const bare = children === undefined || childrenAre(children, issueKey)
   const cls = [className ?? 'issue-ref', bare && !className ? 'is-key' : ''].filter(Boolean).join(' ')
   if (newTab) {
-    return <a href={`/i/${issueKey}`} className={cls} target="_blank" rel="noopener noreferrer">{children ?? issueKey}</a>
+    return <a href={newTabUrl(issueKey)} className={cls} target="_blank" rel="noopener noreferrer">{children ?? issueKey}</a>
   }
   return (
     <a
-      href={`/i/${issueKey}`}
+      href={newTabUrl(issueKey)}
       className={cls}
       onClick={(e) => {
         e.stopPropagation()

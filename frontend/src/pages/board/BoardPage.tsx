@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
+import { DragDropContext, type DragStart, type DropResult } from '@hello-pangea/dnd'
+import { endPanelDrag, startPanelDrag } from '../../features/panel-drop/panelDrop'
 import type { Issue } from '../../api'
 import { FilterBar } from '../../components/issue/FilterBar'
 import { LazyCreateIssueModal } from '../../components/issue/LazyCreateIssueModal'
@@ -77,8 +78,10 @@ function Board() {
   const doneIssues = scoped.filter((i) => doneLanes.has(i.lane_id))
   const estimation = data.project.estimation
 
+  // a card let go over the open issue's panel goes into the section under it (or nowhere), not into a lane
+  const onDragStart = (s: DragStart) => startPanelDrag(scoped.find((i) => i.key === s.draggableId), s.mode)
   const onDragEnd = (r: DropResult) => {
-    if (!r.destination || !canEdit) return
+    if (endPanelDrag(r.reason === 'DROP') || !r.destination || !canEdit) return
     const issue = scoped.find((i) => i.key === r.draggableId)
     if (!issue) return
     if (r.source.droppableId === r.destination.droppableId && r.source.index === r.destination.index) return
@@ -130,7 +133,7 @@ function Board() {
       ) : (
         <>
           <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} canShowEpics={!useSprints} epicsByDefault={support} shown={visible.length} total={scoped.length} />
-          <DragDropContext onDragEnd={onDragEnd}>
+          <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
             <div className="board">
               {data.lanes.map((lane) => (
                 <BoardColumn

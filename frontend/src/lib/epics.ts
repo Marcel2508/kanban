@@ -83,14 +83,16 @@ export function toneCounts(issues: Pick<Issue, 'lane_id'>[], lanes: Lane[]): Rec
 }
 
 /**
- * Issues that can join epic `epicId`: top-level issues that are not epics and not already in it,
- * newest first. Issues of another epic are included (joining moves them).
+ * Whether an issue can join epic `epicId`: a top-level issue that is no epic and not in it yet. An issue
+ * of another epic can (joining moves it); a subtask follows its parent's epic.
  */
+export function isEpicCandidate(i: Pick<Issue, 'parent_id' | 'type_id' | 'epic_id'>, types: IssueType[], epicId: number): boolean {
+  return i.parent_id === null && !isEpic(i, types) && i.epic_id !== epicId
+}
+
+/** Issues that can join epic `epicId` (see isEpicCandidate), newest first. */
 export function epicCandidates(issues: Issue[], types: IssueType[], epicId: number): Issue[] {
-  const epic = epicPredicate(types)
-  return issues
-    .filter((i) => i.parent_id === null && !epic(i) && i.epic_id !== epicId)
-    .sort((a, b) => b.number - a.number)
+  return issues.filter((i) => isEpicCandidate(i, types, epicId)).sort((a, b) => b.number - a.number)
 }
 
 /** The epic an issue belongs to: its own, or (for a subtask) its parent's. */

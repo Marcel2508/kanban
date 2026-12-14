@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Draggable, Droppable } from '@hello-pangea/dnd'
+import { usePanelDragOver } from '../../features/panel-drop/panelDrop'
 import type { Estimation, Issue, IssueType, Label, Lane, Member, Version } from '../../api'
 import { EpicChip } from '../../components/issue/EpicChip'
 import { EstimateChip, VersionChip } from '../../components/issue/IssueFields'
@@ -12,6 +13,7 @@ import { BlockedBadge } from '../../features/links/BlockedBadge'
 import { useT } from '../../i18n'
 import { formatEstimate, sumEstimates } from '../../lib/estimates'
 import { memberName } from '../../lib/format'
+import { issueClickProps } from '../../lib/issueLink'
 import type { Row } from './sections'
 
 interface Props {
@@ -52,6 +54,8 @@ interface Props {
 /** Collapsible backlog/sprint section with a droppable list of issue rows. */
 export function BacklogSection(props: Props) {
   const t = useT()
+  // no drop into the list while the pointer is over the issue panel on top of it
+  const overPanel = usePanelDragOver()
   const sum = props.showSum && props.estimation !== 'none' ? sumEstimates(props.issues) : 0
   return (
     <section className={`bl-section ${props.active ? 'is-active' : ''}`}>
@@ -63,7 +67,7 @@ export function BacklogSection(props: Props) {
         <span className="bl-actions">{props.actions}</span>
       </div>
       {!props.collapsed && (
-        <Droppable droppableId={props.id} isDropDisabled={!props.canEdit}>
+        <Droppable droppableId={props.id} isDropDisabled={!props.canEdit || overPanel}>
           {(dp, snap) => (
             <div ref={dp.innerRef} {...dp.droppableProps} className={`bl-list ${snap.isDraggingOver ? 'drop-over' : ''}`}>
               {props.rows.map(({ issue, sub }, idx) => {
@@ -78,7 +82,7 @@ export function BacklogSection(props: Props) {
                         {...p.dragHandleProps}
                         style={p.draggableProps.style}
                         className={`bl-row ${sub ? 'is-sub' : ''} ${s.isDragging ? 'dragging' : ''} ${(sub || props.muteDone) && done ? 'is-done' : ''}`}
-                        onClick={() => props.onOpen(issue)}
+                        {...issueClickProps(issue.key, () => props.onOpen(issue))}
                         onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
                       >
                         {sub ? <span className="bl-sub-line" aria-hidden /> : issue.subtask_count > 0 ? (

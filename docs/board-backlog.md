@@ -39,6 +39,26 @@ keeps its parent's epic (and joins the sprint it was dropped into). The same is 
 
 ![Backlog with a sprint and subtasks](screenshots/backlog.png)
 
+## Opening issues
+
+A click on a card, a backlog row, a search hit, a notification or an issue key in text opens the issue in the **side
+panel** over the current page.
+
+- **Full screen:** the arrows in the panel header (or <kbd>F</kbd>) let the panel fill the page next to the sidebar,
+  with the fields in a column on the right. The choice is remembered on this device until you switch back. On phones
+  the panel always fills the screen.
+- **New tab:** ⌘/Ctrl-click or middle-click opens the issue in a new tab, full screen over its project's board
+  (closing it shows the board). The panel's “⋯” menu has *Open in new tab* as well.
+- **Drag onto the open issue:** while an issue is open in the panel, drag a card from the board or a row from the
+  backlog onto it (with the mouse). The sections that take it are outlined:
+  - **Subtasks:** it becomes a subtask (also when it was a subtask of another issue: it moves here). Epics,
+    issues with subtasks of their own and issues of other projects can't become subtasks.
+  - **Links:** let go on one of the groups shown there (“Blocked by”, “Relates to” …) for that link type, anywhere
+    else in the section for “relates to”. The type can be changed in the list afterwards.
+  - **Issues in this epic** (the open issue is an epic): it joins the epic.
+
+  Let go anywhere else on the panel and nothing changes.
+
 ## Filters
 
 Board and backlog share a filter bar: a text filter (title or key; <kbd>/</kbd> jumps into it, <kbd>Esc</kbd>
@@ -102,6 +122,7 @@ typing in a field or while a dialog or menu is open.
 | <kbd>/</kbd> | Focus the filter |
 | <kbd>G</kbd> then <kbd>B</kbd> / <kbd>L</kbd> / <kbd>R</kbd> / <kbd>S</kbd> | Board / backlog / roadmap / project settings |
 | <kbd>E</kbd> | Roadmap: switch editing on or off |
+| <kbd>F</kbd> | Open issue: full screen on or off |
 | <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> | Send comment / save description |
 | <kbd>Esc</kbd> | Close panel or dialog |
 

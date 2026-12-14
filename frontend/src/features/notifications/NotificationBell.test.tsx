@@ -66,4 +66,19 @@ describe('NotificationBell', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+
+  it('⌘/Ctrl-click opens a notification’s issue in a new tab, marks it read and keeps the list open', async () => {
+    const win = vi.fn()
+    vi.stubGlobal('open', win)
+    const user = userEvent.setup()
+    renderWithProviders(<NotificationBell />)
+    await user.click(await screen.findByRole('button', { name: /Open notifications/ }))
+    const row = (await screen.findByText('Docs')).closest('button')!
+    await user.keyboard('{Meta>}')
+    await user.click(row)
+    await user.keyboard('{/Meta}')
+    expect(win).toHaveBeenCalledWith('/i/WEB-2?full=1', '_blank', 'noopener')
+    await waitFor(() => expect(fetchMock.calls.find((c) => c.method === 'POST')?.init?.body).toBe('{"ids":[2]}'))
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toBeTruthy()
+  })
 })

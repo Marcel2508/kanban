@@ -72,7 +72,23 @@ describe('search dialog', () => {
     expect(screen.getByTestId('where').textContent).toBe('/i/OPS-4')
   })
 
-  it('moves the selection with the arrow keys (combobox + listbox), opens it with Enter, closes on Escape', async () => {
+  it('opens a hit in a new tab with ⌘/Ctrl or the middle button and stays open', async () => {
+    vi.stubGlobal('fetch', mockFetch({ 'GET /api/search?q=refund': [hit({ id: 1, key: 'WEB-1', title: 'Refund button' })] }).fn)
+    const win = vi.fn()
+    vi.stubGlobal('open', win)
+    const onClose = vi.fn()
+    renderWithProviders(<><SearchModal onClose={onClose} /><Where /></>, { route: '/p/WEB/board' })
+    fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'refund' } })
+    const option = (await screen.findByText(/button/)).closest('button')!
+    fireEvent.click(option, { metaKey: true })
+    fireEvent(option, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+    expect(win).toHaveBeenCalledTimes(2)
+    expect(win).toHaveBeenCalledWith('/i/WEB-1?full=1', '_blank', 'noopener')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('where').textContent).toBe('/p/WEB/board')
+  })
+
+    it('moves the selection with the arrow keys (combobox + listbox), opens it with Enter, closes on Escape', async () => {
     const f = mockFetch({
       'GET /api/search?q=refund': [hit({ id: 1, key: 'WEB-1', title: 'Refund button' }), hit({ id: 2, key: 'WEB-2', title: 'Refund job' })],
     })

@@ -18,7 +18,7 @@ License: [AGPL-3.0-or-later](LICENSE)
   Without sprints, finished issues leave the done lane after a while (per person: 3 days to all).
 - **Backlog & sprints**, optional per project. The sprint header shows goal, remaining time and progress in issues and story points.
   Without sprints, the backlog is simply the prioritized list of all open issues.
-- **Issues** in a side panel: **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
+- **Issues** in a side panel or **full screen** (also in a new tab with ⌘/Ctrl-click; drag cards onto the open issue to make them subtasks, links or epic issues): **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
   **subtasks**, **links** (blocks / duplicate / relates, also to other projects; blocked issues show a lock), **attachments** (images, videos, audio, text and PDFs open in a built-in viewer),
   **comments with @mentions** (editable), issue keys like `WEB-12` in titles, descriptions and comments as links, **watching** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
   can be turned into an issue of its own (both in the issue's “⋯” menu). The backlog shows subtasks indented under their parent

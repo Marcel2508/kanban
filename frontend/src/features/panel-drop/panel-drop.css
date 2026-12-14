@@ -1,0 +1,15 @@
+/* Panel sections that take a dragged card: outlined while it is dragged, filled while it is over them.
+   The padding is offset by negative margins, so the outline gets some room without moving anything. */
+.drop-zone { margin: 22px -10px -8px; padding: 6px 10px 8px; border-radius: var(--r-lg); transition: background .12s, box-shadow .12s; }
+.drop-zone > .panel-h:first-child { margin-top: 0; }
+.drop-zone.drop-ok { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.drop-zone.drop-over { box-shadow: 0 0 0 2px var(--accent-line); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* A part of a zone that takes the card its own way (a link group: that link type): tinted with a bar on the left. */
+.drop-sub { margin: -4px -6px; padding: 4px 6px; border-radius: var(--r); transition: background .12s, box-shadow .12s; }
+.drop-sub.drop-over { box-shadow: inset 3px 0 0 var(--accent-line); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* During a drag nothing in the panel reacts to the pointer (hover styles, remove buttons); the panel itself
+   still scrolls with the wheel. Over the panel the card shrinks and lets the target show through. */
+.panel-dragging aside.panel .panel-scroll * { pointer-events: none; }
+.panel-drop-over .card.dragging { opacity: .8; transform: rotate(1.8deg) scale(.72); }
+.panel-drop-over .bl-row.dragging { opacity: .8; }

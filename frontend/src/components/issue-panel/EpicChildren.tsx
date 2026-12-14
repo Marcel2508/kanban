@@ -2,7 +2,9 @@ import { useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
-import { createIssue, updateIssue, type IssueDetail, type ProjectData } from '../../api'
+import { createIssue, updateIssue, type Issue, type IssueDetail, type ProjectData } from '../../api'
+import { useDropZone } from '../../features/panel-drop/panelDrop'
+import { takesEpicIssue } from '../../features/panel-drop/rules'
 import { useInvalidate, useIssues, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { epicCandidates, epicProgress, toneCounts } from '../../lib/epics'
@@ -10,9 +12,12 @@ import { memberName } from '../../lib/format'
 import { laneTone } from '../../lib/lanes'
 import { Picker } from '../Picker'
 import { SubtaskProgress } from '../issue/SubtaskProgress'
-import { Avatar, IconPlus, IconX, PriorityIcon, StatusDot } from '../ui'
+import { Avatar, IconPlus, IconX, PriorityIcon, StatusDot, toast } from '../ui'
 
-/** An epic's issues: progress, list, add an existing issue, create a new one in the epic. */
+/**
+ * An epic's issues: progress, list, add an existing issue (from the list, or by dragging its card here from
+ * the board or backlog), create a new one in the epic.
+ */
 export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; data: ProjectData; canEdit: boolean }) {
   const t = useT()
   const location = useLocation()
@@ -31,12 +36,19 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
   }
   /** `fromEpic`: the epic the issue leaves (its list and progress change too) */
   const setEpic = async (key: string, epicId: number | null, fromEpic?: string | null) => {
-    if ((await run(() => updateIssue(key, { epic_id: epicId }))).ok) refresh(key, fromEpic)
+    const ok = (await run(() => updateIssue(key, { epic_id: epicId }))).ok
+    if (ok) refresh(key, fromEpic)
+    return ok
   }
   const pct = (n: number) => (children.length ? `${(n / children.length) * 100}%` : '0')
+  const ref = useRef<HTMLDivElement>(null)
+  const dropIn = async (d: Issue) => {
+    if (await setEpic(d.key, issue.id, d.epic_key)) toast(t('drop.epic', { key: d.key, epic: issue.key }))
+  }
+  const drop = useDropZone(ref, canEdit, (d) => takesEpicIssue(issue, d, data.issue_types), dropIn)
 
   return (
-    <>
+    <div ref={ref} className={`drop-zone ${drop ? `drop-${drop}` : ''}`}>
       <h3 className="panel-h">
         {t('epic.children')} {progress.total > 0 && <span className="count">{progress.total}</span>}
       </h3>
@@ -98,7 +110,7 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
           </Picker>
         </div>
       )}
-    </>
+    </div>
   )
 }
 

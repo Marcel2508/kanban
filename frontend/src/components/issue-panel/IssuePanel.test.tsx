@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { qk } from '../../api'
-import { issueDetail, projectData } from '../../test/fixtures'
+import { issue, issueDetail, projectData } from '../../test/fixtures'
+import { endPanelDrag, startPanelDrag } from '../../features/panel-drop/panelDrop'
 import { mockFetch, renderWithProviders, testQueryClient } from '../../test/render'
+import { useLocation } from 'react-router'
 import IssuePanel from './IssuePanel'
+import { useFullPanel } from './fullPanel'
 
 beforeEach(() => vi.stubGlobal('fetch', mockFetch({}).fn)) // links/refs: 404 is fine here
 afterEach(() => vi.unstubAllGlobals())
+
+/** The panel on a desktop, not full screen (phones can't switch it). */
+const DESKTOP = { full: false, mobile: false, toggle: () => {} }
 
 describe('IssuePanel layout', () => {
   it('keeps the properties before the description, inside the side-rail wrappers', async () => {
@@ -16,7 +22,7 @@ describe('IssuePanel layout', () => {
     const issue = issueDetail({ key: 'WEB-1', title: 'Hero section', description: 'Some **text**' })
     client.setQueryData(qk.issue('WEB-1'), issue)
     client.setQueryData(qk.project('WEB'), projectData())
-    const { container } = renderWithProviders(<IssuePanel issueKey="WEB-1" onClose={() => {}} />, { client })
+    const { container } = renderWithProviders(<IssuePanel issueKey="WEB-1" onClose={() => {}} full={DESKTOP} />, { client })
     expect(await screen.findByText('Hero section')).toBeTruthy()
 
     const body = container.querySelector('.panel-scroll > .panel-body')
@@ -30,12 +36,12 @@ describe('IssuePanel layout', () => {
 })
 
 describe('IssuePanel more menu', () => {
-  const open = (over: Parameters<typeof issueDetail>[0]) => {
+  const open = (over: Parameters<typeof issueDetail>[0], full = DESKTOP) => {
     const client = testQueryClient()
     const issue = issueDetail({ key: 'WEB-1', title: 'Hero section', ...over })
     client.setQueryData(qk.issue('WEB-1'), issue)
     client.setQueryData(qk.project('WEB'), projectData())
-    return renderWithProviders(<IssuePanel issueKey="WEB-1" onClose={() => {}} />, { client })
+    return renderWithProviders(<IssuePanel issueKey="WEB-1" onClose={() => {}} full={full} />, { client })
   }
 
   it('duplicates the issue (with subtasks when it has any)', async () => {
@@ -70,9 +76,106 @@ describe('IssuePanel more menu', () => {
     expect(JSON.parse(String(link?.init?.body))).toEqual({ target_key: 'WEB-7', type: 'relates' })
   })
 
-  it('is hidden for viewers', async () => {
+  it('offers viewers only a new tab', async () => {
+    const win = vi.fn()
+    vi.stubGlobal('open', win)
+    const user = userEvent.setup()
     open({ role: 'viewer' })
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Open in new tab'])
+    await user.click(screen.getByRole('option', { name: 'Open in new tab' }))
+    expect(win).toHaveBeenCalledWith('/i/WEB-1?full=1', '_blank', 'noopener')
+  })
+
+  it('has no menu for viewers on phones (no new tab there)', async () => {
+    open({ role: 'viewer' }, { full: false, mobile: true, toggle: () => {} })
     await screen.findByText('Hero section')
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+  })
+})
+
+describe('IssuePanel full screen', () => {
+  // The panel as Layout mounts it: full screen state from useFullPanel (device setting, ?full=1).
+  function Panel() {
+    const full = useFullPanel()
+    const loc = useLocation()
+    return <><IssuePanel issueKey="WEB-1" onClose={() => {}} full={full} /><output>{loc.search}</output></>
+  }
+  const open = (route = '/p/WEB/board?issue=WEB-1') => {
+    const client = testQueryClient()
+    client.setQueryData(qk.issue('WEB-1'), issueDetail({ key: 'WEB-1', title: 'Hero section' }))
+    client.setQueryData(qk.project('WEB'), projectData())
+    return renderWithProviders(<Panel />, { client, route })
+  }
+  beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
+
+  it('switches with the button and F, remembered on this device', async () => {
+    const user = userEvent.setup()
+    const { container, unmount } = open()
+    const button = await screen.findByRole('button', { name: 'Full screen' })
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await user.click(button)
+    expect(container.querySelector('.panel.full')).toBeTruthy()
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.title).toBe('Exit full screen (F)')
+    expect(localStorage.getItem('kanban:panel-full')).toBe('1')
+    unmount()
+
+    const again = open()
+    await screen.findByText('Hero section')
+    expect(again.container.querySelector('.panel.full')).toBeTruthy()
+    await user.keyboard('f')
+    expect(again.container.querySelector('.panel.full')).toBeNull()
+    expect(localStorage.getItem('kanban:panel-full')).toBe('0')
+  })
+
+  it('shows a new tab (?full=1) full screen and drops the parameter when switched off', async () => {
+    const user = userEvent.setup()
+    const { container } = open('/p/WEB/board?issue=WEB-1&full=1')
+    await user.click(await screen.findByRole('button', { name: 'Full screen' }))
+    expect(container.querySelector('.panel.full')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('?issue=WEB-1')
+  })
+
+  it('no longer forces full screen once switched in this tab (older history entries keep ?full=1)', async () => {
+    const user = userEvent.setup()
+    const first = open('/p/WEB/board?issue=WEB-1&full=1')
+    await user.click(await screen.findByRole('button', { name: 'Full screen' }))
+    first.unmount()
+    const back = open('/p/WEB/board?issue=WEB-1&full=1')
+    await screen.findByText('Hero section')
+    expect(back.container.querySelector('.panel.full')).toBeNull()
+  })
+
+  it('leaves F alone while typing, with ⌘/Ctrl (find), with a menu open and during a drag', async () => {
+    const user = userEvent.setup()
+    const { container } = open()
+    await screen.findByText('Hero section')
+    const isFull = () => !!container.querySelector('.panel.full')
+    await user.click(screen.getAllByRole('textbox')[0]!)
+    await user.keyboard('f')
+    expect(isFull()).toBe(false)
+    ;(document.activeElement as HTMLElement).blur()
+    await user.keyboard('{Meta>}f{/Meta}{Control>}f{/Control}')
+    expect(isFull()).toBe(false)
+    const menu = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' }))
+    await user.keyboard('f')
+    expect(isFull()).toBe(false)
+    menu.remove()
+    act(() => startPanelDrag(issue({ id: 4 }), 'FLUID'))
+    await user.keyboard('f')
+    expect(isFull()).toBe(false)
+    act(() => { endPanelDrag(false) })
+    await user.keyboard('f')
+    expect(isFull()).toBe(true)
+  })
+
+  it('has nothing to switch on phones', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {} }))
+    localStorage.setItem('kanban:panel-full', '1')
+    const { container } = open('/p/WEB/board?issue=WEB-1&full=1')
+    await screen.findByText('Hero section')
+    expect(screen.queryByRole('button', { name: /full screen/i })).toBeNull()
+    expect(container.querySelector('.panel.full')).toBeNull()
   })
 })

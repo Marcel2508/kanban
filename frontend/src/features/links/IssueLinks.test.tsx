@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { issue, issueDetail, projectData, sprint } from '../../test/fixtures'
 import { mockFetch, renderWithProviders } from '../../test/render'
+import { Toaster } from '../../components/ui'
+import { dragOver, dropOnto } from '../../test/panelDrop'
+import { endPanelDrag } from '../panel-drop/panelDrop'
 import IssueLinks from './IssueLinks'
 
 const epic = issue({ id: 1, title: 'Epic' })
@@ -52,7 +55,7 @@ describe('IssueLinks', () => {
     expect(row.textContent).toContain('OPS-7')
     expect(row.textContent).toContain('Operations')
     expect(row.textContent).toContain('Doing')
-    expect(within(row).getByRole('link').getAttribute('href')).toBe('/i/OPS-7')
+    expect(within(row).getByRole('link').getAttribute('href')).toBe('/i/OPS-7?full=1')
     expect(screen.getByRole('status').textContent).toContain('Blocked by OPS-7, SEC-2') // banner, also with the issue without access
     // an issue without access: its key, no title or link, but it can be removed
     const hiddenRow = screen.getByText('No access').closest('.link-row') as HTMLElement
@@ -90,5 +93,43 @@ describe('IssueLinks', () => {
     expect(row.textContent).toContain('done')
     expect(within(row).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull() // a finished blocker no longer blocks
+  })
+
+  describe('dropping a card', () => {
+    afterEach(() => { act(() => { endPanelDrag(false) }) })
+    const render = () => renderWithProviders(<><aside className="panel"><IssueLinks issue={issueDetail({ id: 1, key: 'WEB-1' })} data={projectData()} canEdit /></aside><Toaster /></>)
+    const group = (label: string) => screen.getByText(label, { selector: '.links-group-label' }).closest<HTMLElement>('.links-group')!
+    const posted = () => calls.filter((c) => c.method === 'POST').map((c) => JSON.parse(String(c.init?.body)))
+
+    it('on a group links with that group’s type', async () => {
+      render()
+      await screen.findByText('Blocked by')
+      dropOnto(group('Blocked by'), issue({ id: 5, key: 'WEB-5' }))
+      await waitFor(() => expect(posted()).toEqual([{ target_key: 'WEB-5', type: 'blocked_by' }]))
+      expect(await screen.findByText('WEB-1 is now blocked by WEB-5')).toBeTruthy()
+    })
+
+    it('beside the groups links as "relates", and that group lights up while it is there', async () => {
+      const { container } = render()
+      await screen.findByText('Relates to')
+      const section = container.querySelector<HTMLElement>('.drop-zone')!
+      dragOver(section, issue({ id: 5, key: 'WEB-5' }))
+      expect(section.className).toContain('drop-over')
+      expect(group('Relates to').className).toContain('drop-over') // where it will land
+      expect(group('Blocked by').className).not.toContain('drop-over')
+      act(() => { endPanelDrag(true) })
+      await waitFor(() => expect(posted()).toEqual([{ target_key: 'WEB-5', type: 'relates' }]))
+      expect(await screen.findByText('WEB-1 and WEB-5 are now linked')).toBeTruthy()
+    })
+
+    it('refuses an issue that is linked already', async () => {
+      const { container } = render()
+      await screen.findByText('Relates to')
+      const section = container.querySelector<HTMLElement>('.drop-zone')!
+      dragOver(section, issue({ id: 2, key: 'WEB-2' }))
+      expect(section.className).not.toMatch(/drop-(ok|over)/)
+      act(() => { endPanelDrag(true) })
+      expect(posted()).toEqual([])
+    })
   })
 })

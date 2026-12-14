@@ -4,6 +4,7 @@ import Layout from '../components/layout/Layout'
 import { Empty, ListSkeleton, Spinner, Toaster } from '../components/ui'
 import { useApplyTheme, useTheme } from '../features/theme/api'
 import { useIssue, useMe, useMeData, useSetupStatus } from '../hooks'
+import { issueBoardUrl } from '../lib/issueLink'
 import { I18nProvider, useDeviceLang, useT } from '../i18n'
 import LoginPage from '../pages/auth/LoginPage'
 import SetupPage from '../pages/auth/SetupPage'
@@ -90,15 +91,16 @@ function Home() {
   )
 }
 
-/** /i/WEB-12 → open the issue on its project's board. */
+/** /i/WEB-12 → open the issue on its project's board (?full=1, a new tab: full screen). */
 function IssueRedirect() {
   const { issueKey } = useParams()
   const navigate = useNavigate()
+  const { search } = useLocation()
   const t = useT()
   const issue = useIssue(issueKey)
   useEffect(() => {
-    if (issue.data) navigate(`/p/${issue.data.project_key}/board?issue=${issue.data.key}`, { replace: true })
-  }, [issue.data, navigate])
+    if (issue.data) navigate(issueBoardUrl(issue.data.project_key, issue.data.key, search), { replace: true })
+  }, [issue.data, navigate, search])
   if (issue.isError) return <div className="page"><Empty>{t('app.notFound')}</Empty></div>
   return <div className="center-screen"><Spinner /></div>
 }

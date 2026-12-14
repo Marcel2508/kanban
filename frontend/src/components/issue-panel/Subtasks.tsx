@@ -1,22 +1,37 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
-import { createIssue, type IssueDetail, type ProjectData } from '../../api'
-import { useRun } from '../../hooks'
+import { createIssue, updateIssue, type Issue, type IssueDetail, type ProjectData } from '../../api'
+import { useDropZone } from '../../features/panel-drop/panelDrop'
+import { takesSubtask } from '../../features/panel-drop/rules'
+import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { memberName } from '../../lib/format'
 import { laneTone } from '../../lib/lanes'
 import { SubtaskProgress } from '../issue/SubtaskProgress'
-import { Avatar, PriorityIcon, StatusDot } from '../ui'
+import { Avatar, PriorityIcon, StatusDot, toast } from '../ui'
 
-/** Subtask list with progress and an inline "add subtask" input (top-level issues only). */
+/**
+ * Subtask list with progress and an inline "add subtask" input (top-level issues only). A card dragged
+ * here from the board or backlog becomes a subtask (moving from another parent, if it has one).
+ */
 export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetail; data: ProjectData; canEdit: boolean; onChange: () => void }) {
   const t = useT()
   const location = useLocation()
+  const run = useRun()
+  const invalidate = useInvalidate()
+  const ref = useRef<HTMLDivElement>(null)
+  const adopt = async (d: Issue) => {
+    if (!(await run(() => updateIssue(d.key, { parent_id: issue.id }))).ok) return
+    toast(t('drop.subtask', { key: d.key, parent: issue.key }))
+    invalidate.issueChanged(issue.project_key, d.key, d.parent_key)
+    onChange()
+  }
+  const drop = useDropZone(ref, canEdit && issue.parent_id === null, (d) => takesSubtask(issue, d, data.issue_types), adopt)
   if (issue.parent_id !== null) return null
   return (
-    <>
+    <div ref={ref} className={`drop-zone ${drop ? `drop-${drop}` : ''}`}>
       <h3 className="panel-h">
         {t('issue.subtasks')}
         {issue.subtask_count > 0 && <SubtaskProgress done={issue.subtask_done} total={issue.subtask_count} />}
@@ -38,7 +53,7 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
           {canEdit && <SubtaskAdd projectKey={issue.project_key} parentId={issue.id} onAdded={onChange} />}
         </div>
       )}
-    </>
+    </div>
   )
 }
 

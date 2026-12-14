@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { DragDropContext, type BeforeCapture, type DropResult } from '@hello-pangea/dnd'
+import { DragDropContext, type BeforeCapture, type DragStart, type DropResult } from '@hello-pangea/dnd'
+import { endPanelDrag, startPanelDrag } from '../../features/panel-drop/panelDrop'
 import { createSprint, deleteSprint, qk, type Estimation, type Issue, type Sprint } from '../../api'
 import { confirmDialog } from '../../components/Dialog'
 import { confirmDetach, detachSubtask } from '../../components/issue/detachSubtask'
@@ -130,9 +131,11 @@ function Backlog() {
     if (parent && expanded.has(parent.id) && subs.has(parent.id)) flushSync(() => setDragParent(parent.id))
   }
 
+  // a row let go over the open issue's panel goes into the section under it (or nowhere), not into a list
+  const onDragStart = (s: DragStart) => startPanelDrag((issues.data ?? []).find((i) => i.key === s.draggableId), s.mode)
   const onDragEnd = async (r: DropResult) => {
     setDragParent(null)
-    if (!r.destination || !canEdit) return
+    if (endPanelDrag(r.reason === 'DROP') || !r.destination || !canEdit) return
     const issue = (issues.data ?? []).find((i) => i.key === r.draggableId)
     if (!issue || pinned.has(issue.id)) return
     if (r.source.droppableId === r.destination.droppableId && r.source.index === r.destination.index) return
@@ -221,7 +224,7 @@ function Backlog() {
 
       <FilterBar filter={filter} onChange={setFilter} members={data.members} versions={data.versions} labels={data.labels} types={data.issue_types} epics={epics.epics} epicsByDefault={support} lanes={data.lanes} shown={shown} total={total} />
 
-      <DragDropContext onBeforeCapture={onBeforeCapture} onDragEnd={onDragEnd}>
+      <DragDropContext onBeforeCapture={onBeforeCapture} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         <div className="backlog">
           {useSprints && openSprints.map((s) => {
             const id = sprintSectionId(s.id)

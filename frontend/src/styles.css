@@ -144,9 +144,9 @@ kbd {
 /* =========================================================================
    App shell
    ========================================================================= */
-.app { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+.app { --sidebar-w: 248px; display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
 .sidebar {
-  width: 248px; flex: none; display: flex; flex-direction: column; gap: 2px;
+  width: var(--sidebar-w); flex: none; display: flex; flex-direction: column; gap: 2px;
   background: var(--sidebar); border-right: 1px solid var(--border); padding: 12px 10px 10px;
   overflow-y: auto; overscroll-behavior: contain;
 }
@@ -1146,6 +1146,20 @@ details.disclosure > :not(summary) { padding: 0 14px 12px 30px; }
   .side-nav .nav-shortcuts { display: none; }
 }
 
+
+/* Full screen (header button / F, never on phones): the panel covers the page next to the sidebar, the
+   properties become a side rail and the content stays at a readable width on very wide screens. */
+.panel.full { left: var(--sidebar-w); width: auto; box-shadow: none; }
+.panel.full .panel-scroll, .panel.full .panel-top { padding-inline: max(32px, calc((100% - 1320px) / 2)); }
+@container panel (min-width: 900px) {
+  .panel.full .panel-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0 40px; align-items: start; }
+  .panel.full .panel-main { grid-area: 1 / 1; min-width: 0; }
+  .panel.full .panel-main > :first-child { margin-top: 0; }
+  .panel.full .panel-main .md { max-width: 80ch; }
+  .panel.full .panel-side { grid-area: 1 / 2; position: sticky; top: 0; }
+  .panel.full .panel-side .props { grid-template-columns: 1fr; margin-top: 0; }
+  .panel.full .panel-side .prop { grid-template-columns: 92px 1fr; }
+}
 
 /* ---- Large and ultra-wide screens (≥ 1800px). Nothing here applies at 1440 or on phones. ---- */
 /* The issue panel is a size container: its properties become a side rail once it is wide enough. */

@@ -8,6 +8,7 @@ import { EpicChip } from './EpicChip'
 import { TypeIcon, typeOf } from './Types'
 import { SubtaskProgress } from './SubtaskProgress'
 import { useT } from '../../i18n'
+import { issueClickProps } from '../../lib/issueLink'
 import '../../features/support/support.css'
 
 export interface IssueCardProps {
@@ -33,7 +34,7 @@ export function IssueCard({ issue, members, versions = [], labels = [], types = 
   return (
     <div
       className={`card prio-${issue.priority} ${dragging ? 'dragging' : ''} ${blockedBy?.length ? 'card-blocked' : ''}`}
-      onClick={onOpen}
+      {...issueClickProps(issue.key, onOpen)}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
     >
       <div className="card-top">

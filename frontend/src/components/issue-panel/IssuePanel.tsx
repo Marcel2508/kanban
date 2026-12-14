@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { withIssue } from '../../lib/issueLink'
+import { openIssueInNewTab, withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
 import type { IssueDetail, ProjectData } from '../../api'
 import IssueRefs from '../../features/gitlab/IssueRefs'
 import IssueLinks from '../../features/links/IssueLinks'
 import { useIssue, useMeData, useProject, useWindowEvent } from '../../hooks'
 import { errorText, useT } from '../../i18n'
-import { escapeLeavesField, overlayOpen } from '../../lib/keyboard'
+import { escapeLeavesField, isTypingEvent, overlayOpen } from '../../lib/keyboard'
 import { Picker, type PickerOption } from '../Picker'
-import { IconArrowUp, IconCopy, IconDots, IconEye, IconLink, IconTrash, IconX } from '../ui'
+import { IconArrowUp, IconCopy, IconDots, IconExternal, IconEye, IconLink, IconMaximize, IconMinimize, IconTrash, IconX } from '../ui'
+import { panelDragActive } from '../../features/panel-drop/panelDrop'
+import type { FullPanel } from './fullPanel'
 import { PanelLoading } from './PanelLoading'
 import { ActivityList } from './ActivityList'
 import { Attachments } from './Attachments'
@@ -23,23 +25,31 @@ import { TitleEditor } from './TitleEditor'
 import { useIssueActions } from './useIssueActions'
 import { CustomerBanner, customerOf } from '../../features/support/CustomerTicket'
 
+
 /**
- * Issue side panel (opened via ?issue=KEY). Lazy-loaded: it pulls in the Markdown
- * renderer and editor. Escape closes it unless a dialog/menu is open or the user is typing.
+ * Issue side panel (opened via ?issue=KEY), or full screen next to the sidebar (`full`). Lazy-loaded: it
+ * pulls in the Markdown renderer and editor. Escape closes it and F switches full screen, unless a
+ * dialog/menu is open or the user is typing.
  */
-export default function IssuePanel({ issueKey, onClose }: { issueKey: string; onClose: () => void }) {
+export default function IssuePanel({ issueKey, onClose, full }: { issueKey: string; onClose: () => void; full: FullPanel }) {
   const t = useT()
   const issue = useIssue(issueKey)
   const project = useProject(issue.data?.project_key)
 
   useWindowEvent('keydown', (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return
-    if (escapeLeavesField(e)) return
-    onClose()
+    if (e.defaultPrevented || overlayOpen()) return
+    if (e.key === 'Escape') {
+      if (!escapeLeavesField(e)) onClose()
+      return
+    }
+    if (e.key.toLowerCase() === 'f' && !full.mobile && !e.repeat && !panelDragActive() && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingEvent(e)) {
+      e.preventDefault()
+      full.toggle()
+    }
   })
 
   return (
-    <aside className="panel" aria-label={issueKey}>
+    <aside className={`panel ${full.full ? 'full' : ''}`} aria-label={issueKey}>
       {issue.isError ? (
         <div className="panel-pad">
           <div className="panel-top" style={{ padding: 0, border: 0 }}><span /><button className="icon-btn" onClick={onClose}><IconX /></button></div>
@@ -48,13 +58,13 @@ export default function IssuePanel({ issueKey, onClose }: { issueKey: string; on
       ) : !issue.data || !project.data ? (
         <PanelLoading onClose={onClose} />
       ) : (
-        <PanelBody issue={issue.data} data={project.data} onClose={onClose} />
+        <PanelBody issue={issue.data} data={project.data} onClose={onClose} full={full} />
       )}
     </aside>
   )
 }
 
-function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: ProjectData; onClose: () => void }) {
+function PanelBody({ issue, data, onClose, full }: { issue: IssueDetail; data: ProjectData; onClose: () => void; full: FullPanel }) {
   const t = useT()
   const location = useLocation()
   const me = useMeData()
@@ -65,10 +75,15 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
   const refresh = () => actions.refresh()
   const navigate = useNavigate()
 
-  const more: PickerOption[] = [{ value: 'duplicate', label: t('issue.duplicate'), icon: <IconCopy /> }]
-  if (issue.subtask_count > 0) more.push({ value: 'duplicateAll', label: t('issue.duplicateWithSubtasks'), icon: <IconCopy /> })
-  if (issue.parent_key) more.push({ value: 'detach', label: t('issue.detach'), icon: <IconArrowUp /> })
+  // phones have no tabs to speak of
+  const more: PickerOption[] = !full.mobile ? [{ value: 'newTab', label: t('issue.openNewTab'), icon: <IconExternal /> }] : []
+  if (canEdit) {
+    more.push({ value: 'duplicate', label: t('issue.duplicate'), icon: <IconCopy /> })
+    if (issue.subtask_count > 0) more.push({ value: 'duplicateAll', label: t('issue.duplicateWithSubtasks'), icon: <IconCopy /> })
+    if (issue.parent_key) more.push({ value: 'detach', label: t('issue.detach'), icon: <IconArrowUp /> })
+  }
   const onMore = async (v: string) => {
+    if (v === 'newTab') return openIssueInNewTab(issue.key)
     if (v === 'detach') return actions.detach()
     const key = await actions.duplicate(v === 'duplicateAll')
     if (key) navigate(withIssue(location.search, key), { state: nextPanelState(location.state) })
@@ -86,7 +101,12 @@ function PanelBody({ issue, data, onClose }: { issue: IssueDetail; data: Project
         <div className="panel-actions">
           <button className={`icon-btn ${watching ? 'on' : ''}`} title={watching ? t('issue.unwatch') : t('issue.watch')} aria-pressed={watching} onClick={() => actions.toggleWatch(watching)}><IconEye /></button>
           <button className="icon-btn" title={t('app.copyLink')} onClick={actions.copyLink}><IconLink /></button>
-          {canEdit && (
+          {!full.mobile && (
+            <button className="icon-btn" title={`${full.full ? t('issue.exitFull') : t('issue.full')} (F)`} aria-label={t('issue.full')} aria-pressed={full.full} onClick={full.toggle}>
+              {full.full ? <IconMinimize /> : <IconMaximize />}
+            </button>
+          )}
+          {more.length > 0 && (
             <Picker className="icon-btn" ariaLabel={t('issue.more')} align="right" width={250} value="" options={more} onChange={onMore}>
               <IconDots />
             </Picker>

@@ -42,8 +42,8 @@ describe('Markdown issue keys', () => {
     const Where = () => { const l = useLocation(); return <output>{l.pathname + l.search}</output> }
     const { container } = renderWithProviders(<><Markdown text={text} /><Where /></>, { route: '/p/WEB/backlog' })
     const ref = await screen.findByRole('link', { name: 'WEB-12' })
-    expect(ref.getAttribute('href')).toBe('/i/WEB-12')
-    expect(screen.getByRole('link', { name: 'WEB-15' }).getAttribute('href')).toBe('/i/WEB-15') // a pasted URL reads as its key
+    expect(ref.getAttribute('href')).toBe('/i/WEB-12?full=1')
+    expect(screen.getByRole('link', { name: 'WEB-15' }).getAttribute('href')).toBe('/i/WEB-15?full=1') // a pasted URL reads as its key
     expect(container.querySelectorAll('a.issue-ref')).toHaveLength(2)
     expect(container.querySelector('code')?.textContent).toBe('WEB-13')
     expect(screen.getByRole('link', { name: 'docs' }).getAttribute('target')).toBe('_blank')
@@ -61,7 +61,7 @@ describe('Markdown issue keys', () => {
     expect(container.querySelector('a a')).toBeNull()
     expect(screen.getByRole('link', { name: 'see WEB-6' }).getAttribute('href')).toBe('https://example.com')
     const own = screen.getByRole('link', { name: 'see here' })
-    expect(own.getAttribute('href')).toBe('/i/WEB-7')
+    expect(own.getAttribute('href')).toBe('/i/WEB-7?full=1')
     expect(own.classList.contains('is-key')).toBe(false)
     expect(screen.queryByRole('link', { name: 'WEB-8' })).toBeNull() // @WEB-8 is a mention
     vi.unstubAllGlobals()

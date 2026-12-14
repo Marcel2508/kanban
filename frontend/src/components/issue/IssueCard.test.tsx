@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Label } from '../../api'
 import { issue, member, version } from '../../test/fixtures'
 import { renderWithProviders } from '../../test/render'
 import { IssueCard } from './IssueCard'
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('IssueCard', () => {
   const members = [member({ user_id: 2, name: 'Ben Builder' })]
@@ -62,5 +64,21 @@ describe('IssueCard', () => {
     unmount()
     const stale = renderWithProviders(<IssueCard issue={issue({ label_ids: [42] })} members={[]} labels={labels} onOpen={() => {}} />)
     expect(stale.container.querySelector('.card-labels')).toBeNull()
+  })
+
+  it('opens on click; ⌘/Ctrl-click and the middle button open a new tab instead', () => {
+    const win = vi.fn()
+    vi.stubGlobal('open', win)
+    const onOpen = vi.fn()
+    const { container } = renderWithProviders(<IssueCard issue={issue({ key: 'WEB-7' })} members={members} onOpen={onOpen} />)
+    const card = container.querySelector('.card')!
+    fireEvent.click(card)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    fireEvent.click(card, { metaKey: true })
+    fireEvent.click(card, { ctrlKey: true })
+    fireEvent(card, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(win).toHaveBeenCalledTimes(3)
+    expect(win).toHaveBeenCalledWith('/i/WEB-7?full=1', '_blank', 'noopener')
   })
 })

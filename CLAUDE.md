@@ -111,14 +111,15 @@ api/         client.ts (api(), CSRF header, ApiError), queryKeys.ts (ALL React Q
              resource (auth, tokens, users, projects, sprints, versions, labels, issueTypes, issues)
 hooks/       queries, useInvalidate, useRun/useSubmit (mutation + toast/inline error), useMoveIssue, useOpenIssue
              (open an issue from search/notifications: panel over the current project page, else /i/KEY),
-             useProjectEvents (SSE), useWindowEvent (APP_EVENTS)
+             useProjectEvents (SSE), useWindowEvent (APP_EVENTS), useMobileLayout
 lib/         pure, tested logic: calendar (YYYY-MM-DD day math, typed-date parsing), dates, epics, estimates, filters,
-             format, issueLink (issueHere), issueKeys (keys in text, remark plugin), keyboard (isTypingEvent, escapeLeavesField), lanes, markdown, projectKey,
+             format, issueLink (issueHere, panel URLs, new tab: ⌘/Ctrl/middle click → /i/KEY?full=1), issueKeys (keys in text, remark plugin), keyboard (isTypingEvent, escapeLeavesField), lanes, markdown, projectKey,
              ranking, roles, viewport (MOBILE_MEDIA, isMobileLayout, isCoarsePointer), clipboard
 i18n/        de.ts (source of keys), en.ts (typed against de), index.tsx (merges feature dicts, errorText, formatDate)
 components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx (link to a mentioned issue), Picker.tsx (Picker + Select), DatePicker.tsx (every date
              field), Dialog.tsx (confirmDialog + DialogHost), Settings.tsx (PageTabs, SettingsSection, SettingsRow,
-             SaveBar, SecretInput, useSettingsForm), issue/, issue-panel/, layout/ (Sidebar, SearchModal,
+             SaveBar, SecretInput, useSettingsForm), issue/, issue-panel/ (fullPanel.ts: full screen, device setting
+             + ?full=1), layout/ (Sidebar, SearchModal,
              panelHistory, shortcuts), markdown/, sprint/
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,
@@ -127,8 +128,11 @@ features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where 
              TicketView; German texts use "Sie"), support (team side: CustomersTab, CustomerTicket panel parts,
              CustomersAdmin). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden
              epics, release flags, PDF options: all in the URL), Filters, Timeline, RoadmapList (phones), Pdf.tsx
-             (print view + browser print dialog, no PDF library)
-test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicker.ts (pickDate)
+             (print view + browser print dialog, no PDF library). panel-drop/: dragging board cards / backlog rows
+             onto the open issue panel (panelDrop.ts: pointer tracking, drop zones via useDropZone, autoscroll;
+             rules.ts: which section takes which issue; pages call startPanelDrag/endPanelDrag)
+test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicker.ts (pickDate), panelDrop.ts
+             (dragOver/dropOnto a panel section)
 ```
 
 ## Conventions & rules

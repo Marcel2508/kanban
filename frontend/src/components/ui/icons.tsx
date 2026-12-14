@@ -27,6 +27,8 @@ export const IconEyeOff = ({ size = 16 }: { size?: number }) => (
 )
 export const IconEye = () => <I><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></I>
 export const IconLink = () => <I><path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" /></I>
+export const IconMaximize = () => <I><path d="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5L7 9" /></I>
+export const IconMinimize = () => <I><path d="M13.5 2.5L9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M3 9.5h3.5V13" /></I>
 export const IconPencil = () => <I><path d="M10.5 2.5l3 3-8 8h-3v-3zM9 4l3 3" /></I>
 export const IconTrash = () => <I><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9" /></I>
 export const IconSearch = () => <I><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5l3 3" /></I>

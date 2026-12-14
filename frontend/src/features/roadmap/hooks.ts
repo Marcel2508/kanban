@@ -1,11 +1,10 @@
 // Roadmap mutations (optimistic where dragging) and small UI hooks.
 
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { createVersion, qk, updateIssue, updateVersion, type Issue, type ProjectData, type Version } from '../../api'
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
-import { isMobileLayout, MOBILE_MEDIA } from '../../lib/viewport'
 import { ZOOMS, type Zoom } from './scale'
 
 export type EpicDatePatch = { start_date?: string | null; target_date?: string | null }
@@ -52,18 +51,6 @@ export function useRoadmapActions(projectKey: string) {
   }, [run, invalidate, projectKey, t])
 
   return { patchEpic, moveRelease, addRelease }
-}
-
-const subscribeMobile = (cb: () => void) => {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
-  const mq = window.matchMedia(MOBILE_MEDIA)
-  mq.addEventListener?.('change', cb)
-  return () => mq.removeEventListener?.('change', cb)
-}
-
-/** Whether the mobile layout is active (updates when the window is resized or the phone turned). */
-export function useMobileLayout(): boolean {
-  return useSyncExternalStore(subscribeMobile, isMobileLayout, () => false)
 }
 
 const ZOOM_KEY = 'roadmap.zoom'

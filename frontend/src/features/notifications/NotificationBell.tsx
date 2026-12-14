@@ -5,6 +5,7 @@ import { qk, type Lang } from '../../api'
 import { useOpenIssue, useRun } from '../../hooks'
 import { formatDate, relativeTime, useLang, useT, type TKey } from '../../i18n'
 import { startOfDay } from '../../lib/dates'
+import { newTabClickProps, openIssueInNewTab } from '../../lib/issueLink'
 import { isMobileLayout } from '../../lib/viewport'
 import { Avatar, IconInbox } from '../../components/ui'
 import { markRead, useNotifications, useUnreadCount, type NotificationItem } from './api'
@@ -112,10 +113,15 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
     if ((await run(() => markRead({ all: true }))).ok) refresh()
   }
 
-  const openItem = async (it: NotificationItem) => {
+  const openItem = async (it: NotificationItem, newTab = false) => {
     const sameIssue = (list.data?.items ?? []).filter((x) => !x.read && x.issue_key === it.issue_key).map((x) => x.id)
     if (sameIssue.length) {
       markRead({ ids: sameIssue }).then(refresh).catch(() => {})
+    }
+    // a new tab leaves the list open, like a link opened in the background
+    if (newTab) {
+      openIssueInNewTab(it.issue_key)
+      return
     }
     onClose()
     openIssue(it.issue_key)
@@ -161,23 +167,26 @@ function NotificationPopover({ anchor, onClose }: { anchor: HTMLElement | null; 
   )
 }
 
-function Group({ label, items, onOpen, lang }: { label: string; items: NotificationItem[]; onOpen: (i: NotificationItem) => void; lang: Lang }) {
+function Group({ label, items, onOpen, lang }: { label: string; items: NotificationItem[]; onOpen: (i: NotificationItem, newTab: boolean) => void; lang: Lang }) {
   return (
     <section className="notif-group">
       <div className="notif-group-label">{label}</div>
-      {items.map((it) => <Row key={it.id} it={it} onOpen={() => onOpen(it)} lang={lang} />)}
+      {items.map((it) => <Row key={it.id} it={it} onOpen={(newTab) => onOpen(it, newTab)} lang={lang} />)}
     </section>
   )
 }
 
-function Row({ it, onOpen, lang }: { it: NotificationItem; onOpen: () => void; lang: Lang }) {
+function Row({ it, onOpen, lang }: { it: NotificationItem; onOpen: (newTab: boolean) => void; lang: Lang }) {
   const t = useT()
   const actor = it.actor_name || t('notif.someone')
   const known = KNOWN_KINDS.includes(it.kind)
   const template = t((known ? `notif.kind.${it.kind}` : 'notif.kind.generic') as TKey)
   const showQuote = it.detail && it.kind !== 'status'
   return (
-    <button className={`notif-row ${it.read ? '' : 'unread'}`} onClick={onOpen}>
+    <button
+      className={`notif-row ${it.read ? '' : 'unread'}`}
+      {...newTabClickProps(onOpen)}
+    >
       {it.actor_id ? <Avatar id={it.actor_id} name={actor} size={28} /> : <span className="notif-system">{actor.slice(0, 2).toUpperCase()}</span>}
       <span className="notif-body">
         <span className="notif-text">

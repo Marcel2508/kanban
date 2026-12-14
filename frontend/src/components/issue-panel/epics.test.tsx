@@ -14,6 +14,9 @@ import CreateIssueModal from '../issue/CreateIssueModal'
 import { DialogHost } from '../Dialog'
 import { makeT } from '../../i18n'
 import { pickDate } from '../../test/datePicker'
+import { dragOver, dropOnto } from '../../test/panelDrop'
+import { endPanelDrag } from '../../features/panel-drop/panelDrop'
+import { Toaster } from '../ui'
 
 const type = (p: Partial<IssueType>): IssueType => ({ id: 1, project_id: 1, name: 'Task', icon: 'task', color: 'blue', position: 0, is_default: false, is_epic: false, ...p })
 const TASK = type({ id: 1, is_default: true })
@@ -144,6 +147,25 @@ describe('epic panel', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect((input as HTMLInputElement).value).toBe(''))
     expect(fetchMock.calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  })
+
+  it('takes a card dropped on its issues and refreshes the epic it left', async () => {
+    const client = testQueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const { container } = renderWithProviders(<><aside className="panel"><EpicChildren issue={epic} data={data} canEdit /></aside><Toaster /></>, { client })
+    const zone = container.querySelector<HTMLElement>('.drop-zone')!
+    // a subtask follows its parent's epic, an issue already in it has nowhere to go
+    dragOver(zone, issue({ id: 21, parent_id: 5 }))
+    expect(zone.className).not.toMatch(/drop-(ok|over)/)
+    act(() => { endPanelDrag(false) })
+    dragOver(zone, issue({ id: 2, epic_id: 10 }))
+    expect(zone.className).not.toMatch(/drop-(ok|over)/)
+    act(() => { endPanelDrag(false) })
+
+    dropOnto(zone, issue({ id: 20, key: 'WEB-2', epic_id: 8, epic_key: 'WEB-8' }))
+    await waitFor(() => expect(body('PATCH', '/api/issues/WEB-2')).toEqual({ epic_id: 10 }))
+    expect(await screen.findByText('WEB-2 is now in WEB-10')).toBeTruthy()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.issue('WEB-8') })
   })
 
   it('asks before an epic stops being one or an issue becomes one', async () => {

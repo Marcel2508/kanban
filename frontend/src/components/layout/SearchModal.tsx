@@ -3,6 +3,7 @@ import type { SearchHit } from '../../api'
 import { TypeIcon } from '../issue/Types'
 import { useOpenIssue, useSearch } from '../../hooks'
 import { useT } from '../../i18n'
+import { issueClickProps } from '../../lib/issueLink'
 import { Avatar, IconSearch, Modal, PriorityIcon, StatusDot } from '../ui'
 
 /** Debounce for search-as-you-type. */
@@ -85,7 +86,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
               className={`search-item ${idx === cur ? 'sel' : ''} ${i.status_tone === 'done' ? 'done' : ''}`}
               // mousemove, not mouseenter: rows scrolled under a resting pointer must not steal the keyboard selection
               onMouseMove={() => idx !== cur && setSel(idx)}
-              onClick={() => go(i)}
+              {...issueClickProps(i.key, () => go(i))}
             >
               <span className="search-icons" aria-hidden>
                 <TypeIcon icon={i.type_icon ?? undefined} color={i.type_color ?? undefined} title={i.type_name ?? undefined} keepSpace />

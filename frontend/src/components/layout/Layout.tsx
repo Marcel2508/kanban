@@ -11,6 +11,8 @@ import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
 import { DialogHost } from '../Dialog'
+import { withoutPanel } from '../../lib/issueLink'
+import { useFullPanel } from '../issue-panel/fullPanel'
 import { PanelLoading } from '../issue-panel/PanelLoading'
 import { IconMenu, IconSearch } from '../ui'
 import { SearchModal } from './SearchModal'
@@ -42,6 +44,7 @@ export default function Layout() {
   useEffect(() => setNavOpen(false), [location.pathname])
 
   const openIssue = params.get('issue')
+  const fullPanel = useFullPanel()
   const closeIssue = () => {
     // Opened by a push from this page: go back, so the next "back" leaves the page as expected.
     const depth = panelDepth(location.state)
@@ -50,9 +53,7 @@ export default function Layout() {
       navigate(-depth)
       return
     }
-    const next = new URLSearchParams(params)
-    next.delete('issue')
-    setParams(next, { replace: true })
+    setParams(new URLSearchParams(withoutPanel(location.search)), { replace: true })
   }
 
   const signOut = async () => {
@@ -62,7 +63,7 @@ export default function Layout() {
   }
 
   return (
-    <div className={`app ${openIssue ? 'has-panel' : ''}`}>
+    <div className={`app ${openIssue ? 'has-panel' : ''} ${openIssue && fullPanel.full ? 'full-panel' : ''}`}>
       <header className="mobile-bar">
         <button className="icon-btn" aria-label={t('nav.menu')} onClick={() => setNavOpen(true)}><IconMenu /></button>
         <div className="brand">
@@ -83,13 +84,14 @@ export default function Layout() {
         onLogout={signOut}
       />
 
-      <main className="main">
+      {/* a full screen panel covers the page: keep its controls out of the tab order */}
+      <main className="main" inert={!!openIssue && fullPanel.full}>
         <Outlet />
       </main>
 
       {openIssue && (
-        <Suspense fallback={<aside className="panel" aria-label={openIssue}><PanelLoading onClose={closeIssue} /></aside>}>
-          <IssuePanel key={openIssue} issueKey={openIssue} onClose={closeIssue} />
+        <Suspense fallback={<aside className={`panel ${fullPanel.full ? 'full' : ''}`} aria-label={openIssue}><PanelLoading onClose={closeIssue} /></aside>}>
+          <IssuePanel key={openIssue} issueKey={openIssue} onClose={closeIssue} full={fullPanel} />
         </Suspense>
       )}
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
