@@ -34,7 +34,9 @@ cd backend  && gofmt -l . && go vet ./... && go test -count=1 ./...
 cd frontend && npx tsc -p . --noEmit && npm test && npm run build
 ```
 
-CI: `.github/workflows/ci.yml` (Go from `go.mod`, Node 24; image: PRs build it, main pushes `:latest`) and `.gitlab-ci.yml` (`golang:1.27`,
+CI: `.github/workflows/ci.yml` (Go from `go.mod`, Node 24; image: PRs build it, main pushes `:latest`; tests of
+pushes and the owner's PRs on a self-hosted runner when `vars.SELF_HOSTED_RUNNER` is true, fork PRs and write-token
+jobs always GitHub-hosted; actions pinned to commit SHAs) and `.gitlab-ci.yml` (`golang:1.27`,
 `node:24-alpine`, image via the runner's Docker socket). Releases: a pushed tag `vX.Y.Z` runs `release.yml` (GitHub
 release with `make dist` binaries + `make release-notes`, image `:X.Y.Z` via `.github/push-image.sh`) and the GitLab
 release jobs. Image tags on both: main → `:latest`, tag `vX.Y.Z` → `:X.Y.Z`, nothing else.
