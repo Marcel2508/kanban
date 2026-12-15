@@ -1,13 +1,12 @@
 import { DragDropContext, Draggable, Droppable, type DraggableProvided, type DraggableStateSnapshot, type DropResult } from '@hello-pangea/dnd'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../../components/layout/panelHistory'
 import type { Issue, IssueDetail, ProjectData } from '../../api'
-import { missingClone } from '../../components/issue-panel/SortableRows'
 import { useDropZone } from '../panel-drop/panelDrop'
 import { takesLink } from '../panel-drop/rules'
-import { useInvalidate, useIssuesWithClosed, useProjects, useRun } from '../../hooks'
+import { useInvalidate, useIssuesWithClosed, usePointerDuringDrag, useProjects, useRun } from '../../hooks'
 import { IssueRef } from '../../components/issue/IssueRef'
 import { projectOfKey } from '../../lib/issueKeys'
 import { useT, type TKey } from '../../i18n'
@@ -16,10 +15,10 @@ import { Picker } from '../../components/Picker'
 import { IconChevronDown, IconEyeOff, IconPlus, IconX, StatusDot, toast } from '../../components/ui'
 import { createLink, deleteLink, LINK_KINDS, type LinkKind } from './api'
 import { IconLock } from './BlockedBadge'
-import { computeBlocked, linkDrop, linksOf, useLinkCandidates, useProjectLinks, useRetypeLink, type LinkEntry } from './hooks'
+import { computeBlocked, groupAt, linkDrop, linksOf, useLinkCandidates, useProjectLinks, useRetypeLink, type LinkEntry } from './hooks'
 import './links.css'
 
-/** The message after a card was dropped on a link group (or beside them: relates). */
+/** The message after a link got its kind: a card dropped on a group (beside them: relates) or a link moved to one. */
 const DROP_TOAST: Record<LinkKind, TKey> = {
   blocks: 'drop.link.blocks',
   blocked_by: 'drop.link.blocked_by',
@@ -45,6 +44,12 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
   const [adding, setAdding] = useState(false)
   const [kind, setKind] = useState<LinkKind>('relates')
   const [dragFrom, setDragFrom] = useState<LinkKind | null>(null)
+  // The group a dragged link goes to is the one under the pointer (the drag library would go by the row's
+  // box and grow the group it is over, so going back to the start would still land in it).
+  const list = useRef<HTMLDivElement>(null)
+  const locate = useCallback((x: number, y: number) => groupAt(list.current, x, y), [])
+  const pointer = usePointerDuringDrag(locate, null)
+  const target = pointer.value !== dragFrom ? pointer.value : null
   const retype = useRetypeLink(projectKey, issue)
   const projects = useProjects()
   const candidateIssues = useLinkCandidates(projectKey, projects.data, adding)
@@ -119,7 +124,14 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
         : <Link to={withIssue(location.search, e.otherKey)} state={nextPanelState(location.state)}>{body}</Link>
     }
     return (
-      <div ref={p.innerRef} {...p.draggableProps} {...p.dragHandleProps} className={`link-row ${f?.hidden ? 'is-hidden' : ''} ${snap.isDragging ? 'dragging' : ''}`}>
+      <div
+        ref={p.innerRef}
+        {...p.draggableProps}
+        // let go over another group: no flight back to where it came from, it shows up there
+        style={snap.isDropAnimating && target ? { ...p.draggableProps.style, transitionDuration: '0.001s' } : p.draggableProps.style}
+        {...p.dragHandleProps}
+        className={`link-row ${f?.hidden ? 'is-hidden' : ''} ${snap.isDragging ? 'dragging' : ''}`}
+      >
         {content}
         {canEdit && (
           <button className="icon-btn" title={t('links.remove')} aria-label={t('links.remove')} onClick={() => remove(e.id, e.otherKey, f?.hidden)}>
@@ -132,8 +144,9 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
 
   // optimistic: the row shows in its new group at once, back where it was if the server refuses
   const moveLink = async (r: DropResult) => {
+    const d = linkDrop(entries, r, pointer.current())
+    pointer.stop()
     setDragFrom(null)
-    const d = linkDrop(entries, r)
     if (!d || !(await retype(d.entry.id, d.to))) return
     toast(t(DROP_TOAST[d.to], { key: issue.key, other: d.entry.otherKey }))
     refresh(d.entry.otherKey)
@@ -166,27 +179,20 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
         {t('links.title')} {entries.length > 0 && <span className="count">{entries.length}</span>}
       </h3>
       {entries.length > 0 && (
-        // a row dragged onto another group changes the link's type (its own group takes no drop: no order there)
-        <DragDropContext onDragStart={(d) => setDragFrom(d.source.droppableId as LinkKind)} onDragEnd={moveLink}>
-          <div className="links-list">
+        // a row dragged onto another group changes the link's type; no group takes it as a place in a
+        // list (there is no order inside a group), the pointer decides
+        <DragDropContext onDragStart={(d) => { setDragFrom(d.source.droppableId as LinkKind); pointer.start() }} onDragEnd={moveLink}>
+          <div ref={list} className="links-list">
             {LINK_KINDS.map((k) => {
               const rows = entries.filter((e) => e.kind === k)
               if (rows.length === 0) return null
               return (
                 // let go on the section but beside the groups: the card lands in "relates", so that group lights up
-                <LinkGroup key={k} enabled={canEdit} takes={takes} onDrop={(d) => linkDropped(d, k)} lit={k === 'relates' && drop === 'over'}>
+                <LinkGroup key={k} kind={k} enabled={canEdit} takes={takes} onDrop={(d) => linkDropped(d, k)} lit={k === 'relates' && drop === 'over'}>
                   <div className="links-group-label">{kindLabel(k)}</div>
-                  <Droppable
-                    droppableId={k}
-                    isDropDisabled={!canEdit || dragFrom === k}
-                    renderClone={(p, snap, rubric) => {
-                      // the links may change under a running drag (a live update): never draw a missing one
-                      const e = entries.find((x) => String(x.id) === rubric.draggableId)
-                      return e ? linkRow(e, p, snap) : missingClone(p)
-                    }}
-                  >
-                    {(dp, snap) => (
-                      <div ref={dp.innerRef} {...dp.droppableProps} className={`links-rows ${snap.isDraggingOver ? 'drag-over' : ''}`}>
+                  <Droppable droppableId={k} isDropDisabled>
+                    {(dp) => (
+                      <div ref={dp.innerRef} {...dp.droppableProps} className={`links-rows ${target === k ? 'drag-over' : ''}`}>
                         {rows.map((e, index) => (
                           <Draggable key={e.id} draggableId={String(e.id)} index={index} isDragDisabled={!canEdit || !!e.foreign?.hidden}>
                             {(p, snap) => linkRow(e, p, snap)}
@@ -243,8 +249,8 @@ export default function IssueLinks({ issue, data, canEdit }: { issue: IssueDetai
 }
 
 /** A group of links (one type): a card dropped on it gets a link of that type. */
-function LinkGroup({ enabled, takes, onDrop, lit, children }: { enabled: boolean; takes: (d: Issue) => boolean; onDrop: (d: Issue) => void; lit: boolean; children: ReactNode }) {
+function LinkGroup({ kind, enabled, takes, onDrop, lit, children }: { kind: LinkKind; enabled: boolean; takes: (d: Issue) => boolean; onDrop: (d: Issue) => void; lit: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const drop = useDropZone(ref, enabled, takes, onDrop)
-  return <div ref={ref} className={`links-group drop-sub ${drop === 'over' || lit ? 'drop-over' : ''}`}>{children}</div>
+  return <div ref={ref} data-link-kind={kind} className={`links-group drop-sub ${drop === 'over' || lit ? 'drop-over' : ''}`}>{children}</div>
 }

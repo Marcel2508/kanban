@@ -13,7 +13,7 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
   const qc = useQueryClient()
   const run = useRun()
   const invalidate = useInvalidate()
-  const detachSubtask = useDetachSubtask()
+  const detachFromPanel = useDetachSubtask()
 
   /** Refetch everything the issue appears in (or store a fresh detail directly). */
   const refresh = (fresh?: IssueDetail) => {
@@ -67,7 +67,7 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
     const parent = [qk.issues(issue.project_key), qk.issuesWithClosed(issue.project_key)]
       .map((k) => qc.getQueryData<Issue[]>(k)?.find((i) => i.id === issue.parent_id))
       .find(Boolean)
-    await detachSubtask(issue, issue.parent_key, parent?.epic_id)
+    await detachFromPanel(issue, issue.parent_key, parent?.epic_id)
   }
 
   const copyLink = async () => {

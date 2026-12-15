@@ -47,7 +47,8 @@ export function mockFetch(routes: Record<string, unknown | ((init: RequestInit |
     calls.push({ method, url, init })
     const route = routes[`${method} ${url}`] ?? routes[url]
     if (route === undefined) return new Response(JSON.stringify({ error: 'not_found', message: url }), { status: 404 })
-    const body = typeof route === 'function' ? (route as (i: RequestInit | undefined) => unknown)(init) : route
+    // a route function may return a Promise: a test can hold the answer back until it resolves it
+    const body = await (typeof route === 'function' ? (route as (i: RequestInit | undefined) => unknown)(init) : route)
     if (body instanceof Response) return body
     return new Response(body === null ? '' : JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }

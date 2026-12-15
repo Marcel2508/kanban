@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', f.fn)
 })
 afterEach(() => vi.unstubAllGlobals())
+const refused = () => new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })
 const patches = (url: string) => f.calls.filter((c) => c.method === 'PATCH' && c.url === url).map((c) => JSON.parse(String(c.init?.body)))
 
 describe('pulling a subtask out of its parent’s list', () => {
@@ -45,14 +46,23 @@ describe('pulling a subtask out of its parent’s list', () => {
   it('asks, then detaches it keeping the parent’s epic and links it to the parent', async () => {
     const confirm = vi.fn(() => true)
     vi.stubGlobal('confirm', confirm) // confirmDialog without a DialogHost
-    const onChange = vi.fn()
-    renderWithProviders(<><Subtasks issue={parent} data={data} canEdit onChange={onChange} /><Toaster /></>)
+    renderWithProviders(<><Subtasks issue={parent} data={data} canEdit onChange={() => {}} /><Toaster /></>)
     fireEvent.click(screen.getByRole('button', { name: 'pull out WEB-4' }))
-    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(await screen.findByText('WEB-4 is now an issue of its own')).toBeTruthy()
     expect(confirm).toHaveBeenCalledWith('Detach as a separate issue?')
     expect(patches('/api/issues/WEB-4')).toEqual([{ parent_id: null, epic_id: 10 }])
     expect(f.calls.some((c) => c.method === 'POST' && c.url === '/api/issues/WEB-4/links')).toBe(true)
-    expect(await screen.findByText('WEB-4 is now an issue of its own')).toBeTruthy()
+  })
+
+  it('says why when the server refuses, and links nothing', async () => {
+    vi.stubGlobal('confirm', () => true)
+    f = mockFetch({ 'PATCH /api/issues/WEB-4': refused(), 'GET /api/projects/WEB/issues': [] })
+    vi.stubGlobal('fetch', f.fn)
+    renderWithProviders(<><Subtasks issue={parent} data={data} canEdit onChange={() => {}} /><Toaster /></>)
+    fireEvent.click(screen.getByRole('button', { name: 'pull out WEB-4' }))
+    await waitFor(() => expect(document.querySelector('.toast-err')).toBeTruthy())
+    expect(screen.queryByText('WEB-4 is now an issue of its own')).toBeNull()
+    expect(f.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
   it('changes nothing when the question is cancelled', async () => {
@@ -74,5 +84,22 @@ describe('pulling an issue out of an epic’s list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(patches('/api/issues/WEB-3')).toEqual([{ epic_id: null }, { epic_id: 10 }]))
     expect(screen.queryByText('WEB-3 is no longer in WEB-10')).toBeNull()
+  })
+
+  it('says why when Undo is refused', async () => {
+    const epic = issueDetail({ id: 10, key: 'WEB-10', type_id: 7, children: [issue({ id: 3, key: 'WEB-3', epic_id: 10 })] })
+    let undo = false
+    f = mockFetch({
+      'PATCH /api/issues/WEB-3': () => (undo ? refused() : issueDetail({ id: 3, key: 'WEB-3' })),
+      'GET /api/projects/WEB/issues': [],
+    })
+    vi.stubGlobal('fetch', f.fn)
+    renderWithProviders(<><EpicChildren issue={epic} data={data} canEdit /><Toaster /></>)
+    fireEvent.click(screen.getByRole('button', { name: 'pull out WEB-3' }))
+    await screen.findByText('WEB-3 is no longer in WEB-10')
+    undo = true
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(document.querySelector('.toast-err')).toBeTruthy())
+    expect(patches('/api/issues/WEB-3')).toEqual([{ epic_id: null }, { epic_id: 10 }])
   })
 })

@@ -274,6 +274,7 @@ export const en: Record<keyof typeof de, string> = {
   'epic.new': 'New issue in epic',
   'epic.inOther': 'in {e}',
   'epic.remove': 'Remove from epic',
+  'epic.removed': '{key} is no longer in {epic}',
   'epic.show': 'Show epics',
   'epic.filterNone': 'Without epic',
   'issue.created': 'Created',

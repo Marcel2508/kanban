@@ -272,7 +272,7 @@ func (svc *Service) CreateLink(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	defer tx.Rollback()
-	if exists, err := linkExists(tx, typ, src.ID, dst.ID, 0); err != nil {
+	if exists, err := linkExists(tx, typ, src.ID, dst.ID); err != nil {
 		return err
 	} else if exists {
 		return errLinkExists
@@ -315,14 +315,32 @@ func (svc *Service) CreateLink(w http.ResponseWriter, r *http.Request, u *domain
 
 var errLinkExists = httpx.NewError(409, "link_exists", "these issues are already linked this way")
 
-// linkExists tells whether src and dst are already linked with typ (relates either way round),
-// apart from link exceptID.
-func linkExists(q store.Querier, typ string, srcID, dstID, exceptID int64) (bool, error) {
+// linkExists tells whether src and dst are already linked with typ (relates either way round).
+func linkExists(q store.Querier, typ string, srcID, dstID int64) (bool, error) {
 	var n int
-	err := q.QueryRow(`SELECT COUNT(*) FROM issue_links WHERE id != ? AND type = ?
+	err := q.QueryRow(`SELECT COUNT(*) FROM issue_links WHERE type = ?
 		AND ((source_id = ? AND target_id = ?) OR (type = 'relates' AND source_id = ? AND target_id = ?))`,
-		exceptID, typ, srcID, dstID, dstID, srcID).Scan(&n)
+		typ, srcID, dstID, dstID, srcID).Scan(&n)
 	return n > 0, err
+}
+
+// storedLink reads link id again inside tx: its type, source and creation time, or 404 when it is gone
+// or no longer joins the two issues linkEnds found (link ids are reused after the highest is deleted).
+func storedLink(tx store.Querier, id int64, ends [2]*domain.IssueSummary) (typ string, sourceID int64, createdAt string, err error) {
+	var targetID int64
+	err = tx.QueryRow(`SELECT type, source_id, target_id, created_at FROM issue_links WHERE id = ?`, id).
+		Scan(&typ, &sourceID, &targetID, &createdAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, "", httpx.ErrNotFound
+	}
+	if err != nil {
+		return "", 0, "", err
+	}
+	a, b := ends[0].ID, ends[1].ID
+	if !(sourceID == a && targetID == b) && !(sourceID == b && targetID == a) {
+		return "", 0, "", httpx.ErrNotFound
+	}
+	return typ, sourceID, createdAt, nil
 }
 
 // linkEnds loads a link (its stored type and its two issues, source first) and u's role in their
@@ -414,14 +432,8 @@ func (svc *Service) UpdateLink(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	defer tx.Rollback()
-	// Read it again inside the transaction: it may have been changed or removed meanwhile (its two
-	// issues stay the same, only the type and direction can differ).
-	var oldType, createdAt string
-	var oldSrcID int64
-	err = tx.QueryRow(`SELECT type, source_id, created_at FROM issue_links WHERE id = ?`, id).Scan(&oldType, &oldSrcID, &createdAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return httpx.ErrNotFound
-	}
+	// Its type and direction may have changed meanwhile.
+	oldType, oldSrcID, createdAt, err := storedLink(tx, id, ends)
 	if err != nil {
 		return err
 	}
@@ -440,7 +452,7 @@ func (svc *Service) UpdateLink(w http.ResponseWriter, r *http.Request, u *domain
 		httpx.WriteJSON(w, 200, link)
 		return nil
 	}
-	if exists, err := linkExists(tx, typ, src.ID, dst.ID, id); err != nil {
+	if exists, err := linkExists(tx, typ, src.ID, dst.ID); err != nil {
 		return err
 	} else if exists {
 		return errLinkExists
@@ -475,16 +487,24 @@ func (svc *Service) DeleteLink(w http.ResponseWriter, r *http.Request, u *domain
 	if err != nil {
 		return err
 	}
-	typ, ends, _, err := svc.linkEnds(u, id)
+	_, ends, _, err := svc.linkEnds(u, id)
 	if err != nil {
 		return err
 	}
-	src, dst := ends[0], ends[1]
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// Its type and direction may have changed meanwhile.
+	typ, srcID, _, err := storedLink(tx, id, ends)
+	if err != nil {
+		return err
+	}
+	src, dst := ends[0], ends[1]
+	if srcID != src.ID {
+		src, dst = dst, src
+	}
 	if _, err := tx.Exec(`DELETE FROM issue_links WHERE id = ?`, id); err != nil {
 		return err
 	}

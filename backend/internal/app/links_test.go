@@ -488,6 +488,63 @@ func TestLinksChangeType(t *testing.T) {
 		}
 	}
 	f.member.must("PATCH", "/api/links/999999", map[string]any{"issue_key": a.Key, "type": "relates"}, 404, nil)
+	for name, body := range map[string]any{"no body": nil, "no issue_key": map[string]any{"type": "relates"}, "not an object": []int{1}} {
+		if code, data := f.member.do("PATCH", "/api/links/"+itoa(l.ID), body); code != 400 {
+			t.Errorf("%s: %d %s", name, code, data)
+		}
+	}
+}
+
+// The aliases of the other side (duplicated_by …) store the link the right way round, and only a real
+// change touches both issues.
+func TestLinksChangeTypeAliasesAndUpdatedAt(t *testing.T) {
+	f := newFixture(t)
+	a := f.createIssue(f.member, map[string]any{"title": "A"})
+	b := f.createIssue(f.member, map[string]any{"title": "B"})
+	var l domain.IssueLink
+	f.member.must("POST", "/api/issues/"+a.Key+"/links", map[string]any{"target_key": b.Key, "type": "relates"}, 201, &l)
+	const old = "2000-01-01T00:00:00Z"
+	age := func() {
+		t.Helper()
+		if _, err := f.app.db.Exec(`UPDATE issues SET updated_at = ? WHERE id IN (?, ?)`, old, a.ID, b.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	touched := func() (bool, bool) { return f.issue(a.Key).UpdatedAt != old, f.issue(b.Key).UpdatedAt != old }
+
+	age()
+	var got domain.IssueLink
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": a.Key, "type": "duplicated_by"}, 200, &got)
+	if got.Type != "duplicates" || got.SourceKey != b.Key || got.TargetKey != a.Key {
+		t.Fatalf("duplicated_by = %+v", got)
+	}
+	if ta, tb := touched(); !ta || !tb {
+		t.Fatalf("updated_at after a change: A %v, B %v", ta, tb)
+	}
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": b.Key, "type": "is_blocked_by"}, 200, &got)
+	if got.Type != "blocks" || got.SourceKey != a.Key || got.TargetKey != b.Key {
+		t.Fatalf("is_blocked_by = %+v", got)
+	}
+
+	age()
+	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": a.Key, "type": "blocks"}, 200, nil)
+	if ta, tb := touched(); ta || tb {
+		t.Fatalf("updated_at after no change: A %v, B %v", ta, tb)
+	}
+
+	// removing it afterwards records the stored direction: A blocks B
+	f.member.must("DELETE", "/api/links/"+itoa(l.ID), nil, 200, nil)
+	removed := func(key string) string {
+		for _, ac := range f.issue(key).Activities {
+			if ac.Action == "link_removed" {
+				return ac.Field
+			}
+		}
+		return ""
+	}
+	if ra, rb := removed(a.Key), removed(b.Key); ra != "blocks" || rb != "blocked_by" {
+		t.Fatalf("link_removed: A %q, B %q", ra, rb)
+	}
 }
 
 func TestLinksChangeTypeAcrossProjects(t *testing.T) {
@@ -504,10 +561,47 @@ func TestLinksChangeTypeAcrossProjects(t *testing.T) {
 	// as an OPS viewer she reads the other end: she may change it from WEB, not from OPS
 	f.admin.must("PUT", "/api/projects/OPS/members/"+itoa(f.uid["mia"]), map[string]any{"role": "viewer"}, 200, nil)
 	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": ops.Key, "type": "blocks"}, 403, nil)
+
+	var webProject, opsProject struct {
+		Project domain.Project `json:"project"`
+	}
+	f.admin.must("GET", "/api/projects/WEB", nil, 200, &webProject)
+	f.admin.must("GET", "/api/projects/OPS", nil, 200, &opsProject)
+	webCh, opsCh := f.app.hub.Subscribe(webProject.Project.ID), f.app.hub.Subscribe(opsProject.Project.ID)
+	defer f.app.hub.Unsubscribe(webProject.Project.ID, webCh)
+	defer f.app.hub.Unsubscribe(opsProject.Project.ID, opsCh)
+
 	var got domain.IssueLink
 	f.member.must("PATCH", "/api/links/"+itoa(l.ID), map[string]any{"issue_key": web.Key, "type": "blocked_by"}, 200, &got)
-	if got.SourceKey != ops.Key || got.TargetKey != web.Key || got.Type != "blocks" {
-		t.Fatalf("changed = %+v", got)
+	if got.SourceKey != ops.Key || got.TargetKey != web.Key || got.Type != "blocks" ||
+		got.Foreign == nil || got.Foreign.Key != ops.Key || got.Foreign.Title != "Server upgrade" || got.Foreign.Hidden {
+		t.Fatalf("changed = %+v foreign %+v", got, got.Foreign)
+	}
+	for _, c := range []struct {
+		ch  chan realtime.Event
+		key string
+	}{{webCh, web.Key}, {opsCh, ops.Key}} {
+		timeout := time.After(3 * time.Second)
+	wait:
+		for {
+			select {
+			case e := <-c.ch:
+				if e.Type == realtime.TypeIssue && e.IssueKey == c.key {
+					break wait
+				}
+			case <-timeout:
+				t.Fatalf("no issue event for %q", c.key)
+			}
+		}
+	}
+	var opsHistory []domain.Activity
+	for _, ac := range f.issue(ops.Key).Activities {
+		if ac.Action == "link_changed" {
+			opsHistory = append(opsHistory, ac)
+		}
+	}
+	if len(opsHistory) != 1 || opsHistory[0].Field != "blocks" || opsHistory[0].OldValue != "relates" || opsHistory[0].NewValue != web.Key {
+		t.Fatalf("OPS history = %+v", opsHistory)
 	}
 }
 

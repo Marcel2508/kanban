@@ -71,12 +71,23 @@ export function retyped(l: IssueLink, issueId: number, kind: LinkKind): IssueLin
   return { ...l, type, source_id: src.id, source_key: src.key, target_id: dst.id, target_key: dst.key }
 }
 
-/** A link row let go on another group (droppable id = link kind): the link and its new type, else null. */
-export function linkDrop(entries: LinkEntry[], r: Pick<DropResult, 'reason' | 'draggableId' | 'destination'>): { entry: LinkEntry; to: LinkKind } | null {
-  const to = r.destination?.droppableId as LinkKind | undefined
+/** A link row let go with the pointer over another group (`over`): the link and its new type, else null. */
+export function linkDrop(entries: LinkEntry[], r: Pick<DropResult, 'reason' | 'draggableId'>, over: LinkKind | null): { entry: LinkEntry; to: LinkKind } | null {
   const entry = entries.find((e) => String(e.id) === r.draggableId)
-  if (r.reason !== 'DROP' || !to || !entry || to === entry.kind) return null
-  return { entry, to }
+  if (r.reason !== 'DROP' || !over || !entry || over === entry.kind) return null
+  return { entry, to: over }
+}
+
+/** Half the gap between two link groups: the pointer in it still counts for the nearer group. */
+const GROUP_SLACK = 5
+
+/** The link group (element with data-link-kind inside `list`) under the point (x, y), else null. */
+export function groupAt(list: HTMLElement | null, x: number, y: number): LinkKind | null {
+  for (const el of list?.querySelectorAll<HTMLElement>('[data-link-kind]') ?? []) {
+    const b = el.getBoundingClientRect()
+    if (x >= b.left && x <= b.right && y >= b.top - GROUP_SLACK && y <= b.bottom + GROUP_SLACK) return el.dataset.linkKind as LinkKind
+  }
+  return null
 }
 
 /**
@@ -89,10 +100,13 @@ export function useRetypeLink(projectKey: string, issue: { id: number; key: stri
   return async (linkId: number, to: LinkKind): Promise<boolean> => {
     const key = qk.links(projectKey)
     await qc.cancelQueries({ queryKey: key }) // a refetch landing later would undo the move on screen
-    const before = qc.getQueryData<IssueLink[]>(key)
+    const original = qc.getQueryData<IssueLink[]>(key)?.find((l) => l.id === linkId)
     qc.setQueryData<IssueLink[]>(key, (ls) => ls?.map((l) => (l.id === linkId ? retyped(l, issue.id, to) : l)))
     if ((await run(() => updateLink(linkId, issue.key, to))).ok) return true
-    qc.setQueryData(key, before)
+    // Only this link goes back (other links may have changed meanwhile); the refetch replaces the one
+    // that was cancelled above.
+    if (original) qc.setQueryData<IssueLink[]>(key, (ls) => ls?.map((l) => (l.id === linkId ? original : l)))
+    qc.invalidateQueries({ queryKey: key })
     return false
   }
 }

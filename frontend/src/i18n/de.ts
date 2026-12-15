@@ -279,6 +279,7 @@ export const de = {
   'epic.new': 'Neues Ticket im Epic',
   'epic.inOther': 'in {e}',
   'epic.remove': 'Aus dem Epic nehmen',
+  'epic.removed': '{key} ist nicht mehr in {epic}',
   'epic.show': 'Epics anzeigen',
   'epic.filterNone': 'Ohne Epic',
   'issue.created': 'Erstellt',

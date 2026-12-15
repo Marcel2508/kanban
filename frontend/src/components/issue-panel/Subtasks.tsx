@@ -33,11 +33,9 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
   }
   const drop = useDropZone(ref, canEdit && issue.parent_id === null, (d) => takesSubtask(issue, d, data.issue_types), adopt)
   const reorder = usePanelReorder(issue, 'subtasks')
-  const detachSubtask = useDetachSubtask()
+  const detachFromPanel = useDetachSubtask()
   // pulled out of the list: like the parent's other subtasks it belonged to the parent's epic, it keeps it
-  const detach = async (s: Issue) => {
-    if (await detachSubtask({ key: s.key, project_key: issue.project_key }, issue.key, issue.epic_id)) onChange()
-  }
+  const detach = (s: Issue) => void detachFromPanel({ key: s.key, project_key: issue.project_key }, issue.key, issue.epic_id)
   if (issue.parent_id !== null) return null
   return (
     <div ref={ref} className={`drop-zone ${drop ? `drop-${drop}` : ''}`}>

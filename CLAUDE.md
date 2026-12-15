@@ -111,7 +111,8 @@ api/         client.ts (api(), CSRF header, ApiError), queryKeys.ts (ALL React Q
              resource (auth, tokens, users, projects, sprints, versions, labels, issueTypes, issues)
 hooks/       queries, useInvalidate, useRun/useSubmit (mutation + toast/inline error), useMoveIssue, useOpenIssue
              (open an issue from search/notifications: panel over the current project page, else /i/KEY),
-             useProjectEvents (SSE), useWindowEvent (APP_EVENTS), useMobileLayout
+             useProjectEvents (SSE), useWindowEvent (APP_EVENTS), useMobileLayout,
+             usePointerDuringDrag (where the pointer is during a @hello-pangea/dnd drag: link group, outside a list)
 lib/         pure, tested logic: calendar (YYYY-MM-DD day math, typed-date parsing), dates, epics, estimates, filters,
              format, issueLink (issueHere, panel URLs, new tab: ⌘/Ctrl/middle click → /i/KEY?full=1), issueKeys (keys in text, remark plugin), keyboard (isTypingEvent, escapeLeavesField), lanes, markdown, projectKey,
              ranking, roles, viewport (MOBILE_MEDIA, isMobileLayout, isCoarsePointer), clipboard

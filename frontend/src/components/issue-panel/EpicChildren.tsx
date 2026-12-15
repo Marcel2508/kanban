@@ -52,7 +52,7 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
   // pulled out of the list: leaves the epic, like ✕; the message can put it back
   const dragOut = async (c: Issue) => {
     if (!(await setEpic(c.key, null))) return
-    toast(t('drop.epicOut', { key: c.key, epic: issue.key }), 'ok', { label: t('app.undo'), run: () => void setEpic(c.key, issue.id) })
+    toast(t('epic.removed', { key: c.key, epic: issue.key }), 'ok', { label: t('app.undo'), run: () => void setEpic(c.key, issue.id) })
   }
 
   return (
