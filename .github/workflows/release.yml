@@ -2,10 +2,10 @@
 #   - a GitHub release with the commits since the previous tag, binaries for Linux/macOS (amd64, arm64) and SHA256SUMS
 #   - the Docker image ghcr.io/<owner>/<repo>:X.Y.Z (linux/amd64 + linux/arm64); :latest follows main (ci.yml)
 #
-# Tests and binaries run on the self-hosted runner (repository variable SELF_HOSTED_RUNNER=true, see ci.yml)
-# with a read-only token. Publishing (write tokens, docker --privileged) runs on a GitHub-hosted runner, in the
-# environment "release": give it a required reviewer and the deployment tag rule v* in Settings → Environments
-# to approve every release by hand.
+# Tests, binaries and the image run on the self-hosted runner (repository variable SELF_HOSTED_RUNNER=true, see
+# ci.yml). The image job runs in the environment "release": give it a required reviewer and the deployment tag
+# rule v* in Settings → Environments to approve every release by hand. Creating the GitHub release (contents:
+# write, needs the gh CLI) stays on a GitHub-hosted runner.
 name: Release
 
 on:
@@ -60,14 +60,30 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
-    needs: binaries
-    runs-on: ubuntu-latest
+  image:
+    needs: test
+    runs-on: ${{ vars.SELF_HOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 60
     environment: release
     permissions:
-      contents: write   # create the release
+      contents: read
       packages: write   # push to ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Docker image
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        run: .github/push-image.sh "${VERSION#v}"
+
+  publish:
+    needs: [binaries, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # create the release
     env:
       VERSION: ${{ github.ref_name }}
     steps:
@@ -79,12 +95,6 @@ jobs:
         with:
           name: dist
           path: dist
-
-      - name: Docker image
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: .github/push-image.sh "${VERSION#v}"
-
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

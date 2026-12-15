@@ -2,9 +2,9 @@
 # Image: a pull request only checks that it builds; main pushes ghcr.io/<owner>/<repo>:latest.
 #
 # Runners: with the repository variable SELF_HOSTED_RUNNER=true, pushes (main, release tags) and pull requests
-# that the repository owner opens from a branch of this repository run the tests on a self-hosted runner.
-# Everything else, above all pull requests from forks, runs on GitHub-hosted runners, and so do the jobs that
-# hold write tokens. Without the variable (forks of this project) everything runs GitHub-hosted.
+# that the repository owner opens from a branch of this repository run on a self-hosted runner (Docker with
+# buildx). Pull requests from forks always run on GitHub-hosted runners with a read-only token. Without the
+# variable (forks of this project) everything runs GitHub-hosted.
 # A fork pull request runs its own copy of this file, so the real guard for the self-hosted runner is the
 # repository setting "Require approval for all external contributors": never approve a fork pull request that
 # changes .github/.
@@ -76,7 +76,7 @@ jobs:
   image-check:
     if: ${{ !inputs.skip_image && github.event_name == 'pull_request' }}
     needs: [backend, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SELF_HOSTED_RUNNER == 'true' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner)) && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,7 +87,7 @@ jobs:
   image-push:
     if: ${{ !inputs.skip_image && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [backend, frontend]
-    runs-on: ubuntu-latest   # holds a packages: write token and runs docker --privileged (QEMU)
+    runs-on: ${{ vars.SELF_HOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 60
     permissions:
       contents: read

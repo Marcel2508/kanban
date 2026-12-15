@@ -213,10 +213,10 @@ All tools, JSON configuration for other clients and the REST endpoints: [docs/AP
 
 GitHub Actions (`.github/workflows/`) runs the backend and frontend tests on every push and pull request. A pull
 request also checks that the Docker image builds; the main branch publishes it as `ghcr.io/marcel2508/kanban:latest`
-(linux/amd64 and arm64). With the repository variable `SELF_HOSTED_RUNNER=true` the tests and release binaries of
-pushes and of the owner's own pull requests run on a self-hosted runner; pull requests from forks and every job with
-write access stay on GitHub-hosted runners (set "Require approval for all external contributors" under Settings →
-Actions). A release is a pushed version tag:
+(linux/amd64 and arm64). With the repository variable `SELF_HOSTED_RUNNER=true`, pushes and the owner's own pull
+requests (tests, image, release binaries) run on a self-hosted runner with Docker and buildx; pull requests from forks
+stay on GitHub-hosted runners with a read-only token (set "Require approval for all external contributors" under
+Settings → Actions). A release is a pushed version tag:
 
 ```bash
 git tag v1.2.0 && git push origin v1.2.0      # v1.2.0-rc.1 makes a pre-release
