@@ -243,8 +243,9 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
   `viewer` (vic), `outsider` (otto). `c.must(method, path, body, wantStatus, &out)`, `c.do`, `c.upload`,
   `newToken`, `e.bearerClient`. `TEST_LOGS=1` shows server logs.
 - Feature packages: `storetest.Open(t)` (migrated temp DB + row builders), `clock.NewFake`, `blob.NewMemory`.
-- `go test -race ./...` takes 10+ minutes for `internal/app` (use `make test-backend`); for a quick loop run the
-  touched package with `-run`.
+- `go test -race ./...` takes about 2 minutes for `internal/app` (use `make test-backend`); for a quick loop run the
+  touched package with `-run`. Its `TestMain` sets `auth.PasswordCost = bcrypt.MinCost`: at the default cost the
+  password hashing in the fixtures took most of the time under `-race` (20+ minutes on a CI runner).
 
 **Frontend** (Vitest, default environment `node`)
 - Component tests start with `// @vitest-environment jsdom`.

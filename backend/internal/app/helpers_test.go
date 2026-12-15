@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"kanban/internal/auth"
 	"kanban/internal/domain"
 	"kanban/internal/settings"
 	"kanban/internal/store"
@@ -17,6 +18,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 const testPassword = "password123"
@@ -292,6 +295,9 @@ func attachmentFilesOnDisk(t *testing.T, e *tenv) []string {
 }
 
 func TestMain(m *testing.M) {
+	// Cheap password hashes: at the default cost, the hashing in each fixture made most of the suite's run time
+	// under -race (about 0.5 s per hash).
+	auth.PasswordCost = bcrypt.MinCost
 	// Keep test output readable (e.g. "smtp not configured" notices).
 	if os.Getenv("TEST_LOGS") == "" {
 		log.SetOutput(io.Discard)

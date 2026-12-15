@@ -31,11 +31,16 @@ import (
 // SessionCookie is the name of the session cookie.
 const SessionCookie = "kanban_session"
 
-// dummyHash is compared against when a login name does not exist (constant-time-ish login).
-var dummyHash = func() string {
-	h, _ := bcrypt.GenerateFromPassword([]byte("dummy-password-for-timing"), bcrypt.DefaultCost)
+// PasswordCost is the bcrypt cost of new password hashes. Tests lower it to bcrypt.MinCost: under the race
+// detector one hash at the default cost takes about half a second, and every test fixture makes several.
+var PasswordCost = bcrypt.DefaultCost
+
+// dummyHash is compared against when a login name does not exist (constant-time-ish login). It is made on
+// first use, with PasswordCost, so that it takes as long as checking a real hash.
+var dummyHash = sync.OnceValue(func() string {
+	h, _ := bcrypt.GenerateFromPassword([]byte("dummy-password-for-timing"), PasswordCost)
 	return string(h)
-}()
+})
 
 const sessionTTL = 30 * 24 * time.Hour
 
@@ -203,7 +208,7 @@ func validatePassword(p string) error {
 }
 
 func hashPassword(p string) (string, error) {
-	b, err := bcrypt.GenerateFromPassword([]byte(p), bcrypt.DefaultCost)
+	b, err := bcrypt.GenerateFromPassword([]byte(p), PasswordCost)
 	return string(b), err
 }
 
@@ -350,7 +355,7 @@ func (svc *Service) Login(w http.ResponseWriter, r *http.Request) error {
 	if !usable {
 		// Unknown user or SSO-only account: still spend the bcrypt time so response
 		// timing does not reveal which accounts exist.
-		hash = dummyHash
+		hash = dummyHash()
 	}
 	// Always run bcrypt (also for unknown logins) so timing does not reveal which accounts exist.
 	pwOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) == nil && usable
