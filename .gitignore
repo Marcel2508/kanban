@@ -9,3 +9,11 @@ data/
 backend/kanban
 *.tsbuildinfo
 backend/cmd/kanban/kanban
+.claude/
+scripts/
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+/dist/

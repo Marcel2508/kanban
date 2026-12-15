@@ -1,20 +1,28 @@
+# Optional build arguments:
+#   VERSION     release version (git tag, e.g. v1.2.0): shown in the app and by `kanban version`
+#   SOURCE_URL  where this build's source code is published (AGPL §13 "Source code" link)
+
 # ---- frontend ----
 FROM node:24-alpine3.24 AS web
+ARG VERSION=""
+ARG SOURCE_URL=""
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build
+RUN APP_VERSION="${VERSION#v}" VITE_SOURCE_URL="$SOURCE_URL" npm run build
 
 # ---- backend (embeds the frontend build) ----
 FROM golang:1.27-alpine3.24 AS build
+ARG VERSION=""
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 RUN rm -rf web/dist && mkdir -p web/dist
 COPY --from=web /src/frontend/dist/ ./web/dist/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/kanban ./cmd/kanban
+RUN CGO_ENABLED=0 go build -trimpath \
+      -ldflags="-s -w -X kanban/internal/app.version=${VERSION:-dev}" -o /out/kanban ./cmd/kanban
 
 # ---- runtime ----
 FROM alpine:3.24

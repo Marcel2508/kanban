@@ -4,9 +4,11 @@
 #  test:frontend  typecheck, vitest, production build
 #  build:image    builds the Docker image and pushes it to the project's
 #                 container registry ($CI_REGISTRY_IMAGE):
-#                   default branch → :<short-sha> and :latest
-#                   git tag v1.2.3  → :<short-sha> and :v1.2.3
+#                   default branch → :latest
+#                   git tag v1.2.3  → :1.2.3 (v1.2.3-rc.1 → :1.2.3-rc.1)
 #                   merge requests → build only (no push)
+#  release:binaries / release:create  (version tags only) Linux/macOS binaries in the generic package
+#                 registry and a GitLab release with the commits since the previous tag
 #
 # build:image uses the Docker daemon of the runner (mounted /var/run/docker.sock, or a
 # DOCKER_HOST provided by the runner configuration).
@@ -14,6 +16,7 @@
 stages:
   - test
   - build
+  - release
 
 workflow:
   rules:
@@ -53,14 +56,20 @@ test:frontend:
     - npm ci --cache .npm --prefer-offline --no-audit --no-fund
     - npx tsc -p . --noEmit
     - npm test
-    - npm run build
+    - APP_VERSION="${CI_COMMIT_TAG#v}" npm run build
+  artifacts:
+    paths: [frontend/dist/]
+    expire_in: 1 day
 
 build:image:
   stage: build
   image: docker:27
   variables:
     IMAGE: $CI_REGISTRY_IMAGE
-  needs: [test:backend, test:frontend]
+  needs:
+    - job: test:backend
+    - job: test:frontend
+      artifacts: false
   before_script:
     # Use the Docker daemon the runner provides: preferably the host socket mounted into the job
     # (config.toml: volumes = ["/var/run/docker.sock:/var/run/docker.sock"]), otherwise a DOCKER_HOST
@@ -79,25 +88,87 @@ build:image:
         --label org.opencontainers.image.source="$CI_PROJECT_URL" \
         --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
         --label org.opencontainers.image.created="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        -t "$IMAGE:$CI_COMMIT_SHORT_SHA" .
-    - |
-      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
-        echo "Merge request: image built, not pushed."
-        exit 0
-      fi
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+        --build-arg VERSION="$CI_COMMIT_TAG" \
+        -t "$IMAGE:ci-$CI_JOB_ID" .
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then
-        docker tag "$IMAGE:$CI_COMMIT_SHORT_SHA" "$IMAGE:$CI_COMMIT_TAG"
-        docker push "$IMAGE:$CI_COMMIT_TAG"
+        tag="${CI_COMMIT_TAG#v}"
+      elif [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        tag=latest
+      else
+        echo "Merge request: image built, not pushed."
+        docker image rm "$IMAGE:ci-$CI_JOB_ID" >/dev/null
+        exit 0
       fi
-    - |
-      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
-        docker tag "$IMAGE:$CI_COMMIT_SHORT_SHA" "$IMAGE:latest"
-        docker push "$IMAGE:latest"
-      fi
+      echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+      docker tag "$IMAGE:ci-$CI_JOB_ID" "$IMAGE:$tag"
+      docker image rm "$IMAGE:ci-$CI_JOB_ID" >/dev/null
+      docker push "$IMAGE:$tag"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
+
+# ---- releases (tags v1.2.3, v1.2.3-rc.1) ----
+
+.release-rules: &release-rules
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+
+variables:
+  PACKAGE_URL: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/kanban/${CI_COMMIT_TAG}
+
+release:binaries:
+  stage: release
+  image: golang:1.27
+  <<: *release-rules
+  needs: [test:frontend, build:image]   # frontend/dist from test:frontend (built with the tag's version)
+  variables:
+    GIT_DEPTH: 0
+    GOFLAGS: -mod=readonly
+  script:
+    - git fetch --tags --force --quiet
+    - mkdir -p backend/web/dist && cp -R frontend/dist/. backend/web/dist/
+    - make dist VERSION="$CI_COMMIT_TAG"
+    - make --no-print-directory release-notes VERSION="$CI_COMMIT_TAG" > release-notes.md
+    - |
+      for f in dist/kanban-*.tar.gz dist/SHA256SUMS; do
+        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+          --upload-file "$f" "$PACKAGE_URL/$(basename "$f")"
+        echo "uploaded $(basename "$f")"
+      done
+  artifacts:
+    paths: [release-notes.md]
+    expire_in: 1 day
+
+release:create:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  <<: *release-rules
+  needs: [release:binaries]
+  script:
+    - echo "Creating release $CI_COMMIT_TAG"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: $CI_COMMIT_TAG
+    description: release-notes.md
+    assets:
+      links:
+        - name: kanban-$CI_COMMIT_TAG-linux-amd64.tar.gz
+          url: $PACKAGE_URL/kanban-$CI_COMMIT_TAG-linux-amd64.tar.gz
+          link_type: package
+        - name: kanban-$CI_COMMIT_TAG-linux-arm64.tar.gz
+          url: $PACKAGE_URL/kanban-$CI_COMMIT_TAG-linux-arm64.tar.gz
+          link_type: package
+        - name: kanban-$CI_COMMIT_TAG-darwin-amd64.tar.gz
+          url: $PACKAGE_URL/kanban-$CI_COMMIT_TAG-darwin-amd64.tar.gz
+          link_type: package
+        - name: kanban-$CI_COMMIT_TAG-darwin-arm64.tar.gz
+          url: $PACKAGE_URL/kanban-$CI_COMMIT_TAG-darwin-arm64.tar.gz
+          link_type: package
+        - name: SHA256SUMS
+          url: $PACKAGE_URL/SHA256SUMS
+          link_type: other
+        - name: Docker image (tag without the v)
+          url: $CI_PROJECT_URL/container_registry
+          link_type: image

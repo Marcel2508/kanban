@@ -27,15 +27,19 @@ docker compose up -d --build
 bin/kanban help         # serve (default) | import <jira|openproject|json> | export json | version
 ```
 
-Fast checks before finishing any change (CI runs the same minus gofmt):
+Fast checks before finishing any change (GitHub CI runs the same, with `go test -race`):
 
 ```bash
 cd backend  && gofmt -l . && go vet ./... && go test -count=1 ./...
 cd frontend && npx tsc -p . --noEmit && npm test && npm run build
 ```
 
-CI (`.gitlab-ci.yml`): `golang:1.27` and `node:24-alpine`, then builds/pushes the image via the runner's Docker
-socket. `go.mod` says `go 1.27.0`; keep it at a version the CI image and the Dockerfile (`golang:1.27-alpine`) have.
+CI: `.github/workflows/ci.yml` (Go from `go.mod`, Node 24; image: PRs build it, main pushes `:latest`) and `.gitlab-ci.yml` (`golang:1.27`,
+`node:24-alpine`, image via the runner's Docker socket). Releases: a pushed tag `vX.Y.Z` runs `release.yml` (GitHub
+release with `make dist` binaries + `make release-notes`, image `:X.Y.Z` via `.github/push-image.sh`) and the GitLab
+release jobs. Image tags on both: main → `:latest`, tag `vX.Y.Z` → `:X.Y.Z`, nothing else.
+The version reaches the build as `VERSION` (Makefile, Dockerfile build arg → Go ldflags, `APP_VERSION` for Vite).
+`go.mod` says `go 1.27.0`; keep it at a version the CI images and the Dockerfile (`golang:1.27-alpine`) have.
 
 ## Local instance with data (manual checks, screenshots)
 

@@ -1,0 +1,78 @@
+# A pushed tag vX.Y.Z (or vX.Y.Z-rc.1, a pre-release) runs the tests, then publishes:
+#   - a GitHub release with the commits since the previous tag, binaries for Linux/macOS (amd64, arm64) and SHA256SUMS
+#   - the Docker image ghcr.io/<owner>/<repo>:X.Y.Z (linux/amd64 + linux/arm64); :latest follows main (ci.yml)
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      packages: write   # declared by ci.yml's image job (skipped here)
+    with:
+      image: false
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release
+      packages: write   # push to ghcr.io
+    env:
+      VERSION: ${{ github.ref_name }}
+      SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # release notes: commits since the previous tag
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Version
+        id: v
+        run: |
+          case "$VERSION" in
+            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Binaries
+        env:
+          VITE_SOURCE_URL: ${{ env.SOURCE_URL }}
+        run: |
+          make web VERSION="$VERSION"
+          make dist VERSION="$VERSION"
+          ls -l dist
+
+      - name: Docker image
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .github/push-image.sh "${VERSION#v}"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.v.outputs.prerelease }}
+        run: |
+          flags=""
+          [ "$PRERELEASE" = true ] && flags="--prerelease"
+          make --no-print-directory release-notes VERSION="$VERSION" > notes.md
+          gh release create "$VERSION" dist/kanban-*.tar.gz dist/SHA256SUMS \
+            --title "$VERSION" --notes-file notes.md --generate-notes --verify-tag $flags

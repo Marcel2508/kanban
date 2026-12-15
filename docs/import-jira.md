@@ -122,7 +122,7 @@ privacy settings, in Jira Server through *email visibility* (“hidden” for ev
 2. Map the unmapped ones with `--user-map` (Jira username, email or display name = Kanban username or email):
 
 ```bash
---user-map 'jdoe=john,Anna Schmidt=anna@company.com,m.mueller=marcel'
+--user-map 'jdoe=john,Anna Schmidt=anna@company.com,m.mueller=max'
 ```
 
 People who left (deactivated in Jira, or named `[X] Name`) are never created (an existing Kanban account is still

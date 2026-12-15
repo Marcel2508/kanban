@@ -5,3 +5,6 @@ bin
 data
 .env
 .git
+.claude
+scripts
+dist

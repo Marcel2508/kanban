@@ -28,7 +28,7 @@ import (
 	"syscall"
 )
 
-// version can be set at build time: -ldflags "-X main.version=1.2.3".
+// version is set at build time: -ldflags "-X kanban/internal/app.version=v1.2.3" (Dockerfile, make dist).
 var version = "dev"
 
 func versionString() string {

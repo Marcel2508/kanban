@@ -94,7 +94,7 @@ License: [AGPL-3.0-or-later](LICENSE)
 ## Installation (Docker Compose)
 
 ```bash
-git clone ssh://git@git.marcel-aust.de:2222/marcel.aust/kanboard.git kanban && cd kanban
+git clone https://github.com/Marcel2508/kanban.git && cd kanban
 cp .env.example .env          # optional: set SETUP_TOKEN (recommended for internet-facing instances)
 docker compose up -d --build
 ```
@@ -102,8 +102,10 @@ docker compose up -d --build
 Then open `http://localhost:8080` and go through the **initial setup**: create the administrator and optionally the first project.
 Everything else is configured afterwards in the admin menu.
 
-Instead of building locally you can use the prebuilt image from the GitLab registry: in `docker-compose.yml` remove
-`build: .` and set `image: <registry>/marcel.aust/kanboard:latest`, then run `docker compose pull && docker compose up -d`.
+Instead of building locally you can use the prebuilt image (linux/amd64 and arm64): in `docker-compose.yml` remove
+`build: .` and set `image: ghcr.io/marcel2508/kanban:1.2.0` (a release; `:latest` follows the main branch), then run
+`docker compose pull && docker compose up -d`. Without Docker, download the binary for Linux or macOS from the
+[releases](https://github.com/Marcel2508/kanban/releases) and run `DATA_DIR=./data ./kanban`.
 
 The container runs as a non-root user, with a read-only file system and without Linux capabilities.
 
@@ -207,18 +209,25 @@ All tools, JSON configuration for other clients and the REST endpoints: [docs/AP
 - The test suite includes a dedicated security suite. Among other things it verifies that every route is classified and that nothing
   is reachable without signing in, from other projects, or as a viewer.
 
-## CI/CD (GitLab)
+## CI/CD and releases
 
-`.gitlab-ci.yml` runs backend and frontend tests on every push and builds the Docker image:
+GitHub Actions (`.github/workflows/`) runs the backend and frontend tests on every push and pull request. A pull
+request also checks that the Docker image builds; the main branch publishes it as `ghcr.io/marcel2508/kanban:latest`
+(linux/amd64 and arm64). A release is a pushed version tag:
 
-| Trigger | Image tags in the project's container registry |
-|---|---|
-| Push to the default branch | `:<short-sha>`, `:latest` |
-| Git tag (e.g. `v1.2.0`) | `:<short-sha>`, `:v1.2.0` |
-| Merge request | built, but not pushed |
+```bash
+git tag v1.2.0 && git push origin v1.2.0      # v1.2.0-rc.1 makes a pre-release
+```
 
-The image build uses the runner's Docker daemon: either the socket mounted into the jobs
-(`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in `config.toml`) or a `DOCKER_HOST` provided by the runner.
+The tag's workflow runs the tests again, then publishes a GitHub release (commits since the previous tag, binaries for
+Linux and macOS on amd64/arm64, `SHA256SUMS`) and the image `ghcr.io/marcel2508/kanban:1.2.0`. The version comes
+from the tag: the app shows it, `kanban version` prints it.
+
+`.gitlab-ci.yml` does the same on a GitLab instance: tests, the image in the project's container registry (`:latest`
+from the default branch, `:1.2.0` from tag `v1.2.0`) and, for version tags, a GitLab release with the binaries in
+the generic package registry. The image build uses the runner's Docker
+daemon: either the socket mounted into the jobs (`volumes = ["/var/run/docker.sock:/var/run/docker.sock"]` in
+`config.toml`) or a `DOCKER_HOST` provided by the runner.
 
 ## Development
 

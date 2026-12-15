@@ -6,7 +6,7 @@
  * deployments MUST point this to their own repository — set VITE_SOURCE_URL at build time
  * (e.g. `VITE_SOURCE_URL=https://git.example.com/you/kanboard npm run build`).
  */
-export const SOURCE_URL: string = import.meta.env.VITE_SOURCE_URL || 'https://git.marcel-aust.de/marcel.aust/kanboard'
+export const SOURCE_URL: string = import.meta.env.VITE_SOURCE_URL || 'https://github.com/Marcel2508/kanban'
 
 /** App version from package.json (injected by vite.config.ts). */
 export const APP_VERSION: string = __APP_VERSION__
