@@ -1,18 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
-import { qk } from '../../api'
+import { changePassword, logout, qk } from '../../api'
 import { ApiError } from '../../api/client'
 import { LangSwitch } from '../../components/layout/LangSwitch'
 import { SourceLink } from '../../components/layout/SourceLink'
-import { ErrorNote, Field, Spinner } from '../../components/ui'
+import { ErrorNote, Field, PasswordField, Spinner } from '../../components/ui'
 import { useInvalidate, useSubmit } from '../../hooks'
 import { errorText, useT } from '../../i18n'
 import { Brand } from '../theme/Brand'
+import { useOidcConfig } from '../oidc/Sso'
 import { checkPasswordToken, forgotPassword, setPasswordWithToken } from './api'
 
-/** Frame of the signed-out pages: sign-in, forgot password, set password. */
-export function AuthFrame({ appName, children }: { appName: string; children: ReactNode }) {
+/** Frame of the signed-out pages (sign-in, forgot password, set password) and the forced password change. */
+export function AuthFrame({ appName, children, signedIn = false }: { appName: string; children: ReactNode; signedIn?: boolean }) {
   return (
     <div className="auth-screen">
       <div className="auth-card">
@@ -21,7 +22,7 @@ export function AuthFrame({ appName, children }: { appName: string; children: Re
       </div>
       <div className="auth-foot">
         <SourceLink />
-        <LangSwitch signedIn={false} />
+        <LangSwitch signedIn={signedIn} />
       </div>
     </div>
   )
@@ -77,6 +78,8 @@ export function SetPasswordPage({ appName }: { appName: string }) {
   const info = useQuery({ queryKey: qk.passwordToken(token), queryFn: () => checkPasswordToken(token), retry: false, enabled: !!token })
   const { busy, error, setError, submit } = useSubmit()
   const [pw, setPw] = useState({ a: '', b: '' })
+  // without e-mail nobody can request a link: whoever sent it makes a new one
+  const canReset = useOidcConfig().data?.password_reset ?? false
 
   if (token && info.isLoading) return <AuthFrame appName={appName}><div className="center"><Spinner /></div></AuthFrame>
   const invalid = !token || (info.error instanceof ApiError && info.error.code === 'token_invalid')
@@ -93,7 +96,9 @@ export function SetPasswordPage({ appName }: { appName: string }) {
       <AuthFrame appName={appName}>
         <h1>{t('auth.setPassword')}</h1>
         <p className="error-note" role="alert">{t('auth.linkInvalid')}</p>
-        <button type="button" className="btn btn-block" onClick={() => navigate('/?forgot=1', { replace: true })}>{t('auth.requestNew')}</button>
+        {canReset
+          ? <button type="button" className="btn btn-block" onClick={() => navigate('/?forgot=1', { replace: true })}>{t('auth.requestNew')}</button>
+          : <p className="muted">{t('auth.askForLink')}</p>}
       </AuthFrame>
     )
   }
@@ -124,6 +129,45 @@ export function SetPasswordPage({ appName }: { appName: string }) {
         </Field>
         <ErrorNote error={error} />
         <button className="btn btn-primary btn-block" disabled={busy}>{t('auth.setPassword')}</button>
+      </form>
+    </AuthFrame>
+  )
+}
+
+/**
+ * Shown instead of the app while the password is one an admin set (must_change_password): the
+ * server answers nothing else until a new one is chosen. The temporary password is not asked again.
+ */
+export function ChangePasswordPage({ appName, username }: { appName: string; username: string }) {
+  const t = useT()
+  const qc = useQueryClient()
+  const invalidate = useInvalidate()
+  const { busy, error, setError, submit } = useSubmit()
+  const [pw, setPw] = useState({ a: '', b: '' })
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pw.a !== pw.b) {
+      setError(t('auth.mismatch'))
+      return
+    }
+    if (await submit(() => changePassword('', pw.a))) await invalidate.me()
+  }
+  const signOut = async () => {
+    await logout().catch(() => {})
+    qc.clear()
+    window.location.href = '/'
+  }
+  return (
+    <AuthFrame appName={appName} signedIn>
+      <form className="stack" onSubmit={save}>
+        <h1>{t('auth.mustChangeTitle')}</h1>
+        <p className="muted">{t('auth.mustChangeIntro')}</p>
+        <input type="text" autoComplete="username" value={username} readOnly hidden />
+        <PasswordField label={t('auth.newPassword')} hint={t('user.passwordHint')} autoComplete="new-password" minLength={8} autoFocus required value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
+        <PasswordField label={t('auth.repeatPassword')} autoComplete="new-password" minLength={8} required value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
+        <ErrorNote error={error} />
+        <button className="btn btn-primary btn-block" disabled={busy}>{t('app.save')}</button>
+        <button type="button" className="link-btn auth-forgot" onClick={signOut}>{t('auth.logout')}</button>
       </form>
     </AuthFrame>
   )

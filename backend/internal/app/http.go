@@ -14,8 +14,9 @@ import (
 )
 
 // signedIn requires a logged-in user (session cookie or Bearer token) of the kinds allowed:
-// team accounts, customer (external) accounts or both.
-func (a *App) signedIn(team, customers bool, h httpx.Handler) http.HandlerFunc {
+// team accounts, customer (external) accounts or both. A user who must change the password an
+// admin set reaches only the routes wrapped with self until they did.
+func (a *App) signedIn(team, customers, passwordChange bool, h httpx.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, err := a.auth.CurrentUser(r)
 		if err != nil {
@@ -31,6 +32,10 @@ func (a *App) signedIn(team, customers bool, h httpx.Handler) http.HandlerFunc {
 			httpx.WriteError(w, httpx.ErrNotFound)
 			return
 		}
+		if u.MustChangePassword && !passwordChange {
+			httpx.WriteError(w, httpx.NewError(403, "password_change_required", "choose a new password first"))
+			return
+		}
 		if err := h(w, r, u); err != nil {
 			httpx.WriteError(w, err)
 		}
@@ -39,13 +44,14 @@ func (a *App) signedIn(team, customers bool, h httpx.Handler) http.HandlerFunc {
 
 // authed requires a logged-in team account. Customer (external) accounts get 404: every team route
 // is closed to them, whatever the handler checks.
-func (a *App) authed(h httpx.Handler) http.HandlerFunc { return a.signedIn(true, false, h) }
+func (a *App) authed(h httpx.Handler) http.HandlerFunc { return a.signedIn(true, false, false, h) }
 
-// anyUser requires a logged-in team or customer account (own profile, password).
-func (a *App) anyUser(h httpx.Handler) http.HandlerFunc { return a.signedIn(true, true, h) }
+// self requires a logged-in team or customer account (own profile, password); it also serves a
+// user who must change their password first.
+func (a *App) self(h httpx.Handler) http.HandlerFunc { return a.signedIn(true, true, true, h) }
 
 // customer requires a logged-in customer account (the portal API).
-func (a *App) customer(h httpx.Handler) http.HandlerFunc { return a.signedIn(false, true, h) }
+func (a *App) customer(h httpx.Handler) http.HandlerFunc { return a.signedIn(false, true, false, h) }
 
 // admin requires a logged-in global admin.
 func (a *App) admin(h httpx.Handler) http.HandlerFunc {
@@ -152,9 +158,9 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/auth/password/forgot", public(a.auth.ForgotPassword))
 	m.HandleFunc("POST /api/auth/password/token", public(a.auth.CheckPasswordToken))
 	m.HandleFunc("POST /api/auth/password/reset", public(a.auth.ResetPassword))
-	m.HandleFunc("GET /api/me", a.anyUser(a.auth.GetMe))
-	m.HandleFunc("PATCH /api/me", a.anyUser(a.auth.PatchMe))
-	m.HandleFunc("POST /api/me/password", a.anyUser(a.auth.ChangePassword))
+	m.HandleFunc("GET /api/me", a.self(a.auth.GetMe))
+	m.HandleFunc("PATCH /api/me", a.self(a.auth.PatchMe))
+	m.HandleFunc("POST /api/me/password", a.self(a.auth.ChangePassword))
 
 	// users
 	m.HandleFunc("GET /api/users", a.authed(a.auth.ListUsers))
@@ -163,6 +169,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("DELETE /api/users/{id}", a.admin(a.auth.DeleteUser))
 	m.HandleFunc("GET /api/users/{id}/projects", a.admin(a.auth.UserProjects))
 	m.HandleFunc("POST /api/users/{id}/invite", a.authed(a.auth.ResendInvite))
+	m.HandleFunc("POST /api/users/{id}/password-reset", a.admin(a.auth.AdminPasswordReset))
 
 	// customers (companies using the portal)
 	m.HandleFunc("GET /api/customers", a.admin(a.auth.ListCustomers))

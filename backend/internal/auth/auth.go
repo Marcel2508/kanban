@@ -141,11 +141,23 @@ func (svc *Service) CurrentUser(r *http.Request) (*domain.User, error) {
 
 // StartSession creates a session for userID and sets the cookie.
 func (svc *Service) StartSession(w http.ResponseWriter, r *http.Request, userID int64) error {
+	_, err := svc.startSession(w, r, userID, "")
+	return err
+}
+
+// startSession creates a session for userID and sets the cookie; with passwordHash set, only while
+// that is still the account's password hash (false otherwise).
+func (svc *Service) startSession(w http.ResponseWriter, r *http.Request, userID int64, passwordHash string) (bool, error) {
 	token := tokenutil.RandomHex(32)
 	exp := svc.Clock.Now().UTC().Add(sessionTTL)
-	if _, err := svc.DB.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
-		tokenutil.Hash(token), userID, exp.Format(time.RFC3339)); err != nil {
-		return err
+	res, err := svc.DB.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at)
+		SELECT ?, ?, ? WHERE ? = '' OR EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`,
+		tokenutil.Hash(token), userID, exp.Format(time.RFC3339), passwordHash, userID, passwordHash)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookie,
@@ -156,7 +168,7 @@ func (svc *Service) StartSession(w http.ResponseWriter, r *http.Request, userID 
 		Secure:   svc.Site.CookieSecure(r),
 		SameSite: http.SameSiteLaxMode,
 	})
-	return nil
+	return true, nil
 }
 
 // ---------- validation ----------
@@ -185,6 +197,14 @@ func (in *UserInput) normalize() {
 }
 
 func (in *UserInput) validate() error {
+	if err := in.validateFields(); err != nil {
+		return err
+	}
+	return validatePassword(in.Password)
+}
+
+// validateFields checks everything but the password.
+func (in *UserInput) validateFields() error {
 	if !textx.ValidEmail(in.Email) {
 		return httpx.BadRequest("invalid email")
 	}
@@ -194,7 +214,7 @@ func (in *UserInput) validate() error {
 	if in.Name == "" {
 		return httpx.BadRequest("name required")
 	}
-	return validatePassword(in.Password)
+	return nil
 }
 
 func validatePassword(p string) error {
@@ -218,8 +238,14 @@ func (svc *Service) InsertUser(q store.Querier, in UserInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	res, err := q.Exec(`INSERT INTO users (email, username, name, password_hash, is_admin, lang, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		in.Email, in.Username, in.Name, hash, in.IsAdmin, in.Lang, clock.Stamp(svc.Clock))
+	return svc.insertUser(q, in, hash, false)
+}
+
+// insertUser creates a user with the given password hash (an unusable one for invited or
+// SSO-only accounts).
+func (svc *Service) insertUser(q store.Querier, in UserInput, hash string, mustChange bool) (int64, error) {
+	res, err := q.Exec(`INSERT INTO users (email, username, name, password_hash, is_admin, lang, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.Email, in.Username, in.Name, hash, in.IsAdmin, in.Lang, mustChange, clock.Stamp(svc.Clock))
 	if store.IsUniqueErr(err) {
 		return 0, httpx.NewError(409, "user_exists", "email or username already in use")
 	}
@@ -372,8 +398,12 @@ func (svc *Service) Login(w http.ResponseWriter, r *http.Request) error {
 		svc.Limiter.Fail(acct)
 		return httpx.NewError(401, "invalid_credentials", "invalid login or password")
 	}
-	if err := svc.StartSession(w, r, id); err != nil {
+	// Only while the password checked above is still the account's: an admin reset that commits
+	// meanwhile ends all sessions, and this one must not slip in after it.
+	if ok, err := svc.startSession(w, r, id, hash); err != nil {
 		return err
+	} else if !ok {
+		return httpx.NewError(401, "invalid_credentials", "invalid login or password")
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
 	return nil
@@ -497,17 +527,21 @@ func (svc *Service) ChangePassword(w http.ResponseWriter, r *http.Request, u *do
 	if strings.HasPrefix(hash, "!") {
 		return httpx.NewError(400, "no_local_password", "this account signs in via single sign-on and has no local password")
 	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil {
+	// A temporary password the admin set was just used to sign in: it isn't asked again.
+	if !u.MustChangePassword && bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil {
 		return httpx.NewError(400, "wrong_password", "current password is wrong")
 	}
 	if err := validatePassword(in.New); err != nil {
 		return err
 	}
+	if u.MustChangePassword && bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.New)) == nil {
+		return httpx.NewError(400, "password_unchanged", "choose a password other than the one you were given")
+	}
 	nh, err := hashPassword(in.New)
 	if err != nil {
 		return err
 	}
-	if _, err := svc.DB.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, nh, u.ID); err != nil {
+	if _, err := svc.DB.Exec(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`, nh, u.ID); err != nil {
 		return err
 	}
 	// Open reset links are void now; log out other sessions.
@@ -553,11 +587,30 @@ func (svc *Service) ListUsers(w http.ResponseWriter, r *http.Request, u *domain.
 	return rows.Err()
 }
 
-// CreateUser creates a user (admins).
+// Ways a new account signs in (CreateUser "access").
+const (
+	AccessPassword = "password" // the admin sets a password (default)
+	AccessInvite   = "invite"   // the person chooses one through an invitation link
+	AccessSSO      = "sso"      // single sign-on only, linked by e-mail at the first SSO sign-in
+)
+
+// CreatedUser is the answer to CreateUser: the user, and for an invitation the link (for the admin
+// to pass on) and whether it was e-mailed.
+type CreatedUser struct {
+	*domain.User
+	InviteURL string `json:"invite_url,omitempty"`
+	Mailed    bool   `json:"mailed,omitempty"`
+}
+
+// CreateUser creates a team account (admins): with a password the admin sets (optionally to be
+// changed at the first sign-in), with an invitation link, or for single sign-on only. While password
+// sign-in is limited to admins, other accounts can only be SSO accounts.
 func (svc *Service) CreateUser(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	var in struct {
 		UserInput
-		Projects []struct {
+		Access             string `json:"access"`
+		MustChangePassword bool   `json:"must_change_password"`
+		Projects           []struct {
 			ProjectID int64  `json:"project_id"`
 			Role      string `json:"role"`
 		} `json:"projects"`
@@ -566,15 +619,56 @@ func (svc *Service) CreateUser(w http.ResponseWriter, r *http.Request, u *domain
 		return err
 	}
 	in.normalize()
-	if err := in.validate(); err != nil {
+	if err := in.validateFields(); err != nil {
 		return err
 	}
+	if in.Access == "" {
+		in.Access = AccessPassword
+	}
+	sso := svc.Site.SSO()
+	switch in.Access {
+	case AccessPassword, AccessInvite:
+		if !in.IsAdmin && sso.PasswordRestricted() {
+			return httpx.NewError(403, "password_login_disabled", "password login is disabled, use single sign-on")
+		}
+	case AccessSSO:
+		if !sso.Active() {
+			return httpx.NewError(400, "sso_disabled", "single sign-on is not active")
+		}
+		// The first SSO sign-in finds the account by its e-mail address; without linking it
+		// would be refused as taken.
+		if !sso.LinkByEmail {
+			return httpx.NewError(400, "sso_link_disabled", "single sign-on accounts need linking by e-mail")
+		}
+	default:
+		return httpx.BadRequest("invalid access")
+	}
+	var hash string
+	switch in.Access {
+	case AccessPassword:
+		if err := validatePassword(in.Password); err != nil {
+			return err
+		}
+		h, err := hashPassword(in.Password)
+		if err != nil {
+			return err
+		}
+		hash = h
+	case AccessInvite:
+		if err := svc.inviteAllowed(u); err != nil {
+			return err
+		}
+		hash, in.MustChangePassword = invitedHash, false
+	case AccessSSO:
+		hash, in.MustChangePassword = ssoOnlyHash, false
+	}
+	var token string
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	id, err := svc.InsertUser(tx, in.UserInput)
+	id, err := svc.insertUser(tx, in.UserInput, hash, in.MustChangePassword)
 	if err != nil {
 		return err
 	}
@@ -593,6 +687,11 @@ func (svc *Service) CreateUser(w http.ResponseWriter, r *http.Request, u *domain
 			return err
 		}
 	}
+	if in.Access == AccessInvite {
+		if token, err = svc.issueToken(tx, id, PurposeInvite, InviteTTL); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -603,7 +702,11 @@ func (svc *Service) CreateUser(w http.ResponseWriter, r *http.Request, u *domain
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, 201, nu)
+	out := CreatedUser{User: nu}
+	if token != "" {
+		out.InviteURL, out.Mailed = svc.mailInvite(r, u, nu, "", token)
+	}
+	httpx.WriteJSON(w, 201, out)
 	return nil
 }
 
@@ -624,6 +727,8 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 		IsAdmin  *bool   `json:"is_admin"`
 		IsActive *bool   `json:"is_active"`
 		Lang     *string `json:"lang"`
+		// MustChangePassword goes with a new password: the user replaces it at the next sign-in.
+		MustChangePassword bool `json:"must_change_password"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -707,14 +812,27 @@ func (svc *Service) UpdateUser(w http.ResponseWriter, r *http.Request, admin *do
 		if err != nil {
 			return err
 		}
-		if err := set("password_hash", h); err != nil {
+		target, err := access.UserByID(svc.DB, id)
+		if err != nil {
 			return err
 		}
-		// An admin reset is the account-recovery path: end all sessions and revoke API tokens
-		// and open invitation / reset links.
-		_, _ = svc.DB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
-		_, _ = svc.DB.Exec(`DELETE FROM api_tokens WHERE user_id = ?`, id)
-		_, _ = svc.DB.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, id)
+		// Only team accounts can be held to a change (the portal has no such page), never one's
+		// own, and only where the password can be used at all (not SSO-only under restriction).
+		mustChange := in.MustChangePassword && !target.IsCustomer() && id != admin.ID && svc.passwordAllowed(target)
+		// An admin reset is the account-recovery path: sessions, API tokens and open invitation /
+		// reset links end in the same transaction, so no session lives on to replace the new password.
+		err = svc.DB.Tx(func(tx *sql.Tx) error {
+			for _, q := range []string{`DELETE FROM sessions WHERE user_id = ?`, `DELETE FROM api_tokens WHERE user_id = ?`, `DELETE FROM user_tokens WHERE user_id = ?`} {
+				if _, err := tx.Exec(q, id); err != nil {
+					return err
+				}
+			}
+			_, err := tx.Exec(`UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?`, h, mustChange, id)
+			return err
+		})
+		if err != nil {
+			return err
+		}
 	}
 	nu, err := access.UserByID(svc.DB, id)
 	if err != nil {

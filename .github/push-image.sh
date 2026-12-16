@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Docker image for linux/amd64 + linux/arm64 and pushes it to ghcr.io/<owner>/<repo>:<tag>.
 # Usage (in a GitHub Actions job with packages: write): .github/push-image.sh <tag>
-# Optional env: VERSION (release tag, shown in the app), GITHUB_TOKEN (ghcr.io login).
+# Env: GITHUB_TOKEN (ghcr.io login); VERSION (shown in the app; default: git describe, e.g. v1.2.0-3-gabc1234,
+# which needs the tags in the checkout: fetch-depth 0).
 #
 # Also fit for a persistent self-hosted runner: the buildx builder is reused, QEMU is only installed when the
 # builder lacks arm64, and the registry login is removed again (the job token also expires with the job).
@@ -13,6 +14,7 @@ tag=${1:?usage: push-image.sh <tag>}
 image="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY")"   # registry names are lower case
 source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 builder=kanban-multi
+version=${VERSION:-$(git describe --tags --match 'v[0-9]*' --always 2>/dev/null || true)}
 
 endpoint=()
 if [ -n "${DOCKER_HOST:-}" ]; then
@@ -40,7 +42,7 @@ trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 docker buildx build --builder "$builder" --pull --push \
   --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION="${VERSION:-}" --build-arg SOURCE_URL="$source_url" \
+  --build-arg VERSION="$version" --build-arg SOURCE_URL="$source_url" \
   --label org.opencontainers.image.source="$source_url" \
   --label org.opencontainers.image.revision="$GITHUB_SHA" \
   --label org.opencontainers.image.licenses=AGPL-3.0-or-later \

@@ -87,7 +87,7 @@ export const supportI18n = {
     'err.waiting_lane_done': 'Die Lane „Wartet auf Kunde“ kann keine Erledigt-Lane sein.',
     'err.customer_account': 'Das geht nicht mit einem Kundenkonto.',
     'err.not_support_board': 'Das Projekt ist kein Supportboard.',
-    'err.account_active': 'Das Konto hat schon ein Passwort. Die Person kann „Passwort vergessen?“ nutzen.',
+    'err.account_active': 'Das Konto hat schon ein Passwort. Schicke stattdessen einen Link zum Zurücksetzen.',
     'err.admin_only': 'Das kann nur ein Admin.',
   },
   en: {
@@ -176,7 +176,7 @@ export const supportI18n = {
     'err.waiting_lane_done': 'The "waiting for customer" lane cannot be a done lane.',
     'err.customer_account': 'This is not possible with a customer account.',
     'err.not_support_board': 'The project is not a support board.',
-    'err.account_active': 'The account has a password already. The person can use "Forgot password?".',
+    'err.account_active': 'The account has a password already. Send a reset link instead.',
     'err.admin_only': 'Only an admin can do this.',
   },
 }

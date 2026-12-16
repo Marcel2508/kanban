@@ -1,5 +1,6 @@
 # Optional build arguments:
-#   VERSION     release version (git tag, e.g. v1.2.0): shown in the app and by `kanban version`
+#   VERSION     shown in the app and by `kanban version`: the release tag (v1.2.0) or `git describe` output
+#               (v1.2.0-3-gabc1234); the build context has no .git, so CI passes it
 #   SOURCE_URL  where this build's source code is published (AGPL §13 "Source code" link)
 
 # ---- frontend ----

@@ -37,7 +37,10 @@ export default function LoginPage({ appName }: { appName: string }) {
     })
   }
 
-  if (forgot) {
+  // "Forgot password?" only where it can send the link (e-mail is set up)
+  const canReset = oidc.data?.password_reset ?? false
+
+  if (forgot && canReset) {
     return <AuthFrame appName={appName}><ForgotPassword onBack={() => setForgot(false)} /></AuthFrame>
   }
 
@@ -59,7 +62,7 @@ export default function LoginPage({ appName }: { appName: string }) {
             </Field>
             <ErrorNote error={error} />
             <button className={`btn btn-block ${sso ? '' : 'btn-primary'}`} disabled={busy}>{t('auth.login')}</button>
-            <button type="button" className="link-btn auth-forgot" onClick={() => setForgot(true)}>{t('auth.forgot')}</button>
+            {canReset && <button type="button" className="link-btn auth-forgot" onClick={() => setForgot(true)}>{t('auth.forgot')}</button>}
           </>
         )}
         {!passwordAllowed && !showPassword && (

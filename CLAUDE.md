@@ -40,7 +40,10 @@ GitHub-hosted; actions pinned to commit SHAs) and `.gitlab-ci.yml` (`golang:1.27
 `node:24-alpine`, image via the runner's Docker socket). Releases: a pushed tag `vX.Y.Z` runs `release.yml` (GitHub
 release with `make dist` binaries + `make release-notes`, image `:X.Y.Z` via `.github/push-image.sh`) and the GitLab
 release jobs. Image tags on both: main → `:latest`, tag `vX.Y.Z` → `:X.Y.Z`, nothing else.
-The version reaches the build as `VERSION` (Makefile, Dockerfile build arg → Go ldflags, `APP_VERSION` for Vite).
+The version reaches the build as `VERSION` (Makefile, Dockerfile build arg → Go ldflags, `APP_VERSION` for Vite):
+the release tag, else `git describe --tags --match 'v[0-9]*' --always` (`v1.2.0-3-gabc1234`; computed by the Makefile,
+`push-image.sh` and the GitLab image job, since the Docker build context has no `.git`). `package.json` stays at
+`0.0.0-dev`, the fallback without git.
 `go.mod` says `go 1.27.0`; keep it at a version the CI images and the Dockerfile (`golang:1.27-alpine`) have.
 
 ## Local instance with data (manual checks, screenshots)
@@ -71,7 +74,7 @@ bin/kanban import json --file seed.json --create-users --yes --data-dir "$D"   #
 cmd/kanban            entry point → app.Main
 web                   embeds web/dist (filled by `make web` / the Dockerfile)
 internal/app          wiring: app.go (services, cleanup + mail digest/portal mail loops), http.go (EVERY route,
-                      authed/admin/anyUser/customer/public wrappers, CSRF guard, security headers/CSP, SPA), events.go
+                      authed/admin/self/customer/public wrappers, CSRF guard, security headers/CSP, SPA), events.go
                       (SSE), mcp_backend.go,
                       import_cli.go (CLI). Integration + security tests live here (*_test.go).
 internal/auth         login + rate limits, sessions (cookie), setup, user admin; tokens.go (API tokens), oidc.go (SSO),
@@ -152,7 +155,7 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
   project gets only its key and done state, `foreign.hidden`).
 - **Customer accounts** (`users.customer_id`, `User.IsCustomer()`) only reach the portal: `a.authed`/`a.admin` answer
   404 for them, `access.Role` is always "" for them, their API tokens never authenticate. Only `/me`, `/me/password`
-  (`a.anyUser`) and `/api/portal/*` (`a.customer`) serve them. Portal handlers expose their own DTOs; never return a
+  (`a.self`) and `/api/portal/*` (`a.customer`) serve them. Portal handlers expose their own DTOs; never return a
   team type (IssueDetail, Comment …) to a customer. A customer ticket = an epic with `customer_id` on a support
   board the customer has access to (`access.CustomerTicketSQL` / `VisibleToCustomerSQL`, the one definition);
   comments/attachments are internal unless `visibility = 'external'` / `external = 1`, and the portal serves only
@@ -160,7 +163,8 @@ test/        render.tsx (renderWithProviders, mockFetch), fixtures.ts, datePicke
   customer links). Customers are never watchers, members or mention targets. Adding accounts to a customer needs
   admin or owner of all its boards (`auth.managesCustomer`): its accounts see its tickets on every board.
 - **New routes:** handler in the feature package, registered in `internal/app/http.go` `routes()` with `public` /
-  `a.authed` / `a.admin` (or `a.anyUser` / `a.customer`, see above). Every `/api/…` route must be listed in
+  `a.authed` / `a.admin` (or `a.self` / `a.customer`, see above). `users.must_change_password` (a password an admin
+  set) closes every route but `a.self` ones and logout with 403 `password_change_required`. Every `/api/…` route must be listed in
   `internal/app/security_test.go` (`publicRoutes`, `protectedRoutes` or `customerRoutes`), or the inventory test
   fails; `TestSecCustomerAccountsReachOnlyThePortal` calls every protected route as a customer. The suite then checks 401, CSRF and (for project-scoped
   prefixes in `projectScoped()`, with placeholders filled by `secFix.path()`) cross-project and viewer access;

@@ -2,11 +2,12 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch, renderWithProviders } from '../../test/render'
-import { ForgotPassword, SetPasswordPage } from './AccountPages'
+import { ChangePasswordPage, ForgotPassword, SetPasswordPage } from './AccountPages'
 
 let f: ReturnType<typeof mockFetch>
+let routes: Parameters<typeof mockFetch>[0]
 beforeEach(() => {
-  f = mockFetch({
+  f = mockFetch(routes = {
     'POST /api/auth/password/token': (init?: RequestInit) => JSON.parse(String(init?.body)).token === 'abc'
       ? { purpose: 'invite', name: 'Clara Berg', email: 'clara@acme.test', customer: 'Acme' }
       : new Response(JSON.stringify({ error: 'token_invalid', message: 'invalid' }), { status: 400 }),
@@ -37,8 +38,29 @@ describe('account pages', () => {
   })
 
   it('an invalid link offers a new one', async () => {
+    routes['GET /api/auth/oidc/config'] = { enabled: false, password_login: true, password_reset: true }
     renderWithProviders(<SetPasswordPage appName="Kanban" />, { me: null, route: '/set-password?token=nope' })
     expect(await screen.findByText('This link is invalid or has expired.')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Request a new link' })).toBeTruthy()
+  })
+
+  it('without e-mail an invalid link sends the person back to whoever sent it', async () => {
+    routes['GET /api/auth/oidc/config'] = { enabled: false, password_login: true, password_reset: false }
+    renderWithProviders(<SetPasswordPage appName="Kanban" />, { me: null, route: '/set-password?token=nope' })
+    expect(await screen.findByText('Ask whoever sent you the link for a new one.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Request a new link' })).toBeNull()
+  })
+
+  it('a password an admin set is replaced without asking for it again', async () => {
+    routes['POST /api/me/password'] = { ok: true }
+    renderWithProviders(<ChangePasswordPage appName="Kanban" username="nina" />)
+    expect(screen.getByRole('heading', { name: 'Choose a new password' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: 'my-own-pass-1' } })
+    fireEvent.change(screen.getByLabelText(/^Repeat password/), { target: { value: 'my-own-pass-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const call = () => f.calls.find((c) => c.url === '/api/me/password')
+    await waitFor(() => expect(call()).toBeTruthy())
+    expect(JSON.parse(String(call()!.init?.body))).toEqual({ current: '', new: 'my-own-pass-1' })
   })
 
   it('"forgot password" answers the same for every address', async () => {

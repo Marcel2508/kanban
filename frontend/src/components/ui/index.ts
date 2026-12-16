@@ -4,7 +4,7 @@
 export { Avatar } from './Avatar'
 export { CopyField } from './CopyField'
 export { Empty, EmptyState, Spinner } from './feedback'
-export { ErrorNote, Field, Switch, Toggle } from './form'
+export { ErrorNote, Field, PasswordField, Switch, Toggle } from './form'
 export * from './icons'
 export { Modal } from './Modal'
 export { PriorityIcon } from './PriorityIcon'

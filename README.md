@@ -129,7 +129,7 @@ Everything else is set under **Administration** and takes effect immediately, wi
 | **Security** | “Runs behind a reverse proxy” (for the login lockout); shows cookie and HSTS status |
 | **Appearance** | App name, accent color, logo |
 
-The tabs **Users** and **Projects** manage accounts and all projects of the instance (see [docs/users.md](docs/users.md)).
+The tabs **Users** and **Projects** manage accounts (invitation link, password or SSO; reset links) and all projects of the instance (see [docs/users.md](docs/users.md)).
 
 Passwords and secrets (SMTP, OIDC) are stored **encrypted** in the database. The key is the automatically created file
 `secret.key` in the data directory. Details, precedence rules and migrating from older environment-variable setups: [docs/configuration.md](docs/configuration.md).
@@ -224,7 +224,9 @@ git tag v1.2.0 && git push origin v1.2.0      # v1.2.0-rc.1 makes a pre-release
 
 The tag's workflow runs the tests again, then publishes a GitHub release (commits since the previous tag, binaries for
 Linux and macOS on amd64/arm64, `SHA256SUMS`) and the image `ghcr.io/marcel2508/kanban:1.2.0`. The version comes
-from the tag: the app shows it, `kanban version` prints it.
+from the tag: the app shows it (bottom of the sidebar), `kanban version` prints it. Builds between releases (`:latest`,
+`make build`) show the last tag plus the commits since and the commit, as `git describe` writes it:
+`v1.2.0-3-gabc1234`.
 
 `.gitlab-ci.yml` does the same on a GitLab instance: tests, the image in the project's container registry (`:latest`
 from the default branch, `:1.2.0` from tag `v1.2.0`) and, for version tags, a GitLab release with the binaries in

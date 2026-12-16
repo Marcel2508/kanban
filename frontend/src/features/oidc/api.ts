@@ -4,6 +4,10 @@ export interface OidcConfig {
   enabled: boolean
   display_name?: string
   password_login: boolean
+  /** "Forgot password?" works (e-mail is set up) */
+  password_reset?: boolean
+  /** while SSO is on: existing accounts are linked by e-mail at the first SSO sign-in */
+  link_by_email?: boolean
 }
 
 export const SSO_ERRORS = [

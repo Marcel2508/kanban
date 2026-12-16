@@ -18,6 +18,7 @@ const ProfilePage = lazy(() => import('../pages/profile/ProfilePage'))
 const RoadmapRoute = lazy(() => import('../features/roadmap/RoadmapPage'))
 const PortalApp = lazy(() => import('../features/portal/PortalApp'))
 const SetPasswordPage = lazy(() => import('../features/account/AccountPages').then((m) => ({ default: m.SetPasswordPage })))
+const ChangePasswordPage = lazy(() => import('../features/account/AccountPages').then((m) => ({ default: m.ChangePasswordPage })))
 
 /** Auth gate (setup → login → app), document language/title, theme and routes. */
 export default function App() {
@@ -47,6 +48,9 @@ export default function App() {
     content = <div className="center-screen"><Empty>Server nicht erreichbar / server unreachable</Empty></div>
   } else if (me.data === null) {
     content = setup.data?.needed ? <SetupPage appName={appName} tokenRequired={!!setup.data.token_required} /> : <LoginPage appName={appName} />
+  } else if (me.data?.user.must_change_password) {
+    // an admin set the password: nothing else answers until the user chose their own
+    content = <Suspense fallback={<div className="center-screen"><Spinner /></div>}><ChangePasswordPage appName={appName} username={me.data.user.username} /></Suspense>
   } else if (me.data?.user.customer_id) {
     // customer accounts only have the portal
     content = <Suspense fallback={<div className="center-screen"><Spinner /></div>}><PortalApp /></Suspense>

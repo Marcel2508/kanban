@@ -41,7 +41,8 @@ On sign-in, Kanban tries in this order:
 3. **No account** (only if “Create new users automatically” is on): a new account is created without project access.
    - The username comes from `preferred_username` or the email; if it is taken, a number is appended.
    - No local password; sign-in only works via SSO.
-   - An admin can set a password later.
+   - An admin can set a password later. Admins can also create such accounts ahead of time (**Single sign-on only**
+     under Administration → Users → New user; needs linking by email).
 4. Deactivated accounts are rejected.
 
 If email, name or groups are missing from the ID token, Kanban also reads them from the UserInfo endpoint. Authelia and Authentik, for example, need this.

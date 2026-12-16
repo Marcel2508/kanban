@@ -95,6 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0   # tags for the version (git describe: v1.2.0-3-gabc1234)
           persist-credentials: false
       - name: Build and push :latest
         env:
