@@ -62,19 +62,21 @@ const (
 
 var portalTexts = map[string]map[string]string{
 	"de": {
-		"c.received":    "Ihr Ticket ist eingegangen",
+		"c.received":    "Wir haben Ihr Ticket erhalten",
 		"c.opened":      "%s hat ein Ticket für Sie angelegt",
 		"c.added":       "%s hat Sie zu diesem Ticket hinzugefügt",
 		"c.reply":       "%s hat geantwortet",
-		"c.status":      "Neuer Status",
-		"c.waiting":     "Wir brauchen Ihre Antwort",
+		"c.status":      "Der Status hat sich geändert",
+		"c.waiting":     "Wir benötigen Ihre Antwort",
 		"c.waitingLane": "Wartet auf Ihre Antwort",
 		"c.closed":      "Das Ticket ist erledigt",
 		"c.reopened":    "Das Ticket wurde wieder geöffnet",
 		"c.open":        "Ticket ansehen",
+		"c.answer":      "Im Portal antworten",
 		"c.footer":      "Sie erhalten diese E-Mail, weil Sie Ansprechpartner für dieses Ticket sind.",
 		"c.manage":      "E-Mail-Benachrichtigungen abbestellen",
 		"c.updates":     "%d Neuigkeiten",
+		"c.team":        "Das Team",
 
 		"inviteSubject":       "Ihr Zugang zum Kundenportal von %s",
 		"inviteBody":          "Hallo %s,\n\n%s hat Sie%s zum Kundenportal von %s eingeladen.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n\nSie melden sich mit Ihrer E-Mail-Adresse an.\n",
@@ -88,19 +90,21 @@ var portalTexts = map[string]map[string]string{
 		"inviteTeamBody":      "Hallo %s,\n\n%s hat dich zu %s eingeladen.\n\nWähle hier dein Passwort (der Link ist 14 Tage gültig):\n%s\n\nDu meldest dich mit deiner E-Mail-Adresse oder deinem Benutzernamen (%s) an.\n",
 	},
 	"en": {
-		"c.received":    "Your ticket has been received",
+		"c.received":    "We have received your ticket",
 		"c.opened":      "%s opened a ticket for you",
 		"c.added":       "%s added you to this ticket",
 		"c.reply":       "%s replied",
-		"c.status":      "Status changed",
+		"c.status":      "The status changed",
 		"c.waiting":     "We need your reply",
 		"c.waitingLane": "Waiting for your reply",
 		"c.closed":      "The ticket is done",
 		"c.reopened":    "The ticket was reopened",
 		"c.open":        "View ticket",
+		"c.answer":      "Reply in the portal",
 		"c.footer":      "You're receiving this email because you're a contact for this ticket.",
 		"c.manage":      "Unsubscribe from email notifications",
 		"c.updates":     "%d updates",
+		"c.team":        "The team",
 
 		"inviteSubject":     "Your access to the %s customer portal",
 		"inviteBody":        "Hello %s,\n\n%s invited you%s to the %s customer portal.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address.\n",
@@ -426,7 +430,7 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	v := svc.newMailView(u.Lang, []mailItem{it})
 	var events []eventView
 	for _, r := range rows {
-		e, ok, err := svc.portalEvent(v, t, it.Project, r)
+		e, ok, err := svc.portalEvent(v, t, r)
 		if err != nil {
 			return mail.Message{}, false, err
 		}
@@ -441,6 +445,9 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	v.Issues[0].URL = base + "/portal/t/" + it.IssueKey
 	v.Issues[0].Events = events
 	v.OpenLabel = t["c.open"]
+	if waitingNow(rows) {
+		v.OpenLabel = t["c.answer"]
+	}
 	v.Footer = t["c.footer"]
 	v.Manage, v.ManageURL = t["c.manage"], base+"/portal/profile"
 	first := events[0].line()
@@ -466,8 +473,31 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	return msg, true, nil
 }
 
+// waitingNow reports whether the last status event of rows says the ticket waits for the customer.
+func waitingNow(rows []portalRow) bool {
+	waiting := false
+	for _, r := range rows {
+		switch r.kind {
+		case PortalWaiting:
+			waiting = true
+		case PortalStatus, PortalClosed, PortalReopened:
+			waiting = false
+		}
+	}
+	return waiting
+}
+
+// portalIcons stand in for a person's initials in events nobody in particular did.
+var portalIcons = map[string]string{
+	PortalReceived: "✓",
+	PortalStatus:   "→",
+	PortalWaiting:  "?",
+	PortalClosed:   "✓",
+	PortalReopened: "↺",
+}
+
 // portalEvent renders one queued event; ok is false when it lapsed (a reply deleted meanwhile).
-func (svc *Service) portalEvent(v *mailView, t map[string]string, project string, r portalRow) (eventView, bool, error) {
+func (svc *Service) portalEvent(v *mailView, t map[string]string, r portalRow) (eventView, bool, error) {
 	format := t["c."+r.kind]
 	if format == "" {
 		return eventView{}, false, nil
@@ -485,15 +515,21 @@ func (svc *Service) portalEvent(v *mailView, t map[string]string, project string
 			return eventView{}, false, err
 		}
 	}
-	// Events without a person ("Status changed") show the board's initials.
 	before, after, hasActor := strings.Cut(format, "%s")
-	face := actor
-	if !hasActor || face == "" {
-		actor, face = "", project
+	var e eventView
+	switch {
+	case hasActor && actor != "":
+		e = eventView{Before: before, Actor: actor, After: after, Initials: initials(actor), AvatarBg: template.CSS(avatarColor(actor))}
+	case hasActor: // the person's account is gone
+		e = eventView{Before: before, Actor: t["c.team"], After: after, Icon: "•"}
+	default: // nobody in particular ("We need your reply"): a neutral symbol, not someone's initials
+		e = eventView{Before: format, Icon: portalIcons[r.kind]}
+		if e.Icon == "" {
+			e.Icon = "•"
+		}
 	}
-	e := eventView{Before: before, Actor: actor, After: after, Initials: initials(face), AvatarBg: template.CSS(avatarColor(face))}
 	switch r.kind {
-	case PortalStatus, PortalWaiting: // done and reopened say it in the sentence
+	case PortalStatus: // waiting, done and reopened say it in the sentence
 		e.Old, e.New, _ = strings.Cut(r.detail, laneSep)
 		for _, n := range []*string{&e.Old, &e.New} {
 			if *n == waitingLane {

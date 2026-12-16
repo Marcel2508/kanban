@@ -202,7 +202,9 @@ func TestPortalTicketFlow(t *testing.T) {
 	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.lanes[1].ID}, 200, nil)
 	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.waiting.ID}, 200, nil)
 	msgs = s.flushMail()
-	if len(msgs) != 1 || !strings.Contains(msgs[0].Subject, "We need your reply") || !strings.Contains(msgs[0].Body, "To Do → Waiting for your reply") {
+	// the sentence says it all (no lane names), and the button asks for the reply
+	if len(msgs) != 1 || !strings.HasSuffix(msgs[0].Subject, "– We need your reply") || strings.Contains(msgs[0].Body, "→") ||
+		!strings.Contains(msgs[0].Body, "Reply in the portal: http://kanban.test/portal/t/"+tk.Key) {
 		t.Fatalf("status e-mail (settled lane only): %+v", msgs)
 	}
 	s.carl.must("GET", "/api/portal/tickets/"+tk.Key, nil, 200, &tk)
@@ -785,7 +787,7 @@ func TestPortalMailTiming(t *testing.T) {
 	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.waiting.ID}, 200, nil)
 	msgs := tick(8)
 	if len(msgs) != 1 || !strings.Contains(msgs[0].Body, "Please send the logs") ||
-		!strings.Contains(msgs[0].Body, "Waiting for your reply") || !strings.Contains(msgs[0].Subject, "Mia replied") {
+		!strings.Contains(msgs[0].Body, "We need your reply") || !strings.Contains(msgs[0].Subject, "Mia replied") {
 		t.Fatalf("reply + status as one e-mail: %d %+v", len(msgs), msgs)
 	}
 	// a failed delivery stays queued and goes out later

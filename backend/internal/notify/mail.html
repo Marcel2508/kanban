@@ -29,9 +29,9 @@
 {{range .Events}}
 <tr><td style="padding:16px 24px 0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="38" valign="top" style="width:38px;"><div style="width:28px;height:28px;border-radius:14px;background:{{.AvatarBg}};color:#ffffff;font-size:11px;font-weight:700;line-height:28px;text-align:center;">{{.Initials}}</div></td>
+<td width="38" valign="top" style="width:38px;">{{if .Icon}}<div style="width:28px;height:28px;border-radius:14px;background:{{$.AccentSoft}};color:{{$.AccentText}};font-size:14px;font-weight:700;line-height:28px;text-align:center;">{{.Icon}}</div>{{else}}<div style="width:28px;height:28px;border-radius:14px;background:{{.AvatarBg}};color:#ffffff;font-size:11px;font-weight:700;line-height:28px;text-align:center;">{{.Initials}}</div>{{end}}</td>
 <td valign="top" style="font-size:14px;line-height:20px;color:#4a4a55;padding-top:4px;">
-{{.Before}}<strong style="color:#1d1d22;font-weight:600;">{{.Actor}}</strong>{{.After}}
+{{.Before}}{{if .Actor}}<strong style="color:#1d1d22;font-weight:600;">{{.Actor}}</strong>{{end}}{{.After}}
 {{if .New}}<div style="margin-top:8px;">{{if .Old}}<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#f0f0f4;color:#55555f;font-size:13px;line-height:19px;">{{.Old}}</span><span style="color:#9a9aa4;padding:0 6px;">&rarr;</span>{{end}}<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:{{$.AccentSoft}};color:{{$.AccentText}};font-size:13px;line-height:19px;font-weight:600;">{{.New}}</span></div>{{end}}
 {{if .Quote}}<div style="margin-top:10px;padding:11px 14px;background:#f6f6f9;border-left:3px solid {{$.Accent}};border-radius:0 8px 8px 0;font-size:14px;line-height:21px;color:#26262e;word-wrap:break-word;overflow-wrap:anywhere;">{{.QuoteHTML}}</div>{{if .More}}<div style="margin-top:6px;font-size:13px;line-height:19px;"><a href="{{$is.URL}}" style="color:{{$.AccentText}};text-decoration:none;">{{$.MoreLabel}} &rarr;</a></div>{{end}}{{end}}
 </td>

@@ -50,6 +50,7 @@ type eventView struct {
 	Before, Actor, After string // the sentence around the actor's name ("<Anna> commented")
 	Initials             string
 	AvatarBg             template.CSS
+	Icon                 string // events without a person (customer e-mails): a symbol instead of initials
 	Old, New             string // status change
 	Quote                string // comment text (Markdown as written; the plain-text version shows it so)
 	QuoteHTML            template.HTML
