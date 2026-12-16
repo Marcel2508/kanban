@@ -33,6 +33,9 @@ var version = "dev"
 
 func versionString() string {
 	v := version
+	if v != "dev" {
+		return v // a release tag or `git describe` output, which names the commit itself
+	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range bi.Settings {
 			if s.Key == "vcs.revision" && len(s.Value) >= 7 {

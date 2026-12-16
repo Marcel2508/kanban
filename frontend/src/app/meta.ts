@@ -8,5 +8,11 @@
  */
 export const SOURCE_URL: string = import.meta.env.VITE_SOURCE_URL || 'https://github.com/Marcel2508/kanban'
 
-/** App version from package.json (injected by vite.config.ts). */
+/** App version (injected by vite.config.ts): APP_VERSION at build time (the release tag or `git describe` output
+ * without the leading "v", e.g. 1.2.0 or 1.2.0-3-gabc1234), else package.json's 0.0.0-dev. */
 export const APP_VERSION: string = __APP_VERSION__
+
+/** The version as shown to people: "v" before a version number, not before a bare commit hash. */
+export function versionLabel(v: string): string {
+  return /^\d/.test(v) ? `v${v}` : v
+}

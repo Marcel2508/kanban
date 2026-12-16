@@ -66,6 +66,7 @@ build:image:
   image: docker:27
   variables:
     IMAGE: $CI_REGISTRY_IMAGE
+    GIT_DEPTH: 0   # tags for the version (git describe: v1.2.0-3-gabc1234)
   needs:
     - job: test:backend
     - job: test:frontend
@@ -84,11 +85,20 @@ build:image:
     - docker version --format 'Docker server {{.Server.Version}}' || { echo "No Docker daemon reachable. Mount /var/run/docker.sock into jobs or provide DOCKER_HOST."; exit 1; }
   script:
     - |
+      # The release tag, else the last tag plus commits and the commit; empty without git (the app then shows
+      # frontend/package.json's version).
+      VERSION="$CI_COMMIT_TAG"
+      if [ -z "$VERSION" ] && command -v git >/dev/null; then
+        git config --global --add safe.directory "$CI_PROJECT_DIR"
+        git fetch --tags --force --quiet || true
+        VERSION=$(git describe --tags --match 'v[0-9]*' --always 2>/dev/null || true)
+      fi
+      echo "Version: ${VERSION:-<package.json>}"
       docker build --pull \
         --label org.opencontainers.image.source="$CI_PROJECT_URL" \
         --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
         --label org.opencontainers.image.created="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        --build-arg VERSION="$CI_COMMIT_TAG" \
+        --build-arg VERSION="$VERSION" \
         -t "$IMAGE:ci-$CI_JOB_ID" .
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then

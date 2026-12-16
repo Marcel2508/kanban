@@ -219,3 +219,19 @@ func TestJSONExportImportRoundTrip(t *testing.T) {
 		t.Fatalf("links %d", links)
 	}
 }
+
+func TestVersionString(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	// A release tag or `git describe` output names the commit itself: no second hash from the build info.
+	for _, v := range []string{"v1.2.0", "v1.2.0-3-gabc1234", "abc1234"} {
+		version = v
+		if got := versionString(); got != v {
+			t.Errorf("versionString() with %q = %q", v, got)
+		}
+	}
+	version = "dev"
+	if got := versionString(); !strings.HasPrefix(got, "dev") {
+		t.Errorf("versionString() with dev = %q", got)
+	}
+}

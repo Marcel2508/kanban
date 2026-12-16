@@ -40,7 +40,10 @@ GitHub-hosted; actions pinned to commit SHAs) and `.gitlab-ci.yml` (`golang:1.27
 `node:24-alpine`, image via the runner's Docker socket). Releases: a pushed tag `vX.Y.Z` runs `release.yml` (GitHub
 release with `make dist` binaries + `make release-notes`, image `:X.Y.Z` via `.github/push-image.sh`) and the GitLab
 release jobs. Image tags on both: main → `:latest`, tag `vX.Y.Z` → `:X.Y.Z`, nothing else.
-The version reaches the build as `VERSION` (Makefile, Dockerfile build arg → Go ldflags, `APP_VERSION` for Vite).
+The version reaches the build as `VERSION` (Makefile, Dockerfile build arg → Go ldflags, `APP_VERSION` for Vite):
+the release tag, else `git describe --tags --match 'v[0-9]*' --always` (`v1.2.0-3-gabc1234`; computed by the Makefile,
+`push-image.sh` and the GitLab image job, since the Docker build context has no `.git`). `package.json` stays at
+`0.0.0-dev`, the fallback without git.
 `go.mod` says `go 1.27.0`; keep it at a version the CI images and the Dockerfile (`golang:1.27-alpine`) have.
 
 ## Local instance with data (manual checks, screenshots)

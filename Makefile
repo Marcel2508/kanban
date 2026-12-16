@@ -1,7 +1,9 @@
 .PHONY: build web backend dist release-notes dev-backend dev-frontend docker test test-backend test-web
 
-# Release version (git tag, e.g. v1.2.0); "dev" for local builds.
-VERSION ?= dev
+# Version: the tag on a release commit (v1.2.0), else the last tag plus commits since and the commit
+# (v1.2.0-3-gabc1234, "-dirty" with uncommitted changes), the commit alone before the first tag, "dev" without git.
+GIT_VERSION = git describe --tags --match 'v[0-9]*' --always
+VERSION ?= $(shell $(GIT_VERSION) --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X kanban/internal/app.version=$(VERSION)
 DIST_PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 

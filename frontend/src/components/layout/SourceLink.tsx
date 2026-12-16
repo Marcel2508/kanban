@@ -1,4 +1,4 @@
-import { APP_VERSION, SOURCE_URL } from '../../app/meta'
+import { APP_VERSION, SOURCE_URL, versionLabel } from '../../app/meta'
 import { useT } from '../../i18n'
 
 /**
@@ -11,7 +11,7 @@ export function SourceLink({ className = '', short = false }: { className?: stri
     <span className={`source-link ${className}`}>
       <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" title={t('app.sourceCode')}>{t(short ? 'app.sourceCodeShort' : 'app.sourceCode')}</a>
       <span aria-hidden>{' · '}</span>
-      <span title={t('app.version')}>v{APP_VERSION}</span>
+      <span title={t('app.version')}>{versionLabel(APP_VERSION)}</span>
     </span>
   )
 }
