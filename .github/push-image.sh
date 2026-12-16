@@ -5,15 +5,34 @@
 #
 # Also fit for a persistent self-hosted runner: the buildx builder is reused, QEMU is only installed when the
 # builder lacks arm64, and the registry login is removed again (the job token also expires with the job).
+# A runner that reaches Docker through DOCKER_HOST with TLS (docker:dind) gets a Docker context for it: buildx
+# refuses to create a builder from TLS settings in the environment.
 set -euo pipefail
 
 tag=${1:?usage: push-image.sh <tag>}
-image="ghcr.io/${GITHUB_REPOSITORY,,}"
+image="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY")"   # registry names are lower case
 source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 builder=kanban-multi
 
-docker buildx inspect "$builder" >/dev/null 2>&1 || docker buildx create --name "$builder" >/dev/null
-if ! docker buildx inspect "$builder" --bootstrap | grep -q 'linux/arm64'; then
+endpoint=()
+if [ -n "${DOCKER_HOST:-}" ]; then
+  spec="host=$DOCKER_HOST"
+  if [ -n "${DOCKER_TLS_VERIFY:-}" ] || [ -n "${DOCKER_CERT_PATH:-}" ]; then
+    certs=${DOCKER_CERT_PATH:-$HOME/.docker}
+    spec="$spec,ca=$certs/ca.pem,cert=$certs/cert.pem,key=$certs/key.pem"
+  fi
+  # Created or refreshed on every run: a context keeps a copy of the certificates, which dind renews.
+  if docker context inspect kanban-ci >/dev/null 2>&1; then
+    docker context update kanban-ci --docker "$spec" >/dev/null
+  else
+    docker context create kanban-ci --docker "$spec" >/dev/null
+  fi
+  endpoint=(kanban-ci)
+fi
+
+docker buildx inspect "$builder" >/dev/null 2>&1 || docker buildx create --name "$builder" ${endpoint[@]+"${endpoint[@]}"} >/dev/null
+platforms=$(docker buildx inspect "$builder" --bootstrap)
+if ! grep -q 'linux/arm64' <<<"$platforms"; then
   docker run --privileged --rm tonistiigi/binfmt --install arm64 >/dev/null
 fi
 
