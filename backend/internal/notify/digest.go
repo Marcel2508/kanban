@@ -13,7 +13,6 @@ import (
 	"kanban/internal/mail"
 	"kanban/internal/textx"
 	"log"
-	"strings"
 	"time"
 )
 
@@ -58,10 +57,7 @@ func (svc *Service) buildMail(u *domain.User, items []mailItem) mail.Message {
 		e := v.Issues[0].Events[0]
 		short := e.line()
 		v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, short)
-		v.Preheader = short
-		if e.Quote != "" {
-			v.Preheader += ": " + textx.Truncate(strings.Join(strings.Fields(e.Quote), " "), 140)
-		}
+		v.Preheader = e.preview()
 	case len(v.Issues) == 1:
 		is := v.Issues[0]
 		v.Subject = fmt.Sprintf("[%s] %s – %s", is.Key, is.Title, fmt.Sprintf(t["digestOne"], len(items)))

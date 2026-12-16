@@ -33,7 +33,7 @@
 <td valign="top" style="font-size:14px;line-height:20px;color:#4a4a55;padding-top:4px;">
 {{.Before}}<strong style="color:#1d1d22;font-weight:600;">{{.Actor}}</strong>{{.After}}
 {{if .New}}<div style="margin-top:8px;">{{if .Old}}<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#f0f0f4;color:#55555f;font-size:13px;line-height:19px;">{{.Old}}</span><span style="color:#9a9aa4;padding:0 6px;">&rarr;</span>{{end}}<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:{{$.AccentSoft}};color:{{$.AccentText}};font-size:13px;line-height:19px;font-weight:600;">{{.New}}</span></div>{{end}}
-{{if .Quote}}<div style="margin-top:10px;padding:11px 14px;background:#f6f6f9;border-left:3px solid {{$.Accent}};border-radius:0 8px 8px 0;font-size:14px;line-height:21px;color:#26262e;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;">{{.Quote}}</div>{{if .More}}<div style="margin-top:6px;font-size:13px;line-height:19px;"><a href="{{$is.URL}}" style="color:{{$.AccentText}};text-decoration:none;">{{$.MoreLabel}} &rarr;</a></div>{{end}}{{end}}
+{{if .Quote}}<div style="margin-top:10px;padding:11px 14px;background:#f6f6f9;border-left:3px solid {{$.Accent}};border-radius:0 8px 8px 0;font-size:14px;line-height:21px;color:#26262e;word-wrap:break-word;overflow-wrap:anywhere;">{{.QuoteHTML}}</div>{{if .More}}<div style="margin-top:6px;font-size:13px;line-height:19px;"><a href="{{$is.URL}}" style="color:{{$.AccentText}};text-decoration:none;">{{$.MoreLabel}} &rarr;</a></div>{{end}}{{end}}
 </td>
 </tr></table>
 </td></tr>

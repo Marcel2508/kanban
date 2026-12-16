@@ -423,9 +423,10 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 		return mail.Message{}, false, err
 	}
 	t := portalTemplates(u.Lang)
+	v := svc.newMailView(u.Lang, []mailItem{it})
 	var events []eventView
 	for _, r := range rows {
-		e, ok, err := svc.portalEvent(t, it.Project, r)
+		e, ok, err := svc.portalEvent(v, t, it.Project, r)
 		if err != nil {
 			return mail.Message{}, false, err
 		}
@@ -437,7 +438,6 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 		return mail.Message{}, false, nil
 	}
 	base := svc.Site.ProjectURL(it.BaseURL)
-	v := svc.newMailView(u.Lang, []mailItem{it})
 	v.Issues[0].URL = base + "/portal/t/" + it.IssueKey
 	v.Issues[0].Events = events
 	v.OpenLabel = t["c.open"]
@@ -454,8 +454,8 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	}
 	v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, subject)
 	v.Preheader = short
-	if q := events[0].Quote; q != "" && len(events) == 1 {
-		v.Preheader += ": " + textx.Truncate(strings.Join(strings.Fields(q), " "), 140)
+	if len(events) == 1 {
+		v.Preheader = events[0].preview()
 	}
 	msg := mail.Message{To: u.Email, Subject: v.Subject, Body: v.renderText(first)}
 	if html, err := v.renderHTML(); err == nil {
@@ -467,7 +467,7 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 }
 
 // portalEvent renders one queued event; ok is false when it lapsed (a reply deleted meanwhile).
-func (svc *Service) portalEvent(t map[string]string, project string, r portalRow) (eventView, bool, error) {
+func (svc *Service) portalEvent(v *mailView, t map[string]string, project string, r portalRow) (eventView, bool, error) {
 	format := t["c."+r.kind]
 	if format == "" {
 		return eventView{}, false, nil
@@ -501,7 +501,7 @@ func (svc *Service) portalEvent(t map[string]string, project string, r portalRow
 			}
 		}
 	case PortalReply:
-		e.Quote, e.More = quoteText(quote)
+		v.setQuote(&e, quote)
 	}
 	return e, true, nil
 }

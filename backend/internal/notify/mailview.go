@@ -51,8 +51,9 @@ type eventView struct {
 	Initials             string
 	AvatarBg             template.CSS
 	Old, New             string // status change
-	Quote                string // comment text
-	More                 bool   // Quote was shortened
+	Quote                string // comment text (Markdown as written; the plain-text version shows it so)
+	QuoteHTML            template.HTML
+	More                 bool // Quote was shortened
 }
 
 // newMailView builds the view for items (in order of occurrence), grouped by issue. Each issue
@@ -95,7 +96,7 @@ func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 			idx[it.IssueKey] = i
 			v.Issues = append(v.Issues, issueView{Key: it.IssueKey, Title: it.IssueTitle, Project: it.Project, URL: base(it) + "/i/" + it.IssueKey})
 		}
-		v.Issues[i].Events = append(v.Issues[i].Events, newEventView(t, it))
+		v.Issues[i].Events = append(v.Issues[i].Events, v.newEventView(t, it))
 	}
 	v.Single = len(v.Issues) == 1
 	if len(items) > 1 {
@@ -104,7 +105,13 @@ func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 	return v
 }
 
-func newEventView(t map[string]string, it mailItem) eventView {
+// setQuote puts a comment into e: shortened, as written and rendered.
+func (v *mailView) setQuote(e *eventView, comment string) {
+	e.Quote, e.More = quoteText(comment)
+	e.QuoteHTML = mdHTML(e.Quote, string(v.AccentText))
+}
+
+func (v *mailView) newEventView(t map[string]string, it mailItem) eventView {
 	format := t["do."+it.Kind]
 	if format == "" {
 		format = "%s"
@@ -119,7 +126,7 @@ func newEventView(t map[string]string, it mailItem) eventView {
 		}
 		e.Old, e.New = old, nw
 	case it.quoted():
-		e.Quote, e.More = quoteText(it.Detail)
+		v.setQuote(&e, it.Detail)
 	case it.Detail != "":
 		e.After += ": " + textx.Truncate(it.Detail, 120)
 	}
@@ -144,6 +151,16 @@ func quoteText(s string) (string, bool) {
 	}
 	r := []rune(s)[:maxQuote]
 	return strings.TrimRightFunc(string(r), unicode.IsSpace) + " …", true
+}
+
+// preview is the inbox preview line of an e-mail about one event: its sentence, and the start of
+// the comment without Markdown markers.
+func (e eventView) preview() string {
+	s := e.line()
+	if e.Quote != "" {
+		s += ": " + textx.Truncate(strings.Join(strings.Fields(mdPlain(e.Quote)), " "), 140)
+	}
+	return s
 }
 
 // line is the event without the issue key, for plain text under the issue heading.

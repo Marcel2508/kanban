@@ -141,7 +141,7 @@ func TestMailPreview(t *testing.T) {
 	// customer portal e-mails
 	tk := s.newTicket(s.carl, "Export to Excel fails with large reports")
 	write("portal-received-en", s.flushMail())
-	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "Thanks for the report! Could you send us one of the reports that fail? Then we can reproduce it.", "visibility": "external"}, 201, nil)
+	s.member.must("POST", "/api/issues/"+tk.Key+"/comments", map[string]any{"body": "Thanks for the report! Could you send us\n\n- one of the reports that fail,\n- the **exact time** of the export?\n\nThen we can reproduce it.", "visibility": "external"}, 201, nil)
 	write("portal-reply-en", s.flushMail())
 	s.member.must("PATCH", "/api/issues/"+tk.Key, map[string]any{"lane_id": s.waiting.ID}, 200, nil)
 	write("portal-waiting-en", s.flushMail())
