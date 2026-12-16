@@ -34,11 +34,22 @@ type mailView struct {
 	Lang, Subject, Preheader, AppName string
 	Intro                             string
 	Issues                            []issueView
-	Single                            bool // one issue: big button instead of a link per issue
+	Action                            *actionView // account e-mails: a message with one button instead of issues
+	Single                            bool        // one issue: big button instead of a link per issue
 	OpenLabel, MoreLabel              string
-	Footer, Manage, ManageURL         string
+	Footer, Manage, ManageURL         string // ManageURL "": no settings link
 	Accent, AccentText, AccentSoft    template.CSS
 	OnAccent                          template.CSS
+}
+
+// actionView is an e-mail that asks for one thing (choose a password): a short text, a button
+// and the link written out below it for clients that don't show the button.
+type actionView struct {
+	Title, Greeting string
+	Lead            []string // paragraphs above the button
+	Button, URL     string
+	Notes           []string // small print below the button (validity, how to sign in)
+	Fallback        string   // "If the button doesn't work …", above the written-out link
 }
 
 type issueView struct {
@@ -62,7 +73,7 @@ type eventView struct {
 // one project, and so stay on their address).
 func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 	t := mailTemplates(lang)
-	app := svc.Site.AppName()
+	v := svc.baseView(lang)
 	bases := map[string]string{} // stored project address → link base (the settings are read once per value)
 	base := func(it mailItem) string {
 		b, ok := bases[it.BaseURL]
@@ -72,23 +83,9 @@ func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 		}
 		return b
 	}
-	accent := validHex(svc.Site.Accent(), defaultAccent)
-	v := &mailView{
-		Lang:       lang,
-		AppName:    app,
-		OpenLabel:  t["open"],
-		MoreLabel:  t["more"],
-		Footer:     fmt.Sprintf(t["footer"], app),
-		Manage:     t["manage"],
-		ManageURL:  base(items[0]) + "/profile",
-		Accent:     template.CSS(accent),
-		AccentText: template.CSS(darkenUntil(accent, 4.5)),
-		AccentSoft: template.CSS(mixHex("#ffffff", accent, 0.12)),
-		OnAccent:   template.CSS(onColor(accent)),
-	}
-	if v.Lang != "en" {
-		v.Lang = "de"
-	}
+	v.OpenLabel, v.MoreLabel = t["open"], t["more"]
+	v.Footer = fmt.Sprintf(t["footer"], v.AppName)
+	v.Manage, v.ManageURL = t["manage"], base(items[0])+"/profile"
 	idx := map[string]int{}
 	for _, it := range items {
 		i, ok := idx[it.IssueKey]
@@ -102,6 +99,23 @@ func (svc *Service) newMailView(lang string, items []mailItem) *mailView {
 	v.Single = len(v.Issues) == 1
 	if len(items) > 1 {
 		v.Intro = fmt.Sprintf(t["digestIntro"], len(items))
+	}
+	return v
+}
+
+// baseView is the part every e-mail shares: language, app name and the accent colors.
+func (svc *Service) baseView(lang string) *mailView {
+	accent := validHex(svc.Site.Accent(), defaultAccent)
+	v := &mailView{
+		Lang:       lang,
+		AppName:    svc.Site.AppName(),
+		Accent:     template.CSS(accent),
+		AccentText: template.CSS(darkenUntil(accent, 4.5)),
+		AccentSoft: template.CSS(mixHex("#ffffff", accent, 0.12)),
+		OnAccent:   template.CSS(onColor(accent)),
+	}
+	if v.Lang != "en" {
+		v.Lang = "de"
 	}
 	return v
 }
@@ -180,6 +194,19 @@ func (e eventView) line() string {
 // renderText writes the plain-text version. A single event starts with its full sentence.
 func (v *mailView) renderText(first string) string {
 	var b strings.Builder
+	if a := v.Action; a != nil {
+		for _, p := range append([]string{a.Greeting}, a.Lead...) {
+			if p != "" {
+				b.WriteString(p + "\n\n")
+			}
+		}
+		if a.URL != "" {
+			b.WriteString(a.Button + ":\n" + a.URL + "\n\n")
+		}
+		for _, n := range a.Notes {
+			b.WriteString(n + "\n")
+		}
+	}
 	if first != "" {
 		b.WriteString(first + "\n\n")
 	}
@@ -214,7 +241,10 @@ func (v *mailView) renderText(first string) string {
 		}
 		b.WriteString(v.OpenLabel + ": " + is.URL + "\n")
 	}
-	b.WriteString("\n-- \n" + v.Footer + "\n" + v.Manage + ": " + v.ManageURL + "\n")
+	b.WriteString("\n-- \n" + v.Footer + "\n")
+	if v.ManageURL != "" {
+		b.WriteString(v.Manage + ": " + v.ManageURL + "\n")
+	}
 	return b.String()
 }
 

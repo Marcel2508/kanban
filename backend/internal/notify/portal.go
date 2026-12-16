@@ -1,6 +1,6 @@
 package notify
 
-// E-mails to customers (portal accounts) and account e-mails (invitation, password reset).
+// E-mails to customers (portal accounts) about their tickets.
 //
 // Ticket e-mails to a customer ticket's contacts go through portal_mail, a queue in the database:
 // nothing is lost on a restart, failed deliveries are retried. Every event waits portalDelay, and
@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"html/template"
 	"kanban/internal/access"
-	"kanban/internal/domain"
 	"kanban/internal/httpx"
 	"kanban/internal/mail"
 	"kanban/internal/store"
@@ -77,17 +76,6 @@ var portalTexts = map[string]map[string]string{
 		"c.manage":      "E-Mail-Benachrichtigungen abbestellen",
 		"c.updates":     "%d Neuigkeiten",
 		"c.team":        "Das Team",
-
-		"inviteSubject":       "Ihr Zugang zum Kundenportal von %s",
-		"inviteBody":          "Hallo %s,\n\n%s hat Sie%s zum Kundenportal von %s eingeladen.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n\nSie melden sich mit Ihrer E-Mail-Adresse an.\n",
-		"inviteFor":           " für %s",
-		"resetSubject":        "Passwort zurücksetzen: %s",
-		"resetBody":           "Hallo %s,\n\nfür Ihr Konto bei %s wurde ein neues Passwort angefordert. Wählen Sie es hier:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Wenn Sie nichts angefordert haben, ignorieren Sie diese E-Mail einfach.\n",
-		"resetBodyTeam":       "Hallo %s,\n\nfür dein Konto bei %s wurde ein neues Passwort angefordert. Wähle es hier:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Wenn du nichts angefordert hast, ignoriere diese E-Mail einfach.\n",
-		"resetByBody":         "Hallo %s,\n\n%s hat dir einen Link geschickt, mit dem du ein neues Passwort für dein Konto bei %s wählst:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Bis dahin gilt dein bisheriges Passwort.\n",
-		"resetByBodyCustomer": "Hallo %s,\n\n%s hat Ihnen einen Link geschickt, mit dem Sie ein neues Passwort für Ihr Konto bei %s wählen:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Bis dahin gilt Ihr bisheriges Passwort.\n",
-		"inviteTeamSubject":   "Dein Zugang zu %s",
-		"inviteTeamBody":      "Hallo %s,\n\n%s hat dich zu %s eingeladen.\n\nWähle hier dein Passwort (der Link ist 14 Tage gültig):\n%s\n\nDu meldest dich mit deiner E-Mail-Adresse oder deinem Benutzernamen (%s) an.\n",
 	},
 	"en": {
 		"c.received":    "We have received your ticket",
@@ -105,15 +93,6 @@ var portalTexts = map[string]map[string]string{
 		"c.manage":      "Unsubscribe from email notifications",
 		"c.updates":     "%d updates",
 		"c.team":        "The team",
-
-		"inviteSubject":     "Your access to the %s customer portal",
-		"inviteBody":        "Hello %s,\n\n%s invited you%s to the %s customer portal.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address.\n",
-		"inviteFor":         " for %s",
-		"resetSubject":      "Reset password: %s",
-		"resetBody":         "Hello %s,\n\nA new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for two hours and can only be used once. If you didn't ask for it, just ignore this email.\n",
-		"resetByBody":       "Hello %s,\n\n%s sent you a link to choose a new password for your account at %s:\n%s\n\nThe link is valid for two hours and can only be used once. Until then your current password keeps working.\n",
-		"inviteTeamSubject": "Your access to %s",
-		"inviteTeamBody":    "Hello %s,\n\n%s invited you to %s.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address or your username (%s).\n",
 	},
 }
 
@@ -122,46 +101,6 @@ func portalTemplates(lang string) map[string]string {
 		return t
 	}
 	return portalTexts["de"]
-}
-
-// ---------- account e-mails ----------
-
-// Invite e-mails an invitation link to a new account (auth.AccountMail).
-func (svc *Service) Invite(to *domain.User, inviter, customer, link string) {
-	t := portalTemplates(to.Lang)
-	app := svc.Site.AppName()
-	if !to.IsCustomer() {
-		svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: fmt.Sprintf(t["inviteTeamSubject"], app),
-			Body: fmt.Sprintf(t["inviteTeamBody"], to.Name, inviter, app, link, to.Username)})
-		return
-	}
-	forCustomer := ""
-	if customer != "" {
-		forCustomer = fmt.Sprintf(t["inviteFor"], customer)
-	}
-	svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: fmt.Sprintf(t["inviteSubject"], app),
-		Body: fmt.Sprintf(t["inviteBody"], to.Name, inviter, forCustomer, app, link)})
-}
-
-// PasswordReset e-mails a password reset link (auth.AccountMail); by is the admin who sent it, ""
-// when the user asked for it.
-func (svc *Service) PasswordReset(to *domain.User, by, link string) {
-	t := portalTemplates(to.Lang)
-	app := svc.Site.AppName()
-	subject := fmt.Sprintf(t["resetSubject"], app)
-	if by != "" {
-		body := t["resetByBody"]
-		if b := t["resetByBodyCustomer"]; b != "" && to.IsCustomer() {
-			body = b // German: "Sie" for customers
-		}
-		svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: subject, Body: fmt.Sprintf(body, to.Name, by, app, link)})
-		return
-	}
-	body := t["resetBody"]
-	if b := t["resetBodyTeam"]; b != "" && !to.IsCustomer() {
-		body = b // German: "du" for the team
-	}
-	svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: subject, Body: fmt.Sprintf(body, to.Name, app, link)})
 }
 
 // ---------- ticket e-mails ----------
@@ -464,13 +403,7 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	if len(events) == 1 {
 		v.Preheader = events[0].preview()
 	}
-	msg := mail.Message{To: u.Email, Subject: v.Subject, Body: v.renderText(first)}
-	if html, err := v.renderHTML(); err == nil {
-		msg.HTML = html
-	} else {
-		log.Printf("render portal mail: %v", err)
-	}
-	return msg, true, nil
+	return v.message(u.Email, first), true, nil
 }
 
 // waitingNow reports whether the last status event of rows says the ticket waits for the customer.
