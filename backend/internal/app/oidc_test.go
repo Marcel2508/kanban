@@ -283,11 +283,11 @@ func TestOIDCConfigEndpoint(t *testing.T) {
 	e := newEnv(t, oidcMod(idp))
 	var cfg map[string]any
 	e.client().must("GET", "/api/auth/oidc/config", nil, 200, &cfg)
-	if cfg["enabled"] != true || cfg["display_name"] != "Keycloak" || cfg["password_login"] != true {
+	if cfg["enabled"] != true || cfg["display_name"] != "Keycloak" || cfg["password_login"] != true || cfg["password_reset"] != false {
 		t.Fatalf("config: %v", cfg)
 	}
 	for k := range cfg {
-		if k != "enabled" && k != "display_name" && k != "password_login" {
+		if k != "enabled" && k != "display_name" && k != "password_login" && k != "password_reset" && k != "link_by_email" {
 			t.Errorf("config exposes %q", k)
 		}
 	}

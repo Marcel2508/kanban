@@ -103,7 +103,8 @@ hierarchy), Kanban corrects them and lists each correction with the number of is
    **left the source** are not created: deactivated accounts, and display names starting with `[X]` (a common convention
    for former staff in Jira). They are still matched if they already have a Kanban account. The report shows them as
    “unmapped (inactive in source)”.
-   They have no password: they sign in via SSO (accounts are linked by email), or an admin sets a password.
+   They have no password: they sign in via SSO (accounts are linked by email), or an admin sends an invitation or sets a
+   password (Administration → Users).
 3. Unmapped people:
    - The assignee stays empty.
    - The importing user (`--as`) becomes the reporter.
@@ -187,7 +188,8 @@ Moving a project to another instance needs no command line:
   existing accounts, which become members of the project (viewers of the exported project stay
   viewers, everyone else becomes a member; owners are appointed here). People this instance does not
   know are created **deactivated** and without password: activate them under *Administration →
-  Users*, then they sign in with SSO or with a password you set there. Issue numbers are kept where
+  Users*, then they sign in with SSO, through an invitation link (**Send invitation** in the account) or with a
+  password you set there. Issue numbers are kept where
   possible; a changed key is rewritten in all texts.
 
 Not part of the file: history, watchers, notifications, GitLab settings, API tokens, and links to

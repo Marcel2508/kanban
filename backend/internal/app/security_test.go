@@ -158,6 +158,7 @@ var protectedRoutes = []string{
 	"POST /api/me/tokens",
 	"DELETE /api/me/tokens/{id}",
 	"POST /api/users/{id}/invite",
+	"POST /api/users/{id}/password-reset",
 	"GET /api/customers",
 	"POST /api/customers",
 	"PATCH /api/customers/{id}",

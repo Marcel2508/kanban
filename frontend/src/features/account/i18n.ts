@@ -19,6 +19,7 @@ export const accountI18n = {
     'auth.mismatch': 'Die Passwörter stimmen nicht überein.',
     'auth.linkInvalid': 'Dieser Link ist ungültig oder abgelaufen.',
     'auth.requestNew': 'Neuen Link anfordern',
+    'auth.askForLink': 'Bitten Sie den Absender des Links um einen neuen.',
     'err.token_invalid': 'Der Link ist ungültig oder abgelaufen.',
   },
   en: {
@@ -38,6 +39,7 @@ export const accountI18n = {
     'auth.mismatch': 'The passwords do not match.',
     'auth.linkInvalid': 'This link is invalid or has expired.',
     'auth.requestNew': 'Request a new link',
+    'auth.askForLink': 'Ask whoever sent you the link for a new one.',
     'err.token_invalid': 'The link is invalid or has expired.',
   },
 }

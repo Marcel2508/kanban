@@ -38,10 +38,11 @@ export function UsersTab() {
                 <div className="cell-user-text"><div>{u.name}</div><div className="muted small">@{u.username}<span className="user-email-inline"> · {u.email}</span></div></div>
               </td>
               <td className="muted cell-email">{u.email}</td>
-              <td className={`cell-badges ${u.is_admin || !u.is_active || u.sso || u.customer_id ? '' : 'no-badges'}`}>
+              <td className={`cell-badges ${u.is_admin || !u.is_active || u.sso || u.customer_id || u.invited ? '' : 'no-badges'}`}>
                 {u.customer_id && <span className="badge badge-external" title={u.customer_name}>{t('support.external')} · {u.customer_name}</span>}{' '}
                 {u.is_admin && <span className="badge badge-active">{t('user.admin')}</span>}{' '}
                 {!u.is_active && <span className="badge">{t('user.inactive')}</span>}{' '}
+                {u.invited && u.is_active && <span className="badge" title={t('admin.invitedHint')}>{t('admin.invited')}</span>}{' '}
                 {u.sso && <span className="badge badge-sso" title={t('sso.badgeTitle')}>{t('sso.badge')}</span>}
               </td>
             </tr>

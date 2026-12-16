@@ -48,7 +48,9 @@ and never anything internal.
 - Administration → **Customers** lists every customer with its active accounts and boards; rename them in place.
 
 Customer accounts sign in on the normal sign-in page with their password, also when the team signs in with
-[single sign-on](oidc.md) only. "Forgot password?" on the sign-in page sends a reset link, valid two hours.
+[single sign-on](oidc.md) only. "Forgot password?" on the sign-in page sends a reset link, valid two hours (shown
+only when e-mail is set up; without e-mail, an admin creates the link under Administration → Users → the account →
+**Send reset link**).
 
 ## Customer tickets
 

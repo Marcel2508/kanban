@@ -187,13 +187,20 @@ type Invitation struct {
 	Mailed    bool   `json:"mailed"`
 }
 
-// sendInvite e-mails the invitation link if e-mail is set up and answers it to the inviter.
-func (svc *Service) sendInvite(w http.ResponseWriter, r *http.Request, u, acc *domain.User, project, token string, status int) {
+// mailInvite e-mails the invitation link to acc if e-mail is set up; it returns the link (for the
+// inviter to pass on) and whether it was e-mailed.
+func (svc *Service) mailInvite(r *http.Request, u, acc *domain.User, project, token string) (string, bool) {
 	link := setPasswordLink(svc.inviteBase(r, u, project), token)
 	mailed := svc.AccountMail != nil && svc.Mailer.Configured()
 	if mailed {
 		svc.AccountMail.Invite(acc, u.Name, acc.CustomerName, link)
 	}
+	return link, mailed
+}
+
+// sendInvite e-mails the invitation link if e-mail is set up and answers it to the inviter.
+func (svc *Service) sendInvite(w http.ResponseWriter, r *http.Request, u, acc *domain.User, project, token string, status int) {
+	link, mailed := svc.mailInvite(r, u, acc, project, token)
 	httpx.WriteJSON(w, status, Invitation{
 		Contact:   domain.Contact{ID: acc.ID, Name: acc.Name, Email: acc.Email, IsActive: true, Pending: true},
 		InviteURL: link, Mailed: mailed,
@@ -276,9 +283,11 @@ func (svc *Service) InviteAccount(w http.ResponseWriter, r *http.Request, u *dom
 	return nil
 }
 
-// ResendInvite serves POST /api/users/{id}/invite {project}: a new invitation link for a customer
-// account that has not chosen a password yet (the old link stops working), e-mailed and answered
-// like an invitation. Accounts with a password use "Forgot password" themselves.
+// ResendInvite serves POST /api/users/{id}/invite {project}: a new invitation link for an account
+// that has not chosen a password yet (the old link stops working), e-mailed and answered like an
+// invitation. Team accounts (invited or imported; not single sign-on accounts): admins; customer
+// accounts: whoever manages the customer. Accounts with a password get a reset link instead
+// (AdminPasswordReset, "Forgot password").
 func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *domain.User) error {
 	id, err := httpx.PathInt(r, "id")
 	if err != nil {
@@ -288,10 +297,17 @@ func (svc *Service) ResendInvite(w http.ResponseWriter, r *http.Request, u *doma
 	if err != nil {
 		return err
 	}
-	if !acc.IsCustomer() || !acc.IsActive {
+	if !acc.IsActive {
 		return httpx.ErrNotFound
 	}
-	if ok, err := svc.managesCustomer(u, *acc.CustomerID); err != nil {
+	if !acc.IsCustomer() {
+		if !u.IsAdmin {
+			return httpx.ErrNotFound
+		}
+		if acc.SSO || acc.SSOOnly || !svc.passwordAllowed(acc) {
+			return httpx.NewError(409, "password_login_disabled", "the account signs in with single sign-on")
+		}
+	} else if ok, err := svc.managesCustomer(u, *acc.CustomerID); err != nil {
 		return err
 	} else if !ok {
 		return httpx.ErrNotFound

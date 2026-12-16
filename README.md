@@ -129,7 +129,7 @@ Everything else is set under **Administration** and takes effect immediately, wi
 | **Security** | “Runs behind a reverse proxy” (for the login lockout); shows cookie and HSTS status |
 | **Appearance** | App name, accent color, logo |
 
-The tabs **Users** and **Projects** manage accounts and all projects of the instance (see [docs/users.md](docs/users.md)).
+The tabs **Users** and **Projects** manage accounts (invitation link, password or SSO; reset links) and all projects of the instance (see [docs/users.md](docs/users.md)).
 
 Passwords and secrets (SMTP, OIDC) are stored **encrypted** in the database. The key is the automatically created file
 `secret.key` in the data directory. Details, precedence rules and migrating from older environment-variable setups: [docs/configuration.md](docs/configuration.md).

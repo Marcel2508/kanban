@@ -107,12 +107,15 @@ func (svc *Service) oauthConfig(c *oidcClient, r *http.Request) *oauth2.Config {
 
 // ---------- handlers ----------
 
-// OIDCConfig serves GET /api/auth/oidc/config (public): whether SSO is active and its button label.
+// OIDCConfig serves GET /api/auth/oidc/config (public), what the sign-in page offers: whether SSO
+// is active and its button label, password sign-in, and "Forgot password?" (only with e-mail).
 func (svc *Service) OIDCConfig(w http.ResponseWriter, r *http.Request) error {
 	s := svc.Site.SSO()
-	out := map[string]any{"enabled": s.Active(), "password_login": !s.PasswordRestricted()}
+	out := map[string]any{"enabled": s.Active(), "password_login": !s.PasswordRestricted(),
+		"password_reset": svc.AccountMail != nil && svc.Mailer.Configured()}
 	if s.Active() {
 		out["display_name"] = s.DisplayName
+		out["link_by_email"] = s.LinkByEmail // accounts made ahead of the first SSO sign-in need it
 	}
 	httpx.WriteJSON(w, 200, out)
 	return nil
@@ -415,6 +418,11 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 					return 0, "sso_email_taken", nil
 				}
 				if _, err := tx.Exec(`UPDATE users SET oidc_issuer = ?, oidc_subject = ? WHERE id = ?`, issuer, id.subject, uid); err != nil {
+					return 0, "", err
+				}
+				// An open invitation or reset link was for a password; the account signs in with
+				// SSO from now on.
+				if _, err := tx.Exec(`DELETE FROM user_tokens WHERE user_id = ?`, uid); err != nil {
 					return 0, "", err
 				}
 			} else {

@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useT } from '../../i18n'
+import { IconEye, IconEyeOff } from './icons'
 
 /** Label + control + optional hint, stacked. */
 export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
@@ -44,5 +46,28 @@ export function Toggle({ checked, onChange, disabled, title, hint }: { checked: 
         {hint && <span className="muted small">{hint}</span>}
       </span>
     </label>
+  )
+}
+
+/**
+ * Password field with a button that shows the text (to read or copy what a password manager filled
+ * in). Not wrapped in a <label> like Field: the toggle button must not become part of the label.
+ */
+export function PasswordField({ label, hint, ...props }: { label: ReactNode; hint?: ReactNode } & Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'className' | 'id'>) {
+  const t = useT()
+  const id = useId()
+  const [shown, setShown] = useState(false)
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>{label}</label>
+      <span className="password-input">
+        <input {...props} id={id} aria-describedby={hint ? `${id}-hint` : undefined} className="input" type={shown ? 'text' : 'password'}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <button type="button" className="password-toggle" aria-label={t('user.showPassword')} title={shown ? t('user.hidePassword') : t('user.showPassword')} aria-pressed={shown} onClick={() => setShown(!shown)}>
+          {shown ? <IconEyeOff /> : <IconEye />}
+        </button>
+      </span>
+      {hint && <span className="field-hint" id={`${id}-hint`}>{hint}</span>}
+    </div>
   )
 }

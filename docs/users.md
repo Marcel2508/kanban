@@ -18,9 +18,21 @@ Epics, the roadmap and its PDF export are described in [epics-roadmap.md](epics-
 
 ## Creating users
 
-Admins create users under **Administration → Users** (name, username, email, password, language, admin flag) and can
-give access to projects right away. Project owners add existing users to their project under **Project settings →
-Members**.
+Admins create users under **Administration → Users** (name, username, email, language, admin flag) and can give
+access to projects right away. **Sign-in** decides how the person gets in:
+
+- **Send invitation** (default): the account has no password yet. The person chooses one through a link, valid for
+  14 days. It is e-mailed when e-mail is set up and always shown to the admin to copy and pass on. Until then the
+  user list marks the account **Invited**; **Send the invitation again** in its edit dialog replaces the link.
+  Accounts without password from an import show **No password** and **Send invitation** there.
+- **Set password**: the admin types or pastes a password (the eye button shows it). With **Change at next sign-in**
+  (on by default) the person can do nothing else after signing in until they chose their own: every other
+  API route, MCP tool calls included, answers 403 `password_change_required`, and no API token can be created.
+- **Single sign-on only** (offered while SSO is on with "Link existing accounts by email"): no password, and none can
+  be set later through a link or "Forgot password?"; the first SSO sign-in with that e-mail address links the account
+  (and ends an open invitation link). While password sign-in is switched off for non-admins, this is the only choice for them.
+
+Project owners add existing users to their project under **Project settings → Members**.
 
 Accounts can also be created automatically:
 - **SSO / OIDC** creates an account on first sign-in, if enabled (see [oidc.md](oidc.md)).
@@ -30,8 +42,14 @@ Accounts can also be created automatically:
 - **Project imports in the web UI** create such accounts **deactivated**; an admin activates them first.
 
 Sign-in works with the email address or the username. **Forgot password?** on the sign-in page sends a link (valid
-2 hours) to choose a new password. It doesn't work for accounts that only sign in with SSO, nor for team accounts
-while password sign-in is switched off (admins keep it). A new password ends all sessions and revokes API tokens.
+2 hours) to choose a new password; it is only shown when e-mail is set up. It doesn't work for accounts that only
+sign in with SSO, nor for team accounts while password sign-in is switched off (admins keep it). A new password ends
+all sessions and revokes API tokens.
+
+When someone forgot their password, an admin can help in the user's edit dialog: **Send reset link** creates the same
+link (e-mailed when e-mail is set up, always shown to copy; the old password works until the link is used), or the
+admin sets a new password there, again with **Change at next sign-in**. Setting it ends the person's sessions and
+revokes their API tokens. Admins change their own password under **Profile**.
 
 ## Language
 

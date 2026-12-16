@@ -41,7 +41,8 @@ const invitedHash = projects.InvitedHash
 // address of the set-password page.
 type AccountMail interface {
 	Invite(to *domain.User, inviter, customer, link string)
-	PasswordReset(to *domain.User, link string)
+	// PasswordReset: by is the admin who sent the link, "" when the user asked for it.
+	PasswordReset(to *domain.User, by, link string)
 }
 
 // issueToken creates a one-time token for userID (replacing open tokens of the same purpose)
@@ -86,13 +87,13 @@ func (svc *Service) tokenUser(token string) (*domain.User, string, int64, error)
 var errTokenInvalid = httpx.NewError(400, "token_invalid", "the link is invalid or has expired")
 
 // passwordAllowed reports whether u may (re)set a local password: customer accounts always; team
-// accounts unless they sign in with SSO only (a second way in that switching the person off in the
-// provider would miss), and while password login is on (admins keep it as break-glass access).
+// accounts unless they sign in with SSO only (linked, or created for SSO and not linked yet: a
+// second way in that switching the person off in the provider would miss), and while password login is on (admins keep it as break-glass access).
 func (svc *Service) passwordAllowed(u *domain.User) bool {
 	if u.IsCustomer() {
 		return true
 	}
-	if !u.HasPassword && u.SSO {
+	if !u.HasPassword && (u.SSO || u.SSOOnly) {
 		return false
 	}
 	return u.IsAdmin || !svc.Site.SSO().PasswordRestricted()
@@ -125,7 +126,7 @@ func (svc *Service) ForgotPassword(w http.ResponseWriter, r *http.Request) error
 		if err != nil {
 			return err
 		}
-		svc.AccountMail.PasswordReset(u, setPasswordLink(svc.Site.RequestURL(r), token))
+		svc.AccountMail.PasswordReset(u, "", setPasswordLink(svc.Site.RequestURL(r), token))
 	} else if err == nil {
 		log.Printf("password reset for user %d not sent (inactive or password login not allowed)", u.ID)
 	}
@@ -200,7 +201,7 @@ func (svc *Service) ResetPassword(w http.ResponseWriter, r *http.Request) error 
 		if n, _ := res.RowsAffected(); n == 0 {
 			return errTokenInvalid
 		}
-		if _, err := tx.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, u.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`, hash, u.ID); err != nil {
 			return err
 		}
 		// A reset is the way back into an account someone else may have used: everything that
@@ -219,5 +220,61 @@ func (svc *Service) ResetPassword(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	httpx.WriteJSON(w, 200, map[string]any{"ok": true})
+	return nil
+}
+
+// ResetLink is the answer to AdminPasswordReset: the link for the admin to pass on, and whether it
+// was e-mailed (not without e-mail set up).
+type ResetLink struct {
+	URL    string `json:"url"`
+	Mailed bool   `json:"mailed"`
+}
+
+// AdminPasswordReset serves POST /api/users/{id}/password-reset {project?} (admins): a reset link
+// for an account with a password (valid ResetTTL, once), e-mailed when e-mail is set up and always
+// answered to the admin; project picks the board address for it like an invitation. The password
+// stays valid until the link is used.
+func (svc *Service) AdminPasswordReset(w http.ResponseWriter, r *http.Request, admin *domain.User) error {
+	id, err := httpx.PathInt(r, "id")
+	if err != nil {
+		return err
+	}
+	if err := svc.existingUser(id); err != nil {
+		return err
+	}
+	u, err := access.UserByID(svc.DB, id)
+	if err != nil {
+		return err
+	}
+	if !u.IsActive {
+		return httpx.NewError(409, "account_inactive", "the account is deactivated")
+	}
+	if !svc.passwordAllowed(u) {
+		return httpx.NewError(409, "password_login_disabled", "password login is disabled, use single sign-on")
+	}
+	if !u.HasPassword {
+		return httpx.NewError(409, "no_password_yet", "the account has no password yet: send an invitation")
+	}
+	var in struct {
+		Project string `json:"project"` // the board whose address the link uses (customer accounts)
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(r, &in); err != nil {
+			return err
+		}
+	}
+	if err := svc.inviteAllowed(admin); err != nil {
+		return err
+	}
+	token, err := svc.issueToken(svc.DB, u.ID, PurposeReset, ResetTTL)
+	if err != nil {
+		return err
+	}
+	link := setPasswordLink(svc.inviteBase(r, admin, in.Project), token)
+	mailed := svc.AccountMail != nil && svc.Mailer.Configured()
+	if mailed {
+		svc.AccountMail.PasswordReset(u, admin.Name, link)
+	}
+	httpx.WriteJSON(w, 200, ResetLink{URL: link, Mailed: mailed})
 	return nil
 }

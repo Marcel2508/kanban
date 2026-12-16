@@ -27,6 +27,13 @@ type User struct {
 	// the customer portal, never a team page or API.
 	CustomerID   *int64 `json:"customer_id"`
 	CustomerName string `json:"customer_name,omitempty"`
+	// MustChangePassword: the password was set by an admin; until the user chooses a new one, only
+	// the own profile, the password change and logout answer.
+	MustChangePassword bool `json:"must_change_password"`
+	// Invited: created with an invitation link and no password chosen yet.
+	Invited bool `json:"invited,omitempty"`
+	// SSOOnly: created for single sign-on only; it gets no password (nor a link to choose one).
+	SSOOnly bool `json:"sso_only,omitempty"`
 }
 
 // IsCustomer reports whether u is an external (customer) account.

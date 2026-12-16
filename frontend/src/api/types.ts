@@ -27,6 +27,12 @@ export interface User {
   /** set for customer (external) accounts: they only use the customer portal */
   customer_id?: number | null
   customer_name?: string
+  /** an admin set the password: the user chooses a new one before anything else */
+  must_change_password?: boolean
+  /** created with an invitation link, no password chosen yet */
+  invited?: boolean
+  /** created for single sign-on only: no password, no invitation */
+  sso_only?: boolean
 }
 
 export interface Project {

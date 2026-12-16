@@ -493,6 +493,8 @@ UPDATE issues SET customer_done = (SELECT is_done FROM lanes WHERE id = issues.c
 	// 21: an epic can start the day after the release before its version ("from previous release"):
 	// start_date stays empty then and the start is computed where it is shown.
 	`ALTER TABLE issues ADD COLUMN start_after_release INTEGER NOT NULL DEFAULT 0;`,
+	// 22: a password an admin set is temporary: the user chooses a new one before anything else.
+	`ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // contains_word(text, query) is textx.ContainsWord in SQL: the query at the start of a word, case
