@@ -11,6 +11,7 @@ import { useMeData } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
 import { DialogHost } from '../Dialog'
+import { LoadErrorBoundary } from '../LoadError'
 import { withoutPanel } from '../../lib/issueLink'
 import { useFullPanel } from '../issue-panel/fullPanel'
 import { PanelLoading } from '../issue-panel/PanelLoading'
@@ -86,13 +87,16 @@ export default function Layout() {
 
       {/* a full screen panel covers the page: keep its controls out of the tab order */}
       <main className="main" inert={!!openIssue && fullPanel.full}>
-        <Outlet />
+        {/* a page that fails to load shows a reload button here, the sidebar stays */}
+        <LoadErrorBoundary resetKey={location.pathname}><Outlet /></LoadErrorBoundary>
       </main>
 
       {openIssue && (
+        <LoadErrorBoundary key={openIssue} wrap={(m) => <aside className={`panel ${fullPanel.full ? 'full' : ''}`} aria-label={openIssue}>{m}</aside>}>
         <Suspense fallback={<aside className={`panel ${fullPanel.full ? 'full' : ''}`} aria-label={openIssue}><PanelLoading onClose={closeIssue} /></aside>}>
           <IssuePanel key={openIssue} issueKey={openIssue} onClose={closeIssue} full={fullPanel} />
         </Suspense>
+        </LoadErrorBoundary>
       )}
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
       {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}

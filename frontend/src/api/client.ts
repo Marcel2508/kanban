@@ -1,6 +1,8 @@
 // Low-level HTTP client for the Go API. All requests go through api(): it adds the
 // CSRF header the backend requires for cookie-authenticated mutations, maps error
-// responses to ApiError and announces expired sessions.
+// responses to ApiError and announces expired sessions and a newer build on the server.
+
+import { BUILD_HEADER, noteServerBuild } from '../lib/build'
 
 export class ApiError extends Error {
   readonly status: number
@@ -47,6 +49,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     body,
     credentials: 'same-origin',
   })
+  noteServerBuild(res.headers?.get(BUILD_HEADER) ?? null)
   if (!res.ok) {
     let code = 'internal'
     let message = res.statusText
