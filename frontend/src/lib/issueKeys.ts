@@ -11,7 +11,8 @@ const KEY = '([A-Z][A-Z0-9]{1,9})-(\\d{1,9})'
 const KEY_IN_TEXT = new RegExp(`(^|[^\\p{L}\\p{N}_@-])${KEY}(?![\\p{L}\\p{N}_])`, 'gu')
 /** A whole issue key ("WEB-12"), nothing around it. */
 export const ISSUE_KEY = new RegExp(`^${KEY.replace(/[()]/g, '')}$`)
-const KEY_PATH = new RegExp(`^/i/(${KEY.replace(/[()]/g, '')})$`)
+/** /i/KEY and its Jira-style alias /browse/KEY. */
+const KEY_PATH = new RegExp(`^/(?:i|browse)/(${KEY.replace(/[()]/g, '')})$`)
 
 export type TextPart = string | { key: string }
 
@@ -38,8 +39,8 @@ export function splitIssueKeys(text: string, projects: ReadonlySet<string>): Tex
 }
 
 /**
- * An issue key when `href` points at one of our issues (/i/KEY, also as absolute URL of this site, and with
- * ?full=1 as the panel's link button copies it).
+ * An issue key when `href` points at one of our issues (/i/KEY or /browse/KEY, also as absolute URL of this site,
+ * and with ?full=1 as the panel's link button copies it).
  */
 export function issueKeyOfHref(href: string | undefined, origin: string): string | null {
   if (!href || !(href.startsWith('/') || /^https?:\/\//i.test(href))) return null
