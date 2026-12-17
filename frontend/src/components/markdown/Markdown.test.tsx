@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useLocation } from 'react-router'
 import { mockFetch, renderWithProviders } from '../../test/render'
-import { Markdown } from './Markdown'
+import { Markdown, PortalMarkdown } from './Markdown'
 
 const SRC = ['# Title', '', '- [ ] first', '- [x] second', '', '```', '- [ ] code, not a task', '```', '', '- [ ] third'].join('\n')
 
@@ -29,6 +29,45 @@ describe('Markdown', () => {
     const { container } = renderWithProviders(<Markdown text={'<b>bold</b> [x](javascript:alert(1))'} />)
     expect(container.querySelector('b')).toBeNull()
     expect(container.querySelector('a')?.getAttribute('href') ?? '').not.toContain('javascript:')
+  })
+  // The safety rests on react-markdown's defaults (no rehype-raw, its urlTransform): pin it with
+  // the usual payloads, so a library update or a new plugin cannot quietly open it up.
+  const XSS = [
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    '<iframe src="javascript:alert(1)"></iframe>',
+    '<a href="javascript:alert(1)" onclick="alert(1)">raw</a>',
+    '<svg onload=alert(1)></svg>',
+    '[a](javascript:alert(1))',
+    '[b](JaVaScRiPt:alert(1))',
+    '[c](javascript&#58;alert(1))',
+    '[d](vbscript:msgbox(1))',
+    '[e](data:text/html,<script>alert(1)</script>)',
+    '<javascript:alert(1)>',
+    '[f][ref]\n\n[ref]: javascript:alert(1)',
+    '![g](javascript:alert(1))',
+    '![h](data:image/svg+xml,<svg onload=alert(1)>)',
+    '![i](/api/attachments/1" onerror="alert(1))',
+  ].join('\n\n')
+  const SAFE_URL = /^(https?:\/\/|\/(?!\/)|#|mailto:)/i
+  const expectHarmless = (root: HTMLElement) => {
+    expect(root.querySelector('script, iframe, svg, object, embed, style')).toBeNull()
+    for (const el of root.querySelectorAll('*')) {
+      for (const a of el.attributes) {
+        expect(a.name, `${el.tagName} ${a.name}`).not.toMatch(/^on/i)
+        if (a.name === 'href' || a.name === 'src') {
+          if (a.value) expect(a.value, `${el.tagName} ${a.name}`).toMatch(SAFE_URL)
+        }
+      }
+    }
+  }
+  it('renders no script, event handler or unsafe URL from common XSS payloads', () => {
+    const { container } = renderWithProviders(<Markdown text={XSS} />)
+    expectHarmless(container)
+  })
+  it('stays harmless in the customer portal', () => {
+    const { container } = renderWithProviders(<PortalMarkdown.Provider value="portal"><Markdown text={XSS} /></PortalMarkdown.Provider>)
+    expectHarmless(container)
   })
 })
 
