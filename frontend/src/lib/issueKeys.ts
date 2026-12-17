@@ -37,21 +37,20 @@ export function splitIssueKeys(text: string, projects: ReadonlySet<string>): Tex
   return out
 }
 
-/** An issue key when `href` points at one of our issues (/i/KEY, also as absolute URL of this site). */
+/**
+ * An issue key when `href` points at one of our issues (/i/KEY, also as absolute URL of this site, and with
+ * ?full=1 as the panel's link button copies it).
+ */
 export function issueKeyOfHref(href: string | undefined, origin: string): string | null {
-  if (!href) return null
-  let path = href
-  if (/^https?:\/\//i.test(href)) {
-    let u: URL
-    try {
-      u = new URL(href)
-    } catch {
-      return null
-    }
-    if (u.origin !== origin || u.search || u.hash) return null
-    path = u.pathname
+  if (!href || !(href.startsWith('/') || /^https?:\/\//i.test(href))) return null
+  let u: URL
+  try {
+    u = new URL(href, origin)
+  } catch {
+    return null
   }
-  return KEY_PATH.exec(path)?.[1] ?? null
+  if (u.origin !== origin || u.hash || (u.search && u.search !== '?full=1')) return null
+  return KEY_PATH.exec(u.pathname)?.[1] ?? null
 }
 
 // Minimal mdast shape for the plugin below (avoids a dependency on @types/mdast).
