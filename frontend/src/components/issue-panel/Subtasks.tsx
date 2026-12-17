@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
 import { createIssue, updateIssue, type Issue, type IssueDetail, type ProjectData } from '../../api'
 import { useDropZone } from '../../features/panel-drop/panelDrop'
+import { issueMenuProps } from '../../features/issue-menu/IssueMenu'
 import { takesSubtask } from '../../features/panel-drop/rules'
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
@@ -22,6 +23,7 @@ import { SortableRows, usePanelReorder } from './SortableRows'
 export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetail; data: ProjectData; canEdit: boolean; onChange: () => void }) {
   const t = useT()
   const location = useLocation()
+  const navigate = useNavigate()
   const run = useRun()
   const invalidate = useInvalidate()
   const ref = useRef<HTMLDivElement>(null)
@@ -54,7 +56,8 @@ export function Subtasks({ issue, data, canEdit, onChange }: { issue: IssueDetai
           row={(s) => {
             const lane = data.lanes.find((l) => l.id === s.lane_id)
             return (
-              <Link to={withIssue(location.search, s.key)} state={nextPanelState(location.state)} className="subtask">
+              <Link to={withIssue(location.search, s.key)} state={nextPanelState(location.state)} className="subtask"
+                {...issueMenuProps(s, { open: () => navigate(withIssue(location.search, s.key), { state: nextPanelState(location.state) }), siblings: issue.subtasks })}>
                 {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                 <span className="issue-key">{s.key}</span>
                 <span className={`subtask-title ${lane?.is_done ? 'done' : ''}`}>{s.title}</span>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Draggable, Droppable } from '@hello-pangea/dnd'
 import { usePanelDragOver } from '../../features/panel-drop/panelDrop'
+import { issueMenuProps } from '../../features/issue-menu/IssueMenu'
 import type { Estimation, Issue, IssueType, Label, Lane, Member, Version } from '../../api'
 import { EpicChip } from '../../components/issue/EpicChip'
 import { EstimateChip, VersionChip } from '../../components/issue/IssueFields'
@@ -14,7 +15,7 @@ import { useT } from '../../i18n'
 import { formatEstimate, sumEstimates } from '../../lib/estimates'
 import { memberName } from '../../lib/format'
 import { issueClickProps } from '../../lib/issueLink'
-import type { Row } from './sections'
+import { BACKLOG, moveSiblings, type Row } from './sections'
 
 interface Props {
   id: string
@@ -56,6 +57,7 @@ export function BacklogSection(props: Props) {
   const t = useT()
   // no drop into the list while the pointer is over the issue panel on top of it
   const overPanel = usePanelDragOver()
+  const doneLanes = new Set(props.lanes.filter((l) => l.is_done).map((l) => l.id))
   const sum = props.showSum && props.estimation !== 'none' ? sumEstimates(props.issues) : 0
   return (
     <section className={`bl-section ${props.active ? 'is-active' : ''}`}>
@@ -84,6 +86,11 @@ export function BacklogSection(props: Props) {
                         className={`bl-row ${sub ? 'is-sub' : ''} ${s.isDragging ? 'dragging' : ''} ${(sub || props.muteDone) && done ? 'is-done' : ''}`}
                         {...issueClickProps(issue.key, () => props.onOpen(issue))}
                         onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
+                        {...issueMenuProps(issue, {
+                          open: () => props.onOpen(issue),
+                          siblings: moveSiblings({ issue, sub }, props.rows, props.issues, doneLanes, !!props.muteDone && props.id === BACKLOG),
+                          fixed: !!props.pinned?.has(issue.id),
+                        })}
                       >
                         {sub ? <span className="bl-sub-line" aria-hidden /> : issue.subtask_count > 0 ? (
                           <button
