@@ -69,7 +69,7 @@ panel** over the current page.
 
 A right-click on a board card, a backlog row or an issue in the panel's subtask and epic lists opens a menu:
 
-- **Open**, **Open in new tab**, **Copy link** (to the full-screen view), **Copy key**
+- **Open in new tab**, **Copy** → *Link* (to the full-screen view) or *Key*
 - **Move to top** / **Move to bottom** of its list as shown (filters apply): its lane, its sprint or the backlog, its
   parent's subtasks. Done issues listed at the end of the backlog don't move.
 - **Status**, **Sprint**, **Assign to me**, **Assignee**, **Priority**, **Epic**, each showing the current value

@@ -87,7 +87,6 @@ export function BacklogSection(props: Props) {
                         {...issueClickProps(issue.key, () => props.onOpen(issue))}
                         onKeyDown={(e) => { if (e.key === 'Enter') props.onOpen(issue) }}
                         {...issueMenuProps(issue, {
-                          open: () => props.onOpen(issue),
                           siblings: moveSiblings({ issue, sub }, props.rows, props.issues, doneLanes, !!props.muteDone && props.id === BACKLOG),
                           fixed: !!props.pinned?.has(issue.id),
                         })}

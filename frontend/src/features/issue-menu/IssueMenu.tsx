@@ -23,8 +23,6 @@ import './issue-menu.css'
 
 /** Where the issue was right-clicked. */
 export interface IssueMenuContext {
-  /** opens the issue the way a click there does */
-  open: () => void
   /** the list the issue is in, in its order (offers "move to top/bottom"); leave out where order means nothing */
   siblings?: Issue[]
   /** the issue can't be moved here (e.g. it is in a closed sprint) */
@@ -88,7 +86,7 @@ function IssueMenu({ req, onClose }: { req: Request; onClose: () => void }) {
   const issue = all.data?.find((i) => i.id === req.issue.id) ?? req.issue
   const detail = useIssue(issue.key) // watchers
   const me = useMeData()
-  const actions = useMenuActions(issue, ctx)
+  const actions = useMenuActions(issue)
   const data = project.data
   const types = data?.issue_types ?? []
   const epics = useMemo(() => epicIndex(all.data ?? [], types), [all.data, types])
@@ -132,10 +130,11 @@ export function menuEntries({ t, issue, ctx, data, epics, meId, watching, action
   const labelOf = (opts: PickerOption[], current: string) => opts.find((o) => o.value === current)?.label
 
   const out: MenuEntry[] = [
-    item('open', t('menu.open'), ctx.open, { icon: null }),
     item('newTab', t('issue.openNewTab'), () => openIssueInNewTab(issue.key), { icon: <IconExternal /> }),
-    item('copyLink', t('app.copyLink'), actions.copyLink, { icon: <IconLink /> }),
-    item('copyKey', t('menu.copyKey'), actions.copyKey, { icon: null }),
+    {
+      kind: 'sub', id: 'copy', label: t('menu.copy'), icon: <IconLink />,
+      items: [item('copyLink', t('menu.copyLink'), actions.copyLink, { icon: null }), item('copyKey', t('menu.copyKey'), actions.copyKey, { icon: null })],
+    },
   ]
   if (!canEdit) {
     out.push({ kind: 'sep', id: 's-watch' })
@@ -198,7 +197,7 @@ export function menuEntries({ t, issue, ctx, data, epics, meId, watching, action
 }
 
 /** What the menu's entries do; each refreshes the lists and details the issue appears in. */
-function useMenuActions(issue: Issue, ctx: IssueMenuContext) {
+function useMenuActions(issue: Issue) {
   const projectKey = projectOfKey(issue.key)
   const t = useT()
   const run = useRun()
@@ -266,6 +265,5 @@ function useMenuActions(issue: Issue, ctx: IssueMenuContext) {
       // Layout closes the panel if it shows the issue or one of its subtasks (deleted with it)
       window.dispatchEvent(new CustomEvent(APP_EVENTS.issueDeleted, { detail: issue.key }))
     },
-    open: ctx.open,
   }
 }

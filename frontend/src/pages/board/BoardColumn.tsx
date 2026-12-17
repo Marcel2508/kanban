@@ -76,7 +76,7 @@ export function BoardColumn({ lane, lanes, col, projectKey, members, versions, l
                     style={p.draggableProps.style}
                     aria-label={`${issue.key} ${issue.title}`}
                     onKeyDown={(e) => { if (e.key === 'Enter') onOpen(issue) }}
-                    {...issueMenuProps(issue, { open: () => onOpen(issue), siblings: col.shown })}
+                    {...issueMenuProps(issue, { siblings: col.shown })}
                   >
                     <IssueCard issue={issue} members={members} versions={versions} labels={labels} types={types} estimation={estimation} onOpen={() => onOpen(issue)} dragging={s.isDragging} blockedBy={blocked.get(issue.id)} epic={epics.get(issue.id)}
                       customer={issue.customer_id ? customers?.get(issue.customer_id) : undefined} />

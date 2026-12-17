@@ -96,13 +96,13 @@ export function ContextMenu({ x, y, entries, label, header, onClose }: Props) {
   }, [sub, q])
 
   // Clamp into the viewport once the size is known; the focus moves into the menu, and back on close.
+  // offsetWidth/Height, not getBoundingClientRect: the opening animation scales the menu down a little.
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
-    const r = el.getBoundingClientRect()
     setPos({
-      left: Math.max(MARGIN, Math.min(x, window.innerWidth - r.width - MARGIN)),
-      top: Math.max(MARGIN, Math.min(y, window.innerHeight - r.height - MARGIN)),
+      left: Math.max(MARGIN, Math.min(x, window.innerWidth - el.offsetWidth - MARGIN)),
+      top: Math.max(MARGIN, Math.min(y, window.innerHeight - el.offsetHeight - MARGIN)),
     })
     const before = document.activeElement as HTMLElement | null
     el.focus({ preventScroll: true })

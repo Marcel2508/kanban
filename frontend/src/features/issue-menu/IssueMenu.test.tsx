@@ -6,6 +6,9 @@ import { issue, issueDetail, lane, member, project, projectData, sprint } from '
 import { mockFetch, renderWithProviders } from '../../test/render'
 import { IssueMenuHost, issueMenuProps, type IssueMenuContext } from './IssueMenu'
 
+const copyText = vi.hoisted(() => vi.fn(async (_text: string) => true))
+vi.mock('../../lib/clipboard', () => ({ copyText }))
+
 afterEach(() => vi.unstubAllGlobals())
 
 const a = issue({ id: 1, key: 'WEB-1', title: 'Hero section' })
@@ -20,14 +23,13 @@ function show(target: Issue, { data = projectData(), ctx = {}, routes = {} }: { 
     ...routes,
   })
   vi.stubGlobal('fetch', f.fn)
-  const open = vi.fn()
   renderWithProviders(
     <>
-      <div data-testid="row" {...issueMenuProps(target, { open, siblings: [a, b, c], ...ctx })}>{target.title}</div>
+      <div data-testid="row" {...issueMenuProps(target, { siblings: [a, b, c], ...ctx })}>{target.title}</div>
       <IssueMenuHost />
     </>,
   )
-  return { f, open, row: screen.getByTestId('row') }
+  return { f, row: screen.getByTestId('row') }
 }
 
 const labels = () => [...document.querySelectorAll('.ctx-menu:not(.ctx-sub) [role^=menuitem] .menu-label')].map((i) => i.textContent)
@@ -39,14 +41,14 @@ describe('issue menu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
     fireEvent.contextMenu(row, { clientX: 40, clientY: 40 })
     await screen.findByRole('menuitem', { name: /^Status/ })
-    expect(labels()).toEqual(['Open', 'Open in new tab', 'Copy link', 'Copy key', 'Move to top', 'Move to bottom', 'Status', 'Sprint', 'Assign to me', 'Assignee', 'Priority', 'Watch', 'Duplicate', 'Delete'])
+    expect(labels()).toEqual(['Open in new tab', 'Copy', 'Move to top', 'Move to bottom', 'Status', 'Sprint', 'Assign to me', 'Assignee', 'Priority', 'Watch', 'Duplicate', 'Delete'])
   })
 
   it('gives viewers only what reads', async () => {
     const { row } = show(b, { data: projectData({ project: project({ role: 'viewer' }) }) })
     fireEvent.contextMenu(row)
     await screen.findByRole('menuitem', { name: 'Watch' })
-    expect(labels()).toEqual(['Open', 'Open in new tab', 'Copy link', 'Copy key', 'Watch'])
+    expect(labels()).toEqual(['Open in new tab', 'Copy', 'Watch'])
   })
 
   it('leaves out what an issue cannot have: no sprint for subtasks and epics, no move in a closed sprint', async () => {
@@ -138,11 +140,16 @@ describe('issue menu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('opens the issue like a click there', async () => {
-    const { row, open } = show(b)
+  it('copies the link to the full-screen view or the key', async () => {
+    const { row } = show(b)
     fireEvent.contextMenu(row)
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }))
-    expect(open).toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Link' }))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith(`${window.location.origin}/i/WEB-2?full=1`))
+    fireEvent.contextMenu(row)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Key' }))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('WEB-2'))
   })
 
   it('stays out of the way on phones', async () => {
