@@ -1,6 +1,6 @@
 package notify
 
-// E-mails to customers (portal accounts) and account e-mails (invitation, password reset).
+// E-mails to customers (portal accounts) about their tickets.
 //
 // Ticket e-mails to a customer ticket's contacts go through portal_mail, a queue in the database:
 // nothing is lost on a restart, failed deliveries are retried. Every event waits portalDelay, and
@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"html/template"
 	"kanban/internal/access"
-	"kanban/internal/domain"
 	"kanban/internal/httpx"
 	"kanban/internal/mail"
 	"kanban/internal/store"
@@ -62,54 +61,38 @@ const (
 
 var portalTexts = map[string]map[string]string{
 	"de": {
-		"c.received":    "Ihr Ticket ist eingegangen",
+		"c.received":    "Wir haben Ihr Ticket erhalten",
 		"c.opened":      "%s hat ein Ticket für Sie angelegt",
 		"c.added":       "%s hat Sie zu diesem Ticket hinzugefügt",
 		"c.reply":       "%s hat geantwortet",
-		"c.status":      "Neuer Status",
-		"c.waiting":     "Wir brauchen Ihre Antwort",
+		"c.status":      "Der Status hat sich geändert",
+		"c.waiting":     "Wir benötigen Ihre Antwort",
 		"c.waitingLane": "Wartet auf Ihre Antwort",
 		"c.closed":      "Das Ticket ist erledigt",
 		"c.reopened":    "Das Ticket wurde wieder geöffnet",
 		"c.open":        "Ticket ansehen",
+		"c.answer":      "Im Portal antworten",
 		"c.footer":      "Sie erhalten diese E-Mail, weil Sie Ansprechpartner für dieses Ticket sind.",
 		"c.manage":      "E-Mail-Benachrichtigungen abbestellen",
 		"c.updates":     "%d Neuigkeiten",
-
-		"inviteSubject":       "Ihr Zugang zum Kundenportal von %s",
-		"inviteBody":          "Hallo %s,\n\n%s hat Sie%s zum Kundenportal von %s eingeladen.\n\nWählen Sie hier Ihr Passwort (der Link ist 14 Tage gültig):\n%s\n\nSie melden sich mit Ihrer E-Mail-Adresse an.\n",
-		"inviteFor":           " für %s",
-		"resetSubject":        "Passwort zurücksetzen: %s",
-		"resetBody":           "Hallo %s,\n\nfür Ihr Konto bei %s wurde ein neues Passwort angefordert. Wählen Sie es hier:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Wenn Sie nichts angefordert haben, ignorieren Sie diese E-Mail einfach.\n",
-		"resetBodyTeam":       "Hallo %s,\n\nfür dein Konto bei %s wurde ein neues Passwort angefordert. Wähle es hier:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Wenn du nichts angefordert hast, ignoriere diese E-Mail einfach.\n",
-		"resetByBody":         "Hallo %s,\n\n%s hat dir einen Link geschickt, mit dem du ein neues Passwort für dein Konto bei %s wählst:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Bis dahin gilt dein bisheriges Passwort.\n",
-		"resetByBodyCustomer": "Hallo %s,\n\n%s hat Ihnen einen Link geschickt, mit dem Sie ein neues Passwort für Ihr Konto bei %s wählen:\n%s\n\nDer Link ist zwei Stunden gültig und kann nur einmal verwendet werden. Bis dahin gilt Ihr bisheriges Passwort.\n",
-		"inviteTeamSubject":   "Dein Zugang zu %s",
-		"inviteTeamBody":      "Hallo %s,\n\n%s hat dich zu %s eingeladen.\n\nWähle hier dein Passwort (der Link ist 14 Tage gültig):\n%s\n\nDu meldest dich mit deiner E-Mail-Adresse oder deinem Benutzernamen (%s) an.\n",
+		"c.team":        "Das Team",
 	},
 	"en": {
-		"c.received":    "Your ticket has been received",
+		"c.received":    "We have received your ticket",
 		"c.opened":      "%s opened a ticket for you",
 		"c.added":       "%s added you to this ticket",
 		"c.reply":       "%s replied",
-		"c.status":      "Status changed",
+		"c.status":      "The status changed",
 		"c.waiting":     "We need your reply",
 		"c.waitingLane": "Waiting for your reply",
 		"c.closed":      "The ticket is done",
 		"c.reopened":    "The ticket was reopened",
 		"c.open":        "View ticket",
+		"c.answer":      "Reply in the portal",
 		"c.footer":      "You're receiving this email because you're a contact for this ticket.",
 		"c.manage":      "Unsubscribe from email notifications",
 		"c.updates":     "%d updates",
-
-		"inviteSubject":     "Your access to the %s customer portal",
-		"inviteBody":        "Hello %s,\n\n%s invited you%s to the %s customer portal.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address.\n",
-		"inviteFor":         " for %s",
-		"resetSubject":      "Reset password: %s",
-		"resetBody":         "Hello %s,\n\nA new password was requested for your account at %s. Choose it here:\n%s\n\nThe link is valid for two hours and can only be used once. If you didn't ask for it, just ignore this email.\n",
-		"resetByBody":       "Hello %s,\n\n%s sent you a link to choose a new password for your account at %s:\n%s\n\nThe link is valid for two hours and can only be used once. Until then your current password keeps working.\n",
-		"inviteTeamSubject": "Your access to %s",
-		"inviteTeamBody":    "Hello %s,\n\n%s invited you to %s.\n\nChoose your password here (the link is valid for 14 days):\n%s\n\nYou sign in with your email address or your username (%s).\n",
+		"c.team":        "The team",
 	},
 }
 
@@ -118,46 +101,6 @@ func portalTemplates(lang string) map[string]string {
 		return t
 	}
 	return portalTexts["de"]
-}
-
-// ---------- account e-mails ----------
-
-// Invite e-mails an invitation link to a new account (auth.AccountMail).
-func (svc *Service) Invite(to *domain.User, inviter, customer, link string) {
-	t := portalTemplates(to.Lang)
-	app := svc.Site.AppName()
-	if !to.IsCustomer() {
-		svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: fmt.Sprintf(t["inviteTeamSubject"], app),
-			Body: fmt.Sprintf(t["inviteTeamBody"], to.Name, inviter, app, link, to.Username)})
-		return
-	}
-	forCustomer := ""
-	if customer != "" {
-		forCustomer = fmt.Sprintf(t["inviteFor"], customer)
-	}
-	svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: fmt.Sprintf(t["inviteSubject"], app),
-		Body: fmt.Sprintf(t["inviteBody"], to.Name, inviter, forCustomer, app, link)})
-}
-
-// PasswordReset e-mails a password reset link (auth.AccountMail); by is the admin who sent it, ""
-// when the user asked for it.
-func (svc *Service) PasswordReset(to *domain.User, by, link string) {
-	t := portalTemplates(to.Lang)
-	app := svc.Site.AppName()
-	subject := fmt.Sprintf(t["resetSubject"], app)
-	if by != "" {
-		body := t["resetByBody"]
-		if b := t["resetByBodyCustomer"]; b != "" && to.IsCustomer() {
-			body = b // German: "Sie" for customers
-		}
-		svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: subject, Body: fmt.Sprintf(body, to.Name, by, app, link)})
-		return
-	}
-	body := t["resetBody"]
-	if b := t["resetBodyTeam"]; b != "" && !to.IsCustomer() {
-		body = b // German: "du" for the team
-	}
-	svc.Outbox.Enqueue(mail.Message{To: to.Email, Subject: subject, Body: fmt.Sprintf(body, to.Name, app, link)})
 }
 
 // ---------- ticket e-mails ----------
@@ -423,9 +366,10 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 		return mail.Message{}, false, err
 	}
 	t := portalTemplates(u.Lang)
+	v := svc.newMailView(u.Lang, []mailItem{it})
 	var events []eventView
 	for _, r := range rows {
-		e, ok, err := svc.portalEvent(t, it.Project, r)
+		e, ok, err := svc.portalEvent(v, t, r)
 		if err != nil {
 			return mail.Message{}, false, err
 		}
@@ -437,10 +381,12 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 		return mail.Message{}, false, nil
 	}
 	base := svc.Site.ProjectURL(it.BaseURL)
-	v := svc.newMailView(u.Lang, []mailItem{it})
 	v.Issues[0].URL = base + "/portal/t/" + it.IssueKey
 	v.Issues[0].Events = events
 	v.OpenLabel = t["c.open"]
+	if waitingNow(rows) {
+		v.OpenLabel = t["c.answer"]
+	}
 	v.Footer = t["c.footer"]
 	v.Manage, v.ManageURL = t["c.manage"], base+"/portal/profile"
 	first := events[0].line()
@@ -454,20 +400,37 @@ func (svc *Service) portalMessage(uid, issueID int64, rows []portalRow) (mail.Me
 	}
 	v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, subject)
 	v.Preheader = short
-	if q := events[0].Quote; q != "" && len(events) == 1 {
-		v.Preheader += ": " + textx.Truncate(strings.Join(strings.Fields(q), " "), 140)
+	if len(events) == 1 {
+		v.Preheader = events[0].preview()
 	}
-	msg := mail.Message{To: u.Email, Subject: v.Subject, Body: v.renderText(first)}
-	if html, err := v.renderHTML(); err == nil {
-		msg.HTML = html
-	} else {
-		log.Printf("render portal mail: %v", err)
+	return v.message(u.Email, first), true, nil
+}
+
+// waitingNow reports whether the last status event of rows says the ticket waits for the customer.
+func waitingNow(rows []portalRow) bool {
+	waiting := false
+	for _, r := range rows {
+		switch r.kind {
+		case PortalWaiting:
+			waiting = true
+		case PortalStatus, PortalClosed, PortalReopened:
+			waiting = false
+		}
 	}
-	return msg, true, nil
+	return waiting
+}
+
+// portalIcons stand in for a person's initials in events nobody in particular did.
+var portalIcons = map[string]string{
+	PortalReceived: "✓",
+	PortalStatus:   "→",
+	PortalWaiting:  "?",
+	PortalClosed:   "✓",
+	PortalReopened: "↺",
 }
 
 // portalEvent renders one queued event; ok is false when it lapsed (a reply deleted meanwhile).
-func (svc *Service) portalEvent(t map[string]string, project string, r portalRow) (eventView, bool, error) {
+func (svc *Service) portalEvent(v *mailView, t map[string]string, r portalRow) (eventView, bool, error) {
 	format := t["c."+r.kind]
 	if format == "" {
 		return eventView{}, false, nil
@@ -485,15 +448,21 @@ func (svc *Service) portalEvent(t map[string]string, project string, r portalRow
 			return eventView{}, false, err
 		}
 	}
-	// Events without a person ("Status changed") show the board's initials.
 	before, after, hasActor := strings.Cut(format, "%s")
-	face := actor
-	if !hasActor || face == "" {
-		actor, face = "", project
+	var e eventView
+	switch {
+	case hasActor && actor != "":
+		e = eventView{Before: before, Actor: actor, After: after, Initials: initials(actor), AvatarBg: template.CSS(avatarColor(actor))}
+	case hasActor: // the person's account is gone
+		e = eventView{Before: before, Actor: t["c.team"], After: after, Icon: "•"}
+	default: // nobody in particular ("We need your reply"): a neutral symbol, not someone's initials
+		e = eventView{Before: format, Icon: portalIcons[r.kind]}
+		if e.Icon == "" {
+			e.Icon = "•"
+		}
 	}
-	e := eventView{Before: before, Actor: actor, After: after, Initials: initials(face), AvatarBg: template.CSS(avatarColor(face))}
 	switch r.kind {
-	case PortalStatus, PortalWaiting: // done and reopened say it in the sentence
+	case PortalStatus: // waiting, done and reopened say it in the sentence
 		e.Old, e.New, _ = strings.Cut(r.detail, laneSep)
 		for _, n := range []*string{&e.Old, &e.New} {
 			if *n == waitingLane {
@@ -501,7 +470,7 @@ func (svc *Service) portalEvent(t map[string]string, project string, r portalRow
 			}
 		}
 	case PortalReply:
-		e.Quote, e.More = quoteText(quote)
+		v.setQuote(&e, quote)
 	}
 	return e, true, nil
 }

@@ -169,7 +169,12 @@ func (svc *Service) TestEmail(w http.ResponseWriter, r *http.Request, u *domain.
 		return httpx.NewError(400, "smtp_not_configured", "SMTP is not configured (Administration → E-Mail)")
 	}
 	t := mailTemplates(u.Lang)
-	err := svc.Mailer.Deliver(mail.Message{To: in.To, Subject: svc.Site.AppName() + ": " + t["test"], Body: t["testbody"] + "\n\n" + svc.Site.AppURL() + "\n"})
+	v := svc.baseView(u.Lang)
+	v.Subject = v.AppName + ": " + t["test"]
+	v.Preheader = t["testbody"]
+	v.Footer = fmt.Sprintf(accountText(u, "footer"), v.AppName)
+	v.Action = &actionView{Title: t["test"], Lead: []string{t["testbody"]}, Button: fmt.Sprintf(t["openIn"], v.AppName), URL: svc.Site.AppURL()}
+	err := svc.Mailer.Deliver(v.message(in.To, ""))
 	if err != nil {
 		return httpx.NewError(502, "smtp_failed", err.Error())
 	}

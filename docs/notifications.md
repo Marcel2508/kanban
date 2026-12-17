@@ -30,6 +30,8 @@ see [configuration.md](configuration.md)). So that busy issues don't fill the in
 - The first event starts a window per person (default **5 minutes**, *Administration → Email → Bundle notifications*:
   off, 5, 15, 30 or 60 minutes). When it ends, one email summarises everything that happened, grouped by issue, with
   comment texts quoted and a link to each issue.
+- Quoted comments keep their basic formatting (bold, italic, code, lists, links to http/https addresses); the
+  plain-text version of the email shows them as written.
 - A single event looks like a normal notification email.
 - Links point to the project's address (*Project settings → General → Address for links*, when the board runs on
   [several domains](configuration.md#several-domains)), else to the public address.

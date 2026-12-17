@@ -13,7 +13,6 @@ import (
 	"kanban/internal/mail"
 	"kanban/internal/textx"
 	"log"
-	"strings"
 	"time"
 )
 
@@ -58,10 +57,7 @@ func (svc *Service) buildMail(u *domain.User, items []mailItem) mail.Message {
 		e := v.Issues[0].Events[0]
 		short := e.line()
 		v.Subject = fmt.Sprintf("[%s] %s – %s", it.IssueKey, it.IssueTitle, short)
-		v.Preheader = short
-		if e.Quote != "" {
-			v.Preheader += ": " + textx.Truncate(strings.Join(strings.Fields(e.Quote), " "), 140)
-		}
+		v.Preheader = e.preview()
 	case len(v.Issues) == 1:
 		is := v.Issues[0]
 		v.Subject = fmt.Sprintf("[%s] %s – %s", is.Key, is.Title, fmt.Sprintf(t["digestOne"], len(items)))
@@ -70,14 +66,7 @@ func (svc *Service) buildMail(u *domain.User, items []mailItem) mail.Message {
 		v.Subject = fmt.Sprintf("[%s] %s", svc.Site.AppName(), fmt.Sprintf(t["digestMany"], len(items), len(v.Issues)))
 		v.Preheader = v.Intro
 	}
-	msg := mail.Message{To: u.Email, Subject: v.Subject, Body: v.renderText(first)}
-	html, err := v.renderHTML()
-	if err != nil {
-		log.Printf("render notification mail: %v", err) // plain text still goes out
-	} else {
-		msg.HTML = html
-	}
-	return msg
+	return v.message(u.Email, first)
 }
 
 // FlushDigests sends the bundled e-mails that are due: for every user whose oldest queued

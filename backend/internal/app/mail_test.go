@@ -254,6 +254,10 @@ func TestDeliverAndTestEmail(t *testing.T) {
 	if !strings.Contains(srv.data[0], "Subject: =?utf-8?q?Hi_=E2=9C=93?=") {
 		t.Fatalf("data = %q", srv.data[0])
 	}
+	// the test e-mail comes with its HTML version, so admins see how e-mails look in their client
+	if !strings.Contains(srv.data[1], "multipart/alternative") || !strings.Contains(srv.data[1], "Content-Type: text/html") {
+		t.Fatalf("test e-mail without HTML: %q", srv.data[1])
+	}
 
 	// Broken From address fails cleanly.
 	bad := mail.New(func() mail.Settings {

@@ -116,8 +116,8 @@ Contacts get an e-mail, in their language and with a link to the ticket in the p
 - the ticket they opened arrived (to its author), or the team opened one for them,
 - the team made them a contact of a ticket,
 - the team replied (with the text),
-- the ticket waits for their reply ("We need your reply"), its status changed, or it was marked as done or
-  reopened (also when the lane it is in becomes a done lane or stops being one).
+- the ticket waits for their reply ("We need your reply", with a button to reply in the portal), its status
+  changed, or it was marked as done or reopened (also when the lane it is in becomes a done lane or stops being one).
 
 E-mails go out about two minutes later, so a reply and the status change that usually follows arrive as one
 e-mail, and a reply edited or deleted right away goes out as it is then. Changes the customer made themselves

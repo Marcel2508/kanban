@@ -50,14 +50,36 @@ func TestAccountMails(t *testing.T) {
 			if strings.Contains(text, "%!") || glued.MatchString(strings.ReplaceAll(m.Body, link, "")) {
 				t.Errorf("%s/%s: badly formatted:\n%s", lang, c.name, text)
 			}
+			// the HTML version: the same text, the link as button and written out, nothing unescaped
+			for _, w := range append([]string{`href="` + link + `"`, ">" + link + "</a>", c.to.Name, "Kanban"}, c.want...) {
+				if !strings.Contains(m.HTML, w) {
+					t.Errorf("%s/%s: %q missing in the HTML", lang, c.name, w)
+				}
+			}
+			if strings.Count(m.HTML, `href="`+link+`"`) != 2 || strings.Contains(m.HTML, "ZgotmplZ") {
+				t.Errorf("%s/%s: button and written-out link expected:\n%s", lang, c.name, m.HTML)
+			}
 			if m.To != c.to.Email {
 				t.Errorf("%s/%s: to %q", lang, c.name, m.To)
 			}
 			if lang == "de" {
-				if c.customer && duWords.MatchString(m.Body) || !c.customer && sieWords.MatchString(m.Body) {
-					t.Errorf("de/%s: wrong form of address:\n%s", c.name, m.Body)
+				for _, part := range []string{m.Body, m.HTML} {
+					if c.customer && duWords.MatchString(part) || !c.customer && sieWords.MatchString(part) {
+						t.Errorf("de/%s: wrong form of address:\n%s", c.name, part)
+					}
 				}
 			}
 		}
+	}
+}
+
+// Names in account e-mails are escaped in the HTML version.
+func TestAccountMailEscapesHTML(t *testing.T) {
+	f := newFixture(t)
+	u := &domain.User{Name: `<b>Eve</b>`, Username: "eve", Email: "eve@example.com", Lang: "en"}
+	f.svc.Invite(u, `<script>x</script>`, "", "https://kanban.test/set-password?token=abc")
+	m := f.out.msgs[0]
+	if strings.Contains(m.HTML, "<b>Eve") || strings.Contains(m.HTML, "<script>") || !strings.Contains(m.HTML, "&lt;b&gt;Eve") {
+		t.Fatalf("not escaped:\n%s", m.HTML)
 	}
 }
