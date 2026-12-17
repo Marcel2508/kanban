@@ -1,17 +1,17 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import Layout from '../components/layout/Layout'
 import { LoadErrorBoundary } from '../components/LoadError'
 import { Empty, ListSkeleton, Spinner, toast, Toaster } from '../components/ui'
 import { useApplyTheme, useTheme } from '../features/theme/api'
-import { useIssue, useMe, useMeData, useSetupStatus, useWindowEvent } from '../hooks'
+import { useMe, useMeData, useSetupStatus, useWindowEvent } from '../hooks'
 import { NEW_BUILD_EVENT } from '../lib/build'
-import { issueBoardUrl } from '../lib/issueLink'
 import { I18nProvider, useDeviceLang, useT } from '../i18n'
 import LoginPage from '../pages/auth/LoginPage'
 import SetupPage from '../pages/auth/SetupPage'
 import BacklogRoute from '../pages/backlog/BacklogPage'
 import BoardRoute from '../pages/board/BoardPage'
+import IssueRedirect from './IssueRedirect'
 
 // Rarely visited pages are split into their own chunks.
 const ProjectSettingsRoute = lazy(() => import('../pages/project-settings/ProjectSettingsPage'))
@@ -66,6 +66,8 @@ export default function App() {
           <Route path="p/:key/roadmap" element={<Lazy><RoadmapRoute /></Lazy>} />
           <Route path="p/:key/settings" element={<Lazy><ProjectSettingsRoute /></Lazy>} />
           <Route path="i/:issueKey" element={<IssueRedirect />} />
+          {/* Jira-style address (trackers and GitLab's Jira integration link keys as <url>/browse/KEY): full screen */}
+          <Route path="browse/:issueKey" element={<IssueRedirect full />} />
           <Route path="admin" element={<Lazy><AdminPage /></Lazy>} />
           <Route path="profile" element={<Lazy><ProfilePage /></Lazy>} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -106,18 +108,4 @@ function Home() {
       <Empty>{me.user.is_admin ? t('nav.noProjectsAdmin') : t('nav.noProjects')}</Empty>
     </div>
   )
-}
-
-/** /i/WEB-12 → open the issue on its project's board (?full=1, a new tab: full screen). */
-function IssueRedirect() {
-  const { issueKey } = useParams()
-  const navigate = useNavigate()
-  const { search } = useLocation()
-  const t = useT()
-  const issue = useIssue(issueKey)
-  useEffect(() => {
-    if (issue.data) navigate(issueBoardUrl(issue.data.project_key, issue.data.key, search), { replace: true })
-  }, [issue.data, navigate, search])
-  if (issue.isError) return <div className="page"><Empty>{t('app.notFound')}</Empty></div>
-  return <div className="center-screen"><Spinner /></div>
 }
