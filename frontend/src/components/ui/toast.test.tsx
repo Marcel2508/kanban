@@ -28,4 +28,14 @@ describe('toast', () => {
     act(() => { vi.advanceTimersByTime(3000) })
     expect(screen.queryByText('with undo')).toBeNull()
   })
+
+  it('a sticky message stays until it is closed', () => {
+    vi.useFakeTimers()
+    render(<Toaster />)
+    act(() => toast('New version available', 'ok', { label: 'Reload', run: () => {} }, { closeLabel: 'Close' }))
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(screen.getByText('New version available')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByText('New version available')).toBeNull()
+  })
 })

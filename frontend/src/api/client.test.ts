@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../test/render'
 import { api, ApiError, del, get, post, seg, UNAUTHORIZED_EVENT } from './client'
+import { NEW_BUILD_EVENT, resetBuildNotice } from '../lib/build'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -14,9 +15,29 @@ function stubFetch(handler: (url: string, init?: RequestInit) => Response) {
   return calls
 }
 
-afterEach(() => vi.unstubAllGlobals())
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  vi.unstubAllGlobals()
+  for (const c of cleanups.splice(0)) c()
+})
 
 describe('api client', () => {
+  it('announces a newer build named by the server (a tab opened before a deploy)', async () => {
+    document.head.innerHTML = '<script type="module" src="/assets/index-Old111.js"></script>'
+    const seen = vi.fn()
+    window.addEventListener(NEW_BUILD_EVENT, seen)
+    cleanups.push(() => {
+      window.removeEventListener(NEW_BUILD_EVENT, seen)
+      resetBuildNotice()
+      document.head.innerHTML = ''
+    })
+    stubFetch(() => new Response('{}', { status: 200, headers: { 'X-Kanban-Build': 'index-Old111.js' } }))
+    await get('/me')
+    expect(seen).not.toHaveBeenCalled()
+    stubFetch(() => new Response('{}', { status: 200, headers: { 'X-Kanban-Build': 'index-New222.js' } }))
+    await get('/me')
+    expect(seen).toHaveBeenCalledTimes(1)
+  })
   it('sends the CSRF header and JSON bodies under /api', async () => {
     const calls = stubFetch(() => json(200, { id: 1 }))
     await expect(post('/projects', { name: 'x' })).resolves.toEqual({ id: 1 })

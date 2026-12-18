@@ -142,6 +142,9 @@ For live updates the proxy must not buffer Server-Sent Events. Kanban sends `X-A
 honours; other proxies may need buffering turned off for `/api/events` (and the older `/api/…/events`).
 Prefer a proxy that speaks HTTP/2 to browsers: over HTTP/1.1 a browser opens at most 6 connections per host across
 all tabs, and each open tab keeps one for live updates (hidden tabs close theirs).
+The proxy should pass Kanban's `Cache-Control` headers through unchanged: files under `/assets/` carry a content
+hash and are cached for good, everything else is revalidated on every load. After an update, tabs that were open
+show “New version available” with a reload button (with their next request to the server).
 
 ### Backup
 

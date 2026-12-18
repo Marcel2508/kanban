@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import Layout from '../components/layout/Layout'
-import { Empty, ListSkeleton, Spinner, Toaster } from '../components/ui'
+import { LoadErrorBoundary } from '../components/LoadError'
+import { Empty, ListSkeleton, Spinner, toast, Toaster } from '../components/ui'
 import { useApplyTheme, useTheme } from '../features/theme/api'
-import { useIssue, useMe, useMeData, useSetupStatus } from '../hooks'
+import { useIssue, useMe, useMeData, useSetupStatus, useWindowEvent } from '../hooks'
+import { NEW_BUILD_EVENT } from '../lib/build'
 import { issueBoardUrl } from '../lib/issueLink'
 import { I18nProvider, useDeviceLang, useT } from '../i18n'
 import LoginPage from '../pages/auth/LoginPage'
@@ -74,10 +76,21 @@ export default function App() {
 
   return (
     <I18nProvider lang={lang}>
-      {content}
+      {/* navigating elsewhere tries again */}
+      <LoadErrorBoundary resetKey={location.pathname}>{content}</LoadErrorBoundary>
       <Toaster />
+      <NewBuildNotice />
     </I18nProvider>
   )
+}
+
+/** A tab opened before a deploy: offers to load the new build (see lib/build.ts). */
+function NewBuildNotice() {
+  const t = useT()
+  useWindowEvent(NEW_BUILD_EVENT, () =>
+    toast(t('app.newVersion'), 'ok', { label: t('app.reload'), run: () => window.location.reload() }, { closeLabel: t('app.close') }),
+  )
+  return null
 }
 
 const Lazy = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<ListSkeleton />}>{children}</Suspense>

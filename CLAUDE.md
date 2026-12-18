@@ -74,8 +74,8 @@ bin/kanban import json --file seed.json --create-users --yes --data-dir "$D"   #
 cmd/kanban            entry point → app.Main
 web                   embeds web/dist (filled by `make web` / the Dockerfile)
 internal/app          wiring: app.go (services, cleanup + mail digest/portal mail loops), http.go (EVERY route,
-                      authed/admin/self/customer/public wrappers, CSRF guard, security headers/CSP, SPA), events.go
-                      (SSE), mcp_backend.go,
+                      authed/admin/self/customer/public wrappers, CSRF guard, security headers/CSP), spa.go (the embedded
+                      React build: caching, ETags, X-Kanban-Build), events.go (SSE), mcp_backend.go,
                       import_cli.go (CLI). Integration + security tests live here (*_test.go).
 internal/auth         login + rate limits, sessions (cookie), setup, user admin; tokens.go (API tokens), oidc.go (SSO),
                       passwords.go (invitation / reset links), customers.go (customers = companies, their accounts)
@@ -124,7 +124,8 @@ hooks/       queries, useInvalidate, useRun/useSubmit (mutation + toast/inline e
              usePointerDuringDrag (where the pointer is during a @hello-pangea/dnd drag: link group, outside a list)
 lib/         pure, tested logic: calendar (YYYY-MM-DD day math, typed-date parsing), dates, epics, estimates, filters,
              format, issueLink (issueHere, panel URLs, new tab: ⌘/Ctrl/middle click → /i/KEY?full=1), issueKeys (keys in text, remark plugin), keyboard (isTypingEvent, escapeLeavesField), lanes, markdown, projectKey,
-             ranking, roles, viewport (MOBILE_MEDIA, isMobileLayout, isCoarsePointer), clipboard
+             ranking, roles, viewport (MOBILE_MEDIA, isMobileLayout, isCoarsePointer), clipboard, build (new build on the server:
+             notice, reload after a failed chunk)
 i18n/        de.ts (source of keys), en.ts (typed against de), index.tsx (merges feature dicts, errorText, formatDate)
 components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx (link to a mentioned issue), Picker.tsx (Picker + Select), DatePicker.tsx (every date
              field), Dialog.tsx (confirmDialog + DialogHost), Settings.tsx (PageTabs, SettingsSection, SettingsRow,

@@ -1,15 +1,11 @@
 package app
 
 import (
-	"io/fs"
 	"kanban/internal/auth"
 	"kanban/internal/domain"
 	"kanban/internal/httpx"
 	"kanban/internal/mcp"
-	"kanban/web"
-	"log"
 	"net/http"
-	"path"
 	"strings"
 )
 
@@ -307,43 +303,9 @@ func (a *App) routes() http.Handler {
 		}
 		w.Write([]byte("ok"))
 	})
-	m.Handle("/", spaHandler())
+	spa, build := spaHandler(webDist())
+	m.Handle("/", spa)
 
-	return securityHeaders(func(r *http.Request) bool { return strings.HasPrefix(a.settings.RequestURL(r), "https://") }, csrfGuard(m.mux))
-}
-
-// spaHandler serves the embedded React build and falls back to index.html.
-func spaHandler() http.Handler {
-	dist, err := fs.Sub(web.Dist, "dist")
-	if err != nil {
-		log.Fatalf("embedded web: %v", err)
-	}
-	fileServer := http.FileServer(http.FS(dist))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if p == "" {
-			p = "index.html"
-		}
-		if f, err := dist.Open(p); err == nil {
-			st, _ := f.Stat()
-			f.Close()
-			if st != nil && !st.IsDir() {
-				if strings.HasPrefix(p, "assets/") {
-					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-				} else {
-					w.Header().Set("Cache-Control", "no-cache")
-				}
-				fileServer.ServeHTTP(w, r)
-				return
-			}
-		}
-		idx, err := fs.ReadFile(dist, "index.html")
-		if err != nil {
-			http.Error(w, "frontend not built", 404)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(idx)
-	})
+	return securityHeaders(func(r *http.Request) bool { return strings.HasPrefix(a.settings.RequestURL(r), "https://") },
+		withBuild(build, csrfGuard(m.mux)))
 }
