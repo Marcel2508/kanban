@@ -77,13 +77,15 @@ describe('Markdown issue keys', () => {
     const user = userEvent.setup()
     const f = mockFetch({ 'GET /api/projects': projects })
     vi.stubGlobal('fetch', f.fn)
-    const text = 'Fixed in WEB-12 (not UTF-8 or OPS-1), `WEB-13` and [docs](https://example.com/WEB-14).\n\nSee ' + location.origin + '/i/WEB-15'
+    const text = 'Fixed in WEB-12 (not UTF-8 or OPS-1), `WEB-13` and [docs](https://example.com/WEB-14).\n\nSee ' + location.origin + '/i/WEB-15 and ' + location.origin + '/i/WEB-16?full=1'
     const Where = () => { const l = useLocation(); return <output>{l.pathname + l.search}</output> }
     const { container } = renderWithProviders(<><Markdown text={text} /><Where /></>, { route: '/p/WEB/backlog' })
     const ref = await screen.findByRole('link', { name: 'WEB-12' })
     expect(ref.getAttribute('href')).toBe('/i/WEB-12?full=1')
     expect(screen.getByRole('link', { name: 'WEB-15' }).getAttribute('href')).toBe('/i/WEB-15?full=1') // a pasted URL reads as its key
-    expect(container.querySelectorAll('a.issue-ref')).toHaveLength(2)
+    // copied with the panel's link button (full screen)
+    expect(screen.getByRole('link', { name: 'WEB-16' }).getAttribute('href')).toBe('/i/WEB-16?full=1')
+    expect(container.querySelectorAll('a.issue-ref')).toHaveLength(3)
     expect(container.querySelector('code')?.textContent).toBe('WEB-13')
     expect(screen.getByRole('link', { name: 'docs' }).getAttribute('target')).toBe('_blank')
     await user.click(ref)

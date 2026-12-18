@@ -9,6 +9,9 @@ import { mockFetch, renderWithProviders, testQueryClient } from '../../test/rend
 import { useLocation } from 'react-router'
 import IssuePanel from './IssuePanel'
 import { useFullPanel } from './fullPanel'
+import { copyText } from '../../lib/clipboard'
+
+vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
 
 beforeEach(() => vi.stubGlobal('fetch', mockFetch({}).fn)) // links/refs: 404 is fine here
 afterEach(() => vi.unstubAllGlobals())
@@ -85,6 +88,13 @@ describe('IssuePanel more menu', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Open in new tab'])
     await user.click(screen.getByRole('option', { name: 'Open in new tab' }))
     expect(win).toHaveBeenCalledWith('/i/WEB-1?full=1', '_blank', 'noopener')
+  })
+
+  it('copies a link that opens the issue full screen', async () => {
+    const user = userEvent.setup()
+    open({ role: 'viewer' })
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }))
+    expect(copyText).toHaveBeenCalledWith(`${window.location.origin}/i/WEB-1?full=1`)
   })
 
   it('has no menu for viewers on phones (no new tab there)', async () => {

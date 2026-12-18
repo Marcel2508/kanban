@@ -3,6 +3,7 @@ import { cloneIssue, deleteIssue, qk, updateIssue, watchIssue, type Issue, type 
 import { useInvalidate, useRun } from '../../hooks'
 import { useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
+import { newTabUrl } from '../../lib/issueLink'
 import { confirmDialog } from '../Dialog'
 import { useDetachSubtask } from '../issue/detachSubtask'
 import { toast } from '../ui'
@@ -70,8 +71,9 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
     await detachFromPanel(issue, issue.parent_key, parent?.epic_id)
   }
 
+  // the shared link opens the issue full screen, like a new tab (newTabUrl)
   const copyLink = async () => {
-    const url = `${window.location.origin}/i/${issue.key}`
+    const url = window.location.origin + newTabUrl(issue.key)
     if (await copyText(url)) toast(t('app.copied'))
     else toast(`${t('app.copyFailed')}: ${url}`, 'err')
   }

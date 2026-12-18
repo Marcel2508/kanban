@@ -49,6 +49,8 @@ panel** over the current page.
   the panel always fills the screen.
 - **New tab:** ⌘/Ctrl-click or middle-click opens the issue in a new tab, full screen over its project's board
   (closing it shows the board). The panel's “⋯” menu has *Open in new tab* as well.
+- **Copy link:** the link button in the panel header copies the issue's address (`/i/WEB-12?full=1`); opened in a
+  new tab, it shows the issue full screen.
 - **Drag onto the open issue:** while an issue is open in the panel, drag a card from the board or a row from the
   backlog onto it (with the mouse). The sections that take it are outlined:
   - **Subtasks:** it becomes a subtask (also when it was a subtask of another issue: it moves here). Epics,
