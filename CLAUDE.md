@@ -115,7 +115,8 @@ satisfies (`issues.Notifier`, `issues.Limits`, `gitlab.Issues`/`Notifier`/`Site`
 ## Frontend layout (`frontend/src/`)
 
 ```
-app/         App (login gate, routes, lazy pages), queryClient (401 → signed out), meta.ts (SOURCE_URL, APP_VERSION)
+app/         App (login gate, routes, lazy pages), IssueRedirect (/i/KEY, /browse/KEY), queryClient (401 → signed out),
+             meta.ts (SOURCE_URL, APP_VERSION)
 api/         client.ts (api(), CSRF header, ApiError), queryKeys.ts (ALL React Query keys), types.ts, one module per
              resource (auth, tokens, users, projects, sprints, versions, labels, issueTypes, issues)
 hooks/       queries, useInvalidate, useRun/useSubmit (mutation + toast/inline error), useMoveIssue, useOpenIssue

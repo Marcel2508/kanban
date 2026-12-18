@@ -50,6 +50,17 @@ The issue panel shows under “GitLab”:
 - **Merge requests** with state (open, merged, closed), `group/project!iid`, author and link
 - **Commits** with short SHA, first line of the message and link
 
+## Clickable keys in GitLab
+
+Kanban answers Jira-style issue addresses: `https://<kanban>/browse/WEB-12` opens the issue full screen. A GitLab
+integration that links issue keys to `<tracker URL>/browse/<KEY>` (such as GitLab's Jira integration, which can be set
+for a whole group) can point at Kanban, so keys in commits, merge requests and comments become links to the issues.
+This is only about the links: Kanban doesn't offer Jira's API, so for MRs and commits on the issue use the webhook
+above. GitLab's Jira form asks for credentials anyway: enter any user name and token, and turn off its comments on
+commit/merge request mentions and its transitions, which would call Jira's API on Kanban and fail (so does *Test
+settings*). GitLab's default key pattern also matches words like `UTF-8`; to link only Kanban's keys, set its
+*Jira issue regex* to your project keys, e.g. `(WEB|API)-\d+`.
+
 ## Security
 
 - The webhook only accepts requests with a valid `X-Gitlab-Token`; session cookies are not enough.

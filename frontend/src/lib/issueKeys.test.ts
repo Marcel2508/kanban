@@ -30,6 +30,9 @@ describe('issueKeyOfHref', () => {
   it.each([
     ['/i/WEB-12', 'WEB-12'],
     ['https://todo.example.com/i/WEB-12', 'WEB-12'],
+    ['/browse/WEB-12', 'WEB-12'],
+    ['https://todo.example.com/browse/WEB-12', 'WEB-12'],
+    ['https://other.example.com/browse/WEB-12', null],
     ['https://other.example.com/i/WEB-12', null],
     ['//other.example.com/i/WEB-12', null],
     ['https://todo.example.com/i/WEB-12?x=1', null],
