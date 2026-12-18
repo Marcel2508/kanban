@@ -1,0 +1,4 @@
+/* Right-click menu of issues (components/ContextMenu.tsx with the .menu look of Picker). */
+.ctx-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-down { display: inline-grid; transform: rotate(180deg); }
+.ctx-menu .menu-hint { max-width: 150px; }

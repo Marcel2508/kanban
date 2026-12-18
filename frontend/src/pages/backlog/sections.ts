@@ -31,6 +31,17 @@ export function buildSections(issues: Issue[], openSprints: Sprint[], doneLanes:
   return m
 }
 
+/**
+ * The list a row's "move to top/bottom" works in: a subtask among its parent's subtasks, an issue among its
+ * section's. In the backlog section with done issues shown (`doneByDate`) those follow the open ones by date:
+ * open issues move among the open ones, done ones don't move (undefined).
+ */
+export function moveSiblings(row: Row, rows: Row[], issues: Issue[], doneLanes: Set<number>, doneByDate: boolean): Issue[] | undefined {
+  if (row.sub) return rows.filter((r) => r.sub && r.issue.parent_id === row.issue.parent_id).map((r) => r.issue)
+  if (!doneByDate) return issues
+  return doneLanes.has(row.issue.lane_id) ? undefined : issues.filter((i) => !doneLanes.has(i.lane_id))
+}
+
 /** A backlog row: a top-level issue, or (indented) one of its subtasks. */
 export interface Row {
   issue: Issue

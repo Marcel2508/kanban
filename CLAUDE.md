@@ -127,14 +127,15 @@ lib/         pure, tested logic: calendar (YYYY-MM-DD day math, typed-date parsi
              ranking, roles, viewport (MOBILE_MEDIA, isMobileLayout, isCoarsePointer), clipboard, build (new build on the server:
              notice, reload after a failed chunk)
 i18n/        de.ts (source of keys), en.ts (typed against de), index.tsx (merges feature dicts, errorText, formatDate)
-components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx (link to a mentioned issue), Picker.tsx (Picker + Select), DatePicker.tsx (every date
+components/  ui/ primitives (Modal, toast, icons, form, …), issue/IssueRef.tsx (link to a mentioned issue), Picker.tsx (Picker + Select), ContextMenu.tsx (right-click menu with submenus), DatePicker.tsx (every date
              field), Dialog.tsx (confirmDialog + DialogHost), Settings.tsx (PageTabs, SettingsSection, SettingsRow,
              SaveBar, SecretInput, useSettingsForm), issue/, issue-panel/ (fullPanel.ts: full screen, device setting
              + ?full=1; SortableRows.tsx: subtasks / epic issues reordered and pulled out by dragging), layout/ (Sidebar, SearchModal,
              panelHistory, shortcuts), markdown/, sprint/
 pages/       board/, backlog/, project-settings/, admin/, profile/, auth/
 features/    self-contained areas with own i18n.ts + <name>.css (+ api.ts where they call the API): attachments, editor,
-             gitlab, links, notifications, oidc, roadmap, settings, theme, transfer (project export ZIP, admin
+             gitlab, issue-menu (right-click menu of issues: IssueMenuHost in Layout, issueMenuProps on cards and rows), links,
+             notifications, oidc, roadmap, settings, theme, transfer (project export ZIP, admin
              import), account (set-password page, "Forgot password?"), portal (customer portal app: PortalApp,
              TicketView; German texts use "Sie"), support (team side: CustomersTab, CustomerTicket panel parts,
              CustomersAdmin). roadmap/: scale.ts (date math), model.ts (rows), view.ts (filters, period, hidden

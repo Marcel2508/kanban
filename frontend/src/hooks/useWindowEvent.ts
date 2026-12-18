@@ -19,4 +19,6 @@ export function useWindowEvent(type: string, handler: (e: Event) => void, captur
 export const APP_EVENTS = {
   /** "C" shortcut: open the create-issue dialog of the current page */
   createIssue: 'kanban:create',
+  /** an issue was deleted (detail: its key): the panel closes if it shows it or one of its subtasks */
+  issueDeleted: 'kanban:issue-deleted',
 } as const

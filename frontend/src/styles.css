@@ -457,6 +457,18 @@ input[type=checkbox] { accent-color: var(--accent-line); width: 15px; height: 15
 .menu-hint { flex: 0 0 auto; max-width: 50%; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-check { color: var(--accent-line); flex: none; }
 .menu-empty { padding: 10px; color: var(--muted); font-size: 13px; }
+/* context menus (components/ContextMenu.tsx) */
+.ctx-menu { max-height: calc(100vh - 16px); width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); }
+.ctx-sub { min-width: 200px; max-width: min(300px, calc(100vw - 16px)); overflow: hidden; }
+.ctx-sub .menu-items { min-height: 0; }
+.ctx-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 5px 8px 7px; margin-bottom: 3px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.ctx-head .issue-key { flex: none; }
+.menu-sep { height: 1px; margin: 3px 6px; background: var(--border); flex: none; }
+.menu-sub-caret { display: inline-grid; place-items: center; color: var(--muted); margin-left: 12px; }
+.menu-item.open { background: var(--bg-hover); }
+.menu-item.danger { color: var(--danger); }
+.menu-item.disabled { color: var(--faint); cursor: default; }
+.menu-item.disabled.sel { background: none; }
 
 /* =========================================================================
    Filter bar

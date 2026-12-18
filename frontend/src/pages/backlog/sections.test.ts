@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issue, sprint } from '../../test/fixtures'
-import { BACKLOG, buildSections, flatRows, resolveDrop, sectionSprintId, sprintSectionId, subtasksByParent, type Row } from './sections'
+import { BACKLOG, buildSections, flatRows, moveSiblings, resolveDrop, sectionSprintId, sprintSectionId, subtasksByParent, type Row } from './sections'
 
 describe('backlog sections', () => {
   const s1 = sprint({ id: 1, state: 'active' })
@@ -82,5 +82,25 @@ describe('backlog rows with subtasks', () => {
     expect(resolveDrop(r, 3, a1, true)).toEqual({ kind: 'detach', prev: b, next: null })
     // another section, even right below its own parent's spot
     expect(resolveDrop(r, 1, a1, false)).toEqual({ kind: 'detach', prev: a, next: b })
+  })
+})
+
+describe('moveSiblings (right-click: move to top/bottom)', () => {
+  const done = new Set([9])
+  const open1 = issue({ id: 1 }), open2 = issue({ id: 2 }), fin = issue({ id: 3, lane_id: 9 })
+  const s1 = issue({ id: 11, parent_id: 1 }), s2 = issue({ id: 12, parent_id: 1, lane_id: 9 }), other = issue({ id: 21, parent_id: 2 })
+  const rows: Row[] = [{ issue: open1, sub: false }, { issue: s1, sub: true }, { issue: s2, sub: true }, { issue: open2, sub: false }, { issue: other, sub: true }, { issue: fin, sub: false }]
+  const list = [open1, open2, fin]
+
+  it('moves an issue within its section, done ones included where they are ranked', () => {
+    expect(moveSiblings({ issue: open2, sub: false }, rows, list, done, false)).toEqual(list)
+    expect(moveSiblings({ issue: fin, sub: false }, rows, list, done, false)).toEqual(list)
+  })
+  it('in the backlog with done issues shown (sorted by date): open ones among open ones, done ones not at all', () => {
+    expect(moveSiblings({ issue: open2, sub: false }, rows, list, done, true)).toEqual([open1, open2])
+    expect(moveSiblings({ issue: fin, sub: false }, rows, list, done, true)).toBeUndefined()
+  })
+  it("moves a subtask among its parent's subtasks, done or not", () => {
+    expect(moveSiblings({ issue: s2, sub: true }, rows, list, done, true)).toEqual([s1, s2])
   })
 })

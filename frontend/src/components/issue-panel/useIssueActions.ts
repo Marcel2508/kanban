@@ -40,7 +40,7 @@ export function useIssueActions(issue: IssueDetail, onClosed: () => void) {
 
   const toggleWatch = async (watching: boolean) => {
     if (!(await run(() => watchIssue(issue.key, !watching))).ok) return
-    toast(watching ? t('issue.unwatch') : t('issue.watching'))
+    toast(watching ? t('issue.unwatched') : t('issue.watching'))
     refresh()
   }
 

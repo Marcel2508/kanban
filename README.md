@@ -21,7 +21,7 @@ License: [AGPL-3.0-or-later](LICENSE)
 - **Issues** in a side panel or **full screen** (also in a new tab with ⌘/Ctrl-click; drag cards onto the open issue to make them subtasks, links or epic issues; reorder subtasks and epic issues, pull them out, drag links to another type): **type** (Task, Bug, Story … configurable per project), status, assignee, priority, **labels**, estimate (story points or hours), version, sprint,
   **subtasks**, **links** (blocks / duplicate / relates, also to other projects; blocked issues show a lock), **attachments** (images, videos, audio, text and PDFs open in a built-in viewer),
   **comments with @mentions** (editable), issue keys like `WEB-12` in titles, descriptions and comments as links, **watching** and a complete **history**. Issues can be **duplicated** (optionally with subtasks), and a subtask
-  can be turned into an issue of its own (both in the issue's “⋯” menu). The backlog shows subtasks indented under their parent
+  can be turned into an issue of its own (both in the issue's “⋯” menu). A **right-click menu** on cards and rows opens, copies, moves to the top or bottom and changes status, sprint, assignee, priority and epic. The backlog shows subtasks indented under their parent
   (per issue or all at once); dragging a subtask out of its parent's block detaches it there, linked to its former parent.
 - **Labels and issue types** per project: coloured labels (also created right in the issue) and types with their own icon,
   shown on cards and backlog rows; configured under *Project settings*.

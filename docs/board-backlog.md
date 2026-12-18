@@ -67,6 +67,21 @@ panel** over the current page.
     issue out of an epic's list to take it out of the epic.
   - Drag a **link** onto another of its groups (“Blocked by”, “Relates to” …) to change its type.
 
+### Right-click menu
+
+A right-click on a board card, a backlog row or an issue in the panel's subtask and epic lists opens a menu:
+
+- **Open in new tab**, **Copy** → *Link* (to the full-screen view) or *Key*
+- **Move to top** / **Move to bottom** of its list as shown (filters apply): its lane, its sprint or the backlog, its
+  parent's subtasks. Done issues listed at the end of the backlog don't move.
+- **Status**, **Sprint**, **Assign to me**, **Assignee**, **Priority**, **Epic**, each showing the current value
+- **Watch**, **Duplicate** (also with subtasks), **Delete** (asks first)
+
+What an issue can't have is left out: no sprint or epic for subtasks and epics, no moving or sprint change in a
+closed sprint. Viewers get the first group and *Watch*. Keyboard: on a focused card or row the context menu key (or
+Shift+F10) opens it; ↑ ↓, → and ← into and out of a submenu, Enter, Esc. Shift + right-click shows the browser's
+menu. Touch screens have no such menu (a long press drags there); the panel has every action.
+
 ## Filters
 
 Board and backlog share a filter bar: a text filter (title or key; <kbd>/</kbd> jumps into it, <kbd>Esc</kbd>

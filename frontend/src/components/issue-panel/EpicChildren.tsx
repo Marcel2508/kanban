@@ -4,6 +4,7 @@ import { withIssue } from '../../lib/issueLink'
 import { nextPanelState } from '../layout/panelHistory'
 import { createIssue, updateIssue, type Issue, type IssueDetail, type ProjectData } from '../../api'
 import { useDropZone } from '../../features/panel-drop/panelDrop'
+import { issueMenuProps } from '../../features/issue-menu/IssueMenu'
 import { takesEpicIssue } from '../../features/panel-drop/rules'
 import { useInvalidate, useIssues, useRun } from '../../hooks'
 import { useT } from '../../i18n'
@@ -84,7 +85,8 @@ export function EpicChildren({ issue, data, canEdit }: { issue: IssueDetail; dat
             const lane = data.lanes.find((l) => l.id === c.lane_id)
             return (
               <div className="epic-child">
-                <Link to={withIssue(location.search, c.key)} state={nextPanelState(location.state)} className="subtask">
+                <Link to={withIssue(location.search, c.key)} state={nextPanelState(location.state)} className="subtask"
+                {...issueMenuProps(c, { siblings: children })}>
                   {lane && <span title={lane.name}><StatusDot tone={laneTone(lane, data.lanes)} /></span>}
                   <span className="issue-key">{c.key}</span>
                   <span className={`subtask-title ${lane?.is_done ? 'done' : ''}`}>{c.title}</span>

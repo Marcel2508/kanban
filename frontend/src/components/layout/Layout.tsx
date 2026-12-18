@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { logout } from '../../api'
+import { logout, qk, type IssueDetail } from '../../api'
 import { AttachmentViewerHost } from '../../features/attachments/AttachmentViewer'
+import { IssueMenuHost } from '../../features/issue-menu/IssueMenu'
 import NotificationBell from '../../features/notifications/NotificationBell'
 import { useNotificationStream } from '../../features/notifications/api'
 import { Brand } from '../../features/theme/Brand'
 import { useTheme } from '../../features/theme/api'
-import { useMeData } from '../../hooks'
+import { APP_EVENTS, useMeData, useWindowEvent } from '../../hooks'
 import { useT } from '../../i18n'
 import { projectBadge } from '../../lib/format'
 import { DialogHost } from '../Dialog'
@@ -57,6 +58,13 @@ export default function Layout() {
     setParams(new URLSearchParams(withoutPanel(location.search)), { replace: true })
   }
 
+  // deleted elsewhere (e.g. the right-click menu): close the panel showing it or one of its subtasks
+  useWindowEvent(APP_EVENTS.issueDeleted, (e) => {
+    const key = (e as CustomEvent<string>).detail
+    if (!openIssue) return
+    if (openIssue === key || qc.getQueryData<IssueDetail>(qk.issue(openIssue))?.parent_key === key) closeIssue()
+  })
+
   const signOut = async () => {
     await logout()
     qc.clear()
@@ -101,6 +109,7 @@ export default function Layout() {
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
       {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}
       <AttachmentViewerHost />
+      <IssueMenuHost />
       <DialogHost />
     </div>
   )
