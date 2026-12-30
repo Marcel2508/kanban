@@ -383,7 +383,7 @@ func (svc *Service) resolveOIDCUser(r *http.Request, id oidcIdentity) (int64, st
 	// Read the settings before the transaction: inside it they would need a second pool connection
 	// while holding the write lock.
 	sso := svc.Site.SSO()
-	issuer := sso.Issuer
+	issuer := sso.AccountIssuer()
 	tx, err := svc.DB.Begin()
 	if err != nil {
 		return 0, "", err

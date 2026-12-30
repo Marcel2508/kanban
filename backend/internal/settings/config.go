@@ -110,7 +110,7 @@ func LoadConfig() Config {
 	if c.SMTPFrom == "" {
 		c.SMTPFrom = c.SMTPUser
 	}
-	c.OIDCIssuer = strings.TrimRight(Env("OIDC_ISSUER", ""), "/")
+	c.OIDCIssuer = Env("OIDC_ISSUER", "")
 	c.OIDCClientID = Env("OIDC_CLIENT_ID", "")
 	c.OIDCClientSecret = Env("OIDC_CLIENT_SECRET", "")
 	c.OIDCDisplayName = Env("OIDC_DISPLAY_NAME", "SSO")
