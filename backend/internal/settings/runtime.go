@@ -347,6 +347,10 @@ func (s SSOConf) Fingerprint() string {
 	return strings.Join([]string{s.Issuer, s.ClientID, s.ClientSecret, strings.Join(s.Scopes, " ")}, "\x00")
 }
 
+// AccountIssuer is the issuer that linked accounts are stored with: without a trailing slash,
+// as they always were.
+func (s SSOConf) AccountIssuer() string { return strings.TrimRight(s.Issuer, "/") }
+
 // SSO returns the effective OIDC configuration.
 func (svc *Service) SSO() SSOConf {
 	var s SSOConf
@@ -376,7 +380,6 @@ func (svc *Service) SSO() SSOConf {
 			PasswordLogin:  svc.GetBool(keySSOPasswordLogin, true),
 		}
 	}
-	s.Issuer = strings.TrimRight(s.Issuer, "/")
 	if s.DisplayName == "" {
 		s.DisplayName = "SSO"
 	}
@@ -489,7 +492,8 @@ func NormalizeOrigin(raw string) (string, error) {
 	return u.Scheme + "://" + host, nil
 }
 
-// normalizeIssuer validates an OIDC issuer URL (http(s), host, optional path, no query/fragment).
+// normalizeIssuer validates an OIDC issuer URL (http(s), host, optional path, no query/fragment). It is
+// kept as entered: a trailing slash is part of the issuer and must match the provider's.
 func normalizeIssuer(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -505,7 +509,7 @@ func normalizeIssuer(raw string) (string, error) {
 	if u.RawQuery != "" || u.Fragment != "" {
 		return "", errors.New("issuer must not contain a query or fragment")
 	}
-	return strings.TrimRight(raw, "/"), nil
+	return raw, nil
 }
 
 func validSMTPFrom(s string) error {

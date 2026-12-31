@@ -32,6 +32,7 @@ type mockIdP struct {
 	key      *rsa.PrivateKey
 	clientID string
 	secret   string
+	issuer   string // overrides the issuer (default: the server URL)
 
 	mu       sync.Mutex
 	codes    map[string]mockGrant
@@ -58,7 +59,7 @@ func newMockIdP(t *testing.T) *mockIdP {
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		base := m.srv.URL
 		json.NewEncoder(w).Encode(map[string]any{
-			"issuer":                                base,
+			"issuer":                                m.iss(),
 			"authorization_endpoint":                base + "/authorize",
 			"token_endpoint":                        base + "/token",
 			"jwks_uri":                              base + "/jwks",
@@ -143,6 +144,13 @@ func newMockIdP(t *testing.T) *mockIdP {
 	return m
 }
 
+func (m *mockIdP) iss() string {
+	if m.issuer != "" {
+		return m.issuer
+	}
+	return m.srv.URL
+}
+
 func (m *mockIdP) sign(g mockGrant) string {
 	m.t.Helper()
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: m.key}, (&jose.SignerOptions{}).WithHeader("kid", "k1").WithType("JWT"))
@@ -159,7 +167,7 @@ func (m *mockIdP) sign(g mockGrant) string {
 	}
 	now := time.Now()
 	claims := map[string]any{
-		"iss": m.srv.URL, "aud": aud, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "nonce": nonce,
+		"iss": m.iss(), "aud": aud, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "nonce": nonce,
 	}
 	for k, v := range g.claims {
 		claims[k] = v
@@ -322,6 +330,35 @@ func TestOIDCStartRedirect(t *testing.T) {
 	e.app.db.QueryRow(`SELECT COUNT(*) FROM oidc_logins WHERE state = ?`, q.Get("state")).Scan(&n)
 	if n != 0 {
 		t.Fatal("plaintext state stored")
+	}
+}
+
+// The issuer is kept as entered and must match the provider's exactly, including a trailing slash.
+func TestOIDCIssuerTrailingSlash(t *testing.T) {
+	for _, reported := range []string{"", "/"} {
+		idp := newMockIdP(t)
+		idp.issuer = idp.srv.URL + reported
+		f := newFixture(t)
+		for _, configured := range []string{"", "/"} {
+			issuer, match := idp.srv.URL+configured, configured == reported
+			var probe, saved map[string]any
+			f.admin.must("POST", "/api/admin/settings/sso/test", map[string]any{"issuer": issuer}, 200, &probe)
+			if probe["ok"] != match {
+				t.Errorf("reported %q, configured %q: probe %v", reported, configured, probe)
+			}
+			f.admin.must("PUT", "/api/admin/settings/sso", map[string]any{
+				"enabled": true, "issuer": issuer, "client_id": idp.clientID, "client_secret": idp.secret,
+				"scopes": "openid email profile", "auto_create": true,
+			}, 200, nil)
+			f.admin.must("GET", "/api/admin/settings/sso", nil, 200, &saved)
+			if saved["issuer"] != issuer {
+				t.Errorf("issuer %q shown as %v", issuer, saved["issuer"])
+			}
+			r := ssoLogin(t, f.tenv, idp, claims("slash", "slash@example.com", true), "/")
+			if st, _ := meOf(t, r.client); (st == 200) != match {
+				t.Errorf("reported %q, configured %q: login %d, sso_error %q", reported, configured, st, r.errorCode())
+			}
+		}
 	}
 }
 

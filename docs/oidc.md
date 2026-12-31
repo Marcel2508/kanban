@@ -15,7 +15,7 @@ Everything is configured under **Administration → Sign-in & SSO**, without a r
 | Field in the admin menu | Default | Meaning |
 |---|---|---|
 | Enable SSO | off | Shows the SSO button. Requires issuer URL and client ID. |
-| Issuer URL | – | Base URL of the provider (discovery via `/.well-known/openid-configuration`) |
+| Issuer URL | – | Base URL of the provider (discovery via `/.well-known/openid-configuration`). Must match the provider’s issuer exactly, including a trailing slash. |
 | Client ID | – | Client ID |
 | Client secret | – | Stored encrypted. Leave empty for public clients; PKCE is always used. |
 | Button label | `SSO` | “Sign in with *name*” |
